@@ -26,7 +26,7 @@ export async function exportWorkspace(workspaceId: string) {
     rows(sql`select id, key, name, color, icon, folder_id, ticket_seq, archived_at, created_at from project
       where workspace_id = ${workspaceId} order by sort collate "C"`),
     rows(sql`select project_id, name, category, color, wip_limit from status where workspace_id = ${workspaceId} order by sort collate "C"`),
-    rows(sql`select project_id, name, color from label where workspace_id = ${workspaceId} order by name`),
+    rows(sql`select name, color from label where workspace_id = ${workspaceId} order by lower(name)`),
     rows(sql`select t.id, t.project_id, p.key || '-' || t.number as key, t.number, t.sort, t.title, t.description, s.name as status,
         t.priority, a.email as assignee,
         coalesce((select array_agg(u.email order by ta.created_at, ta.user_id) from ticket_assignee ta join "user" u on u.id = ta.user_id
@@ -124,9 +124,11 @@ export async function exportWorkspace(workspaceId: string) {
       archived_at: iso(p.archived_at),
       created_at: iso(p.created_at),
       statuses: statuses.filter((s) => s.project_id === p.id).map((s) => ({ name: s.name, category: s.category, color: s.color, wip_limit: s.wip_limit })),
-      labels: labels.filter((l) => l.project_id === p.id).map((l) => ({ name: l.name, color: l.color })),
+      // Labels are workspace-wide (ADR 010); per project: the ones its tickets carry (old readers).
+      labels: labels.filter((l) => ticketRows.some((t) => t.project_id === p.id && t.labels.includes(l.name as string))).map((l) => ({ name: l.name, color: l.color })),
       tickets: ticketRows.filter((t) => t.project_id === p.id).map(withoutProjectId),
     })),
+    labels: labels.map((l) => ({ name: l.name as string, color: l.color as string })),
     folders: folders.map((f) => f.name as string),
     saved_views: views.map((v) => ({ owner: v.owner as string, project: v.project as string, name: v.name as string, query: String((v.filters as { query?: unknown } | null)?.query ?? ""), created_at: iso(v.created_at) })),
     favorites: prefs

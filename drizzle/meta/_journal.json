@@ -148,6 +148,13 @@
       "when": 1794929244094,
       "tag": "0020_extra_assignee_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794931289920,
+      "tag": "0021_workspace_labels",
+      "breakpoints": true
     }
   ]
 }

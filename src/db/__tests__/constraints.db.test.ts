@@ -124,17 +124,30 @@ describe("workspace isolation", () => {
     });
   });
 
-  it("rejects a label from another project", async () => {
+  it("rejects a label from another workspace", async () => {
     await inRollback(async (tx) => {
       const a = await seed(tx);
       const b = await seed(tx);
       const [lb] = await tx`
-        INSERT INTO label (workspace_id, project_id, name, color) VALUES (${b.wsId}, ${b.projectId}, 'Bug', '#EF4444') RETURNING id`;
+        INSERT INTO label (workspace_id, name, color) VALUES (${b.wsId}, 'Bug', '#EF4444') RETURNING id`;
       await expectDbError(
         tx,
-        (sp) => sp`INSERT INTO ticket_label (ticket_id, label_id, project_id) VALUES (${a.ticketId}, ${lb!.id}, ${a.projectId})`,
+        (sp) => sp`INSERT INTO ticket_label (ticket_id, label_id, workspace_id) VALUES (${a.ticketId}, ${lb!.id}, ${a.wsId})`,
         /foreign key/,
       );
+      await expectDbError(
+        tx,
+        (sp) => sp`INSERT INTO ticket_label (ticket_id, label_id, workspace_id) VALUES (${a.ticketId}, ${lb!.id}, ${b.wsId})`,
+        /foreign key/,
+      );
+    });
+  });
+
+  it("keeps label names unique per workspace, ignoring case", async () => {
+    await inRollback(async (tx) => {
+      const a = await seed(tx);
+      await tx`INSERT INTO label (workspace_id, name, color) VALUES (${a.wsId}, 'Content', '#EF4444')`;
+      await expectDbError(tx, (sp) => sp`INSERT INTO label (workspace_id, name, color) VALUES (${a.wsId}, 'content', '#EF4444')`, /duplicate key/);
     });
   });
 });

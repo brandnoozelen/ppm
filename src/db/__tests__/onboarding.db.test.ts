@@ -45,7 +45,7 @@ describe("completeOnboarding", () => {
     expect(project).toMatchObject({ key: "SUP", name: "Support", ticketSeq: 5 });
     const statuses = await db.select().from(schema.status).where(eq(schema.status.projectId, project!.id)).orderBy(asc(schema.status.sort));
     expect(statuses.map((s) => s.name)).toEqual(["Neu", "In Bearbeitung", "Wartet auf Kunde", "Gelöst"]);
-    const labels = await db.select().from(schema.label).where(eq(schema.label.projectId, project!.id));
+    const labels = await db.select().from(schema.label).where(eq(schema.label.workspaceId, project!.workspaceId));
     expect(labels.map((l) => l.name).sort()).toEqual(["Fehler", "Frage", "Tutorial", "Wunsch"]);
 
     const tickets = await db.select().from(schema.ticket).where(eq(schema.ticket.projectId, project!.id)).orderBy(asc(schema.ticket.number));

@@ -2,8 +2,9 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
+import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, label, membership, project, status, subtask, syncRun, ticket, ticketAssignee, ticketLabel } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, membership, project, status, subtask, syncRun, ticket, ticketAssignee, ticketLabel } from "@/db/schema";
 import { keyBetween } from "@/lib/fractional";
 import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
@@ -170,7 +171,7 @@ export class SyncWriter {
   private readonly newStatuses = new Map<string, { status: ExternalStatus; suggestion: StatusSuggestion }>();
   private readonly projects = new Map<string, string>();
   private readonly statuses = new Map<string, StatusRow[]>();
-  private readonly labels = new Map<string, Map<string, string>>();
+  private readonly labels = new Map<string, string>();
   private readonly tops = new Map<string, string | null>();
 
   constructor(
@@ -337,25 +338,12 @@ export class SyncWriter {
     this.newStatuses.clear();
   }
 
-  private async labelIds(projectId: string, names: string[]): Promise<string[]> {
+  /** Workspace-wide labels (ADR 010), cached by lower-case name for the whole run. */
+  private async labelIds(names: string[]): Promise<string[]> {
     if (!names.length) return [];
-    let byName = this.labels.get(projectId);
-    if (!byName) {
-      const rows = await db.select({ id: label.id, name: label.name }).from(label).where(and(eq(label.projectId, projectId), eq(label.workspaceId, this.ws)));
-      byName = new Map(rows.map((r) => [r.name.toLowerCase(), r.id]));
-      this.labels.set(projectId, byName);
-    }
-    const missing = names.filter((n) => !byName.has(n.toLowerCase()));
-    if (missing.length) {
-      const colors = Object.values(PALETTE);
-      await db
-        .insert(label)
-        .values(missing.map((name, i) => ({ workspaceId: this.ws, projectId, name, color: colors[(byName.size + i) % colors.length]! })))
-        .onConflictDoNothing();
-      const rows = await db.select({ id: label.id, name: label.name }).from(label).where(and(eq(label.projectId, projectId), eq(label.workspaceId, this.ws)));
-      for (const r of rows) byName.set(r.name.toLowerCase(), r.id);
-    }
-    return names.map((n) => byName.get(n.toLowerCase())).filter((id): id is string => Boolean(id));
+    const missing = names.filter((n) => !this.labels.has(n.toLowerCase()));
+    if (missing.length) for (const [k, v] of await ensureLabels(db, this.ws, missing)) this.labels.set(k, v);
+    return [...new Set(names.map((n) => this.labels.get(n.toLowerCase())).filter((id): id is string => Boolean(id)))];
   }
 
   private async topSort(projectId: string): Promise<string | null> {
@@ -403,7 +391,7 @@ export class SyncWriter {
       // A task moved to another space stays in its project (moving tickets renumbers them).
       const st = await this.statusFor(cur.projectId, task.status);
       const wasDone = (await this.statusesOf(cur.projectId)).find((s) => s.id === cur.statusId)?.category === "done";
-      const labelIds = await this.labelIds(cur.projectId, labels);
+      const labelIds = await this.labelIds(labels);
       await db.transaction(async (tx) => {
         await tx
           .update(ticket)
@@ -422,7 +410,7 @@ export class SyncWriter {
         await tx.delete(ticketAssignee).where(and(eq(ticketAssignee.ticketId, cur.id), eq(ticketAssignee.workspaceId, this.ws)));
         if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: cur.id, workspaceId: this.ws, userId })));
         // Labels from the source are added; labels set by hand are never removed.
-        if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: cur.id, labelId, projectId: cur.projectId }))).onConflictDoNothing();
+        if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: cur.id, labelId, workspaceId: this.ws }))).onConflictDoNothing();
         await tx.update(externalRef).set(refPatch).where(eq(externalRef.id, ref.id));
       });
       return "updated";
@@ -430,7 +418,7 @@ export class SyncWriter {
 
     const projectId = await this.projectFor(task.spaceId);
     const st = await this.statusFor(projectId, task.status);
-    const labelIds = await this.labelIds(projectId, labels);
+    const labelIds = await this.labelIds(labels);
     const sort = keyBetween(null, await this.topSort(projectId));
     await db.transaction(async (tx) => {
       const number = await nextTicketNumber(tx, projectId);
@@ -454,7 +442,7 @@ export class SyncWriter {
         })
         .returning({ id: ticket.id });
       const id = created!.id;
-      if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: id, labelId, projectId })));
+      if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: id, labelId, workspaceId: this.ws })));
       if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: id, workspaceId: this.ws, userId })));
       if (fields.checklist.length) {
         await tx.insert(subtask).values(fields.checklist.map((c, i) => ({ workspaceId: this.ws, ticketId: id, title: c.title, done: c.done, sort: initialSortKey(i) })));
@@ -521,8 +509,8 @@ export class SyncWriter {
       .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.workspaceId, this.ws), eq(externalRef.entityType, "task"), eq(externalRef.externalId, externalId)))
       .limit(1);
     if (!row) return false;
-    const [labelId] = await this.labelIds(row.projectId, [deletedLabel(this.sourceName)]);
-    if (labelId) await db.insert(ticketLabel).values({ ticketId: row.ticketId, labelId, projectId: row.projectId }).onConflictDoNothing();
+    const [labelId] = await this.labelIds([deletedLabel(this.sourceName)]);
+    if (labelId) await db.insert(ticketLabel).values({ ticketId: row.ticketId, labelId, workspaceId: this.ws }).onConflictDoNothing();
     return true;
   }
 

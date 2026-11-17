@@ -536,14 +536,14 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
         const valid = await tx
           .select({ id: label.id })
           .from(label)
-          .where(and(inArray(label.id, wanted), eq(label.projectId, current.projectId), eq(label.workspaceId, actor.workspaceId)));
+          .where(and(inArray(label.id, wanted), eq(label.workspaceId, actor.workspaceId)));
         if (valid.length !== wanted.length) throw new TicketError("invalid_label");
       }
       const existing = (await tx.select({ id: ticketLabel.labelId }).from(ticketLabel).where(eq(ticketLabel.ticketId, ticketId))).map((r) => r.id);
       const added = wanted.filter((id) => !existing.includes(id));
       const removed = existing.filter((id) => !wanted.includes(id));
       if (removed.length > 0) await tx.delete(ticketLabel).where(and(eq(ticketLabel.ticketId, ticketId), inArray(ticketLabel.labelId, removed)));
-      if (added.length > 0) await tx.insert(ticketLabel).values(added.map((labelId) => ({ ticketId, labelId, projectId: current.projectId })));
+      if (added.length > 0) await tx.insert(ticketLabel).values(added.map((labelId) => ({ ticketId, labelId, workspaceId: actor.workspaceId })));
       if (added.length > 0 || removed.length > 0) {
         const names = await tx.select({ id: label.id, name: label.name }).from(label).where(inArray(label.id, [...added, ...removed]));
         const nameOf = (id: string) => names.find((n) => n.id === id)?.name ?? "?";
@@ -573,30 +573,7 @@ export async function listActivity(workspaceId: string, ticketId: string): Promi
   return rows.map((r) => ({ ...r, payload: (r.payload ?? {}) as Record<string, unknown>, createdAt: r.createdAt.toISOString() }));
 }
 
-export type LabelRow = { id: string; name: string; color: string };
-
-export async function listLabels(workspaceId: string, projectId: string): Promise<LabelRow[]> {
-  return db
-    .select({ id: label.id, name: label.name, color: label.color })
-    .from(label)
-    .where(and(eq(label.workspaceId, workspaceId), eq(label.projectId, projectId)))
-    .orderBy(asc(label.name));
-}
-
-export async function createLabel(workspaceId: string, projectId: string, input: { name: string; color: string }): Promise<LabelRow> {
-  const [p] = await db
-    .select({ id: project.id })
-    .from(project)
-    .where(and(eq(project.id, projectId), eq(project.workspaceId, workspaceId), isNull(project.archivedAt)))
-    .limit(1);
-  if (!p) throw new TicketError("not_found");
-  const [row] = await db
-    .insert(label)
-    .values({ workspaceId, projectId, name: input.name, color: input.color })
-    .onConflictDoUpdate({ target: [label.projectId, label.name], set: { name: input.name } })
-    .returning({ id: label.id, name: label.name, color: label.color });
-  return row!;
-}
+export type { LabelRow } from "@/db/queries/labels";
 
 export type MemberOption = { id: string; name: string; image: string | null };
 

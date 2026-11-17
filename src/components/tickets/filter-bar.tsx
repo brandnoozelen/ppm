@@ -5,7 +5,7 @@ import { createSavedViewAction, deleteSavedViewAction } from "@/app/(app)/[works
 import type { SavedViewRow } from "@/db/queries/views";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
-import { ChevronDown, Close, Plus } from "@/components/ui/icons";
+import { Check, ChevronDown, Close, Plus } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
@@ -55,7 +55,13 @@ export function FilterBar({ id, filters, onChange, onApplyQuery, currentQuery, v
 
   const personLabel =
     filters.assignee === "me" ? t.filters.me : filters.assignee === "none" ? t.list.unassigned : members.find((m) => m.id === filters.assignee)?.name;
-  const labelName = labels.find((l) => l.id === filters.label)?.name;
+  const chosen = labels.filter((l) => filters.labels?.includes(l.id));
+  const labelName = chosen.length === 0 ? "" : chosen.length === 1 ? chosen[0]!.name : t.filters.labelsChosen(chosen[0]!.name, chosen.length - 1);
+  // Toggling keeps the other chosen labels (any of them matches).
+  const toggleLabel = (id: string) => {
+    const next = filters.labels?.includes(id) ? filters.labels.filter((x) => x !== id) : [...(filters.labels ?? []), id];
+    onChange({ label: next.length ? next.join(",") : null });
+  };
   const active = hasFilters(filters);
 
   function saveView() {
@@ -111,8 +117,18 @@ export function FilterBar({ id, filters, onChange, onApplyQuery, currentQuery, v
         {labels.length > 0 ? (
           <Dropdown
             trigger={<>{t.filters.labelFilter}{labelName ? `: ${labelName}` : ""}{caret}</>}
-            triggerClassName={chip(Boolean(filters.label))}
-            items={[{ label: t.filters.all, onSelect: () => onChange({ label: null }) }, ...labels.map((l) => ({ label: l.name, onSelect: () => onChange({ label: l.id }) }))]}
+            triggerClassName={chip(chosen.length > 0)}
+            items={[
+              { label: t.filters.all, onSelect: () => onChange({ label: null }) },
+              ...labels.map((l) => {
+                const on = Boolean(filters.labels?.includes(l.id));
+                return {
+                  label: on ? t.filters.labelOn(l.name) : l.name,
+                  icon: on ? <Check size={14} /> : <span aria-hidden className="ml-0.5 size-2.5 rounded-full" style={{ backgroundColor: l.color }} />,
+                  onSelect: () => toggleLabel(l.id),
+                };
+              }),
+            ]}
           />
         ) : null}
         <label className="sr-only" htmlFor="filter-text">{t.filters.text}</label>

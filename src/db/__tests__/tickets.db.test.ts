@@ -7,7 +7,8 @@ vi.mock("server-only", () => ({}));
 const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
-const { createLabel, createTicket, listActivity, listTickets, updateTicket, TicketError } = await import("@/db/queries/tickets");
+const { createLabel } = await import("@/db/queries/labels");
+const { createTicket, listActivity, listTickets, updateTicket, TicketError } = await import("@/db/queries/tickets");
 
 const run = `t${Date.now().toString(36)}`;
 const cleanup = { users: [] as string[], workspaces: [] as string[] };
@@ -94,7 +95,7 @@ describe("updateTicket", () => {
     const t = await createTicket(a.actor, { projectId: a.projectId, title: "Schutz" });
     await expect(updateTicket(a.actor, t.id, { assigneeId: b.actor.userId })).rejects.toThrow("invalid_assignee");
     await expect(updateTicket(a.actor, t.id, { statusId: b.openStatus.id })).rejects.toThrow("invalid_status");
-    const foreign = await createLabel(b.actor.workspaceId, b.projectId, { name: "Fremd", color: "#EF4444" });
+    const foreign = await createLabel(b.actor.workspaceId, { name: "Fremd", color: "#EF4444" });
     await expect(updateTicket(a.actor, t.id, { labelIds: [foreign.id] })).rejects.toThrow("invalid_label");
   });
 
@@ -105,8 +106,8 @@ describe("updateTicket", () => {
 
   it("replaces labels and logs added/removed names", async () => {
     const t = await createTicket(a.actor, { projectId: a.projectId, title: "Labels" });
-    const bug = await createLabel(a.actor.workspaceId, a.projectId, { name: "Bug", color: "#EF4444" });
-    const ux = await createLabel(a.actor.workspaceId, a.projectId, { name: "UX", color: "#3B82F6" });
+    const bug = await createLabel(a.actor.workspaceId, { name: "Bug", color: "#EF4444" });
+    const ux = await createLabel(a.actor.workspaceId, { name: "UX", color: "#3B82F6" });
     expect((await updateTicket(a.actor, t.id, { labelIds: [bug.id, ux.id] })).labelIds.sort()).toEqual([bug.id, ux.id].sort());
     expect((await updateTicket(a.actor, t.id, { labelIds: [ux.id] })).labelIds).toEqual([ux.id]);
     const labels = (await listActivity(a.actor.workspaceId, t.id)).filter((l) => l.type === "labels").map((l) => l.payload);

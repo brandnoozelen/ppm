@@ -37,6 +37,7 @@ import {
   Square,
   SquareStack,
   Star as LStar,
+  Tag as LTag,
   User as LUser,
   Users as LUsers,
   X,
@@ -65,6 +66,7 @@ export const Users = icon(LUsers, "Users");
 export const Sparkle = icon(Sparkles, "Sparkle");
 export const Archive = icon(LArchive, "Archive");
 export const Puzzle = icon(LPuzzle, "Puzzle");
+export const Tag = icon(LTag, "Tag");
 export const Settings = icon(LSettings, "Settings");
 export const Sidebar = icon(PanelLeft, "Sidebar");
 export const Menu = icon(LMenu, "Menu");

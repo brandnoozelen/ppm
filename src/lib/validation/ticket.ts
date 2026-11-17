@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_TITLE } from "@/lib/limits";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_TITLE } from "@/lib/limits";
 import { TICKET_TYPES } from "@/lib/ticket-hierarchy";
 
 export const PRIORITY_VALUES = [0, 1, 2, 3, 4] as const; // none, low, medium, high, urgent
@@ -75,7 +75,7 @@ export const bulkPatchSchema = z
   .refine((p) => Object.keys(p).length === 1, "Genau ein Feld pro Sammel-Aktion.");
 
 export const labelSchema = z.object({
-  name: z.string().trim().min(1, "Bitte einen Namen eingeben.").max(50, "Höchstens 50 Zeichen."),
+  name: z.string().trim().min(1, "Bitte einen Namen eingeben.").max(MAX_LABEL_NAME, `Höchstens ${MAX_LABEL_NAME} Zeichen.`),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
 });
 

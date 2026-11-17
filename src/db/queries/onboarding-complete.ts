@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { label, project, status, subtask, ticket, ticketLabel, user, userPref, workspace } from "@/db/schema";
+import { project, status, subtask, ticket, ticketLabel, user, userPref, workspace } from "@/db/schema";
+import { ensureLabels } from "@/db/queries/labels";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { asLimitError, type Tx } from "@/db/queries/workspaces";
 import { keyBetween } from "@/lib/fractional";
@@ -78,11 +79,8 @@ export async function completeOnboarding(
     .returning({ id: status.id, category: status.category });
   const openStatus = statuses.find((s) => s.category === "open") ?? statuses[0]!;
 
-  const labels = await tx
-    .insert(label)
-    .values(tpl.labels.map((name, i) => ({ workspaceId: input.workspaceId, projectId, name, color: PALETTE[PALETTE_COLORS[(i * 5) % PALETTE_COLORS.length]!] })))
-    .returning({ id: label.id, name: label.name });
-  const labelId = new Map(labels.map((l) => [l.name, l.id]));
+  const byName = await ensureLabels(tx, input.workspaceId, tpl.labels, (_name, i) => PALETTE[PALETTE_COLORS[(i * 5) % PALETTE_COLORS.length]!]);
+  const labelId = new Map(tpl.labels.map((name) => [name, byName.get(name.toLowerCase())]));
 
   const today = dueDateToTimestamp(todayIn(person?.timezone ?? "Europe/Berlin"));
   try {
@@ -106,7 +104,7 @@ export async function completeOnboarding(
         .returning({ id: ticket.id });
       const ticketId = row!.id;
       const ids = t.labels.map((name) => labelId.get(name)).filter((id): id is string => Boolean(id));
-      if (ids.length > 0) await tx.insert(ticketLabel).values(ids.map((id) => ({ ticketId, labelId: id, projectId })));
+      if (ids.length > 0) await tx.insert(ticketLabel).values(ids.map((id) => ({ ticketId, labelId: id, workspaceId: input.workspaceId })));
       if (t.subtasks.length > 0) {
         await tx.insert(subtask).values(t.subtasks.map((title, j) => ({ workspaceId: input.workspaceId, ticketId, title, sort: initialSortKey(j) })));
       }
