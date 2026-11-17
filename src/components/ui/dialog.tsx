@@ -15,16 +15,18 @@ export type DialogProps = {
   /** Visually hide the title (still the accessible name). */
   hideTitle?: boolean;
   children: ReactNode;
-  /** "center" = modal, "right" = slide-over (560px), "left" = mobile drawer. */
-  placement?: "center" | "right" | "left";
+  /** "center" = modal, "wide" = big window (ticket), "right" = slide-over (560px), "left" = mobile drawer. */
+  placement?: "center" | "wide" | "right" | "left";
   className?: string;
+  /** Extra buttons in the header, before "close". */
+  actions?: ReactNode;
 };
 
 /**
  * Native <dialog>: focus trap, inert background, Esc and focus return come from the
  * browser. Clicking the backdrop closes it as well.
  */
-export function Dialog({ open, onClose, title, hideTitle, children, placement = "center", className }: DialogProps) {
+export function Dialog({ open, onClose, title, hideTitle, children, placement = "center", className, actions }: DialogProps) {
   const t = useT(MESSAGES);
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -50,6 +52,7 @@ export function Dialog({ open, onClose, title, hideTitle, children, placement = 
       className={cn(
         "m-0 max-h-dvh border-border bg-surface p-0 text-text shadow-float backdrop:bg-black/30",
         placement === "center" && "top-[12vh] mx-auto w-[min(28rem,calc(100vw-2rem))] rounded-[var(--radius-card)] border",
+        placement === "wide" && "top-[3dvh] mx-auto h-[94dvh] w-[min(1200px,calc(100vw-1rem))] max-w-none rounded-[var(--radius-card)] border",
         placement === "right" && "top-0 right-0 left-auto h-dvh w-[min(560px,100vw)] max-w-none border-l",
         placement === "left" && "top-0 left-0 h-dvh w-[min(280px,85vw)] max-w-none border-r",
         className,
@@ -61,7 +64,8 @@ export function Dialog({ open, onClose, title, hideTitle, children, placement = 
             <h2 id={titleId} className={cn("font-semibold", hideTitle && "sr-only")}>
               {title}
             </h2>
-            <button type="button" onClick={onClose} aria-label={t.common.close} className="ml-auto rounded-[var(--radius-badge)] p-1 text-muted hover:bg-hover hover:text-text">
+            {actions ? <div className="ml-auto flex items-center gap-1">{actions}</div> : null}
+            <button type="button" onClick={onClose} aria-label={t.common.close} className={cn("rounded-[var(--radius-badge)] p-1 text-muted hover:bg-hover hover:text-text", !actions && "ml-auto")}>
               <Close />
             </button>
           </div>

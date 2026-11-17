@@ -46,6 +46,13 @@ type Props = {
   onPatch: (patch: TicketPatch) => void;
   onNavigate: (direction: 1 | -1) => void;
   onLabelCreated: (label: LabelRow) => void;
+  /** Big centered window: content left, comments/activity/files right (from lg on). */
+  wide?: boolean;
+  /**
+   * Docked panel: the list next to it stays usable, so the ticket shortcuts only apply while the
+   * focus is inside the ticket (otherwise "2" in the list would change this ticket's priority).
+   */
+  scopedShortcuts?: boolean;
 };
 
 function Counter({ value, max }: { value: number; max: number }) {
@@ -73,7 +80,7 @@ function useDraft(initial: string, save: (value: string) => void) {
   return { draft, setDraft, commit };
 }
 
-export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated }: Props) {
+export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, wide = false, scopedShortcuts = false }: Props) {
   const t = useT(MESSAGES);
   const { project, workspaceId, statuses } = useProjectInfo();
   const key = `${project.key}-${ticket.number}`;
@@ -94,13 +101,14 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
   // Keyboard while the panel is open (not in fields or menus): ↑/↓ switch tickets,
   // 1–4 priority (Dringend … Niedrig), 0 none, A assign, D due date (KONZEPT §2.7).
   const panel = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onNavigate, onPatch });
+  const latest = useRef({ onNavigate, onPatch, scopedShortcuts });
   useEffect(() => {
-    latest.current = { onNavigate, onPatch };
+    latest.current = { onNavigate, onPatch, scopedShortcuts };
   });
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (latest.current.scopedShortcuts && !(e.target instanceof Element && e.target.closest("[data-ticket-panel]"))) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.closest("[role=menu],[role=listbox]"))) return;
       const key = e.key.toLowerCase();
@@ -138,146 +146,153 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
 
   // Layout as in emuchat (Redesign X2): key and type, the title, the properties as a compact
   // list (label | value chip), description, hierarchy, checklist, then the tabs.
-  return (
-    <div ref={panel} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-mono text-sm text-muted">{key}</span>
-          <TypeIcon type={ticket.type} withLabel className="text-xs" />
-        </div>
-        {parts.data?.source ? <TicketSourceLine source={parts.data.source} /> : null}
-        <label htmlFor="ticket-title" className="sr-only">{t.detail.title}</label>
-        <textarea
-          id="ticket-title"
-          value={title.draft}
-          maxLength={MAX_TITLE}
-          rows={2}
-          onChange={(e) => title.setDraft(e.target.value.replace(/\n/g, " "))}
-          onBlur={title.commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              title.commit();
-              e.currentTarget.blur();
-            }
-          }}
-          className="-mx-1 field-sizing-content min-h-9 resize-none rounded-[var(--radius-field)] border border-transparent bg-transparent px-1 py-1 text-xl leading-snug font-bold hover:border-border focus:border-accent"
-        />
-        <div className="flex justify-end">
-          <Counter value={title.draft.length} max={MAX_TITLE} />
-        </div>
+  const tabs = (
+    <section aria-label={t.detail.tabs}>
+      <div role="tablist" aria-label={t.detail.tabs} className="mb-3 flex gap-4 border-b border-border text-sm">
+        {TABS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            id={`tab-${k}`}
+            aria-selected={tab === k}
+            aria-controls={`panel-${k}`}
+            tabIndex={tab === k ? 0 : -1}
+            onClick={() => setTab(k)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                const next = TABS[(TABS.indexOf(k) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
+                setTab(next);
+                document.getElementById(`tab-${next}`)?.focus();
+              }
+            }}
+            className={cn("-mb-px border-b-2 px-1 pb-2", tab === k ? "border-accent font-semibold text-accent-strong" : "border-transparent text-secondary hover:text-text")}
+          >
+            {tabLabel(k)}
+          </button>
+        ))}
       </div>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === "comments" ? (
+          parts.data ? <Comments comments={parts.data.comments} actions={actions} /> : null
+        ) : tab === "activity" ? (
+          <Activity workspaceId={workspaceId} ticketId={ticket.id} />
+        ) : parts.data ? (
+          <Attachments workspaceId={workspaceId} ticketId={ticket.id} attachments={parts.data.attachments} manageAll={parts.data.manageAttachments} actions={actions} />
+        ) : null}
+      </div>
+    </section>
+  );
 
-      <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm">
-        <dt className="text-muted">{t.project.colStatus}</dt>
-        <dd className="min-w-0"><StatusPicker value={ticket.statusId} ticketLabel={key} onChange={(statusId) => onPatch({ statusId })} /></dd>
-        <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} onOpen={onOpen} />
-        <dt className="text-muted">{t.list.colAssignee}</dt>
-        <dd className="min-w-0"><AssigneePicker value={ticket.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch({ assigneeId })} /></dd>
-        <dt className="text-muted">{t.ticket.extraAssignees}</dt>
-        <dd className="min-w-0">
-          <ExtraAssignees value={ticket.extraAssigneeIds} mainAssignee={ticket.assigneeId} ticketLabel={key} onChange={(extraAssigneeIds) => onPatch({ extraAssigneeIds })} />
-        </dd>
-        <dt className="text-muted">{t.project.colPriority}</dt>
-        <dd className="min-w-0"><PriorityPicker value={ticket.priority} ticketLabel={key} onChange={(priority) => onPatch({ priority })} /></dd>
-        <dt className="text-muted">{t.ticket.start}</dt>
-        <dd className="flex min-w-0 items-center gap-1">
-          <Calendar size={14} className="ml-1.5 shrink-0 text-muted" />
-          <input
-            type="date"
-            value={ticket.startDate ?? ""}
-            max={ticket.dueDate ?? undefined}
-            aria-label={t.ticket.startOf(key)}
-            onChange={(e) => {
-              const next = e.target.value || null;
-              if (next !== ticket.startDate) onPatch({ startDate: next });
+  return (
+    <div ref={panel} className={cn(wide ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:items-start" : "flex flex-col gap-6")}>
+      <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-mono text-sm text-muted">{key}</span>
+            <TypeIcon type={ticket.type} withLabel className="text-xs" />
+          </div>
+          {parts.data?.source ? <TicketSourceLine source={parts.data.source} /> : null}
+          <label htmlFor="ticket-title" className="sr-only">{t.detail.title}</label>
+          <textarea
+            id="ticket-title"
+            value={title.draft}
+            maxLength={MAX_TITLE}
+            rows={2}
+            onChange={(e) => title.setDraft(e.target.value.replace(/\n/g, " "))}
+            onBlur={title.commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                title.commit();
+                e.currentTarget.blur();
+              }
             }}
-            className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.startDate && "text-muted")}
+            className="-mx-1 field-sizing-content min-h-9 resize-none rounded-[var(--radius-field)] border border-transparent bg-transparent px-1 py-1 text-xl leading-snug font-bold hover:border-border focus:border-accent"
           />
-        </dd>
-        <dt className="text-muted">{t.list.colDue}</dt>
-        <dd className="flex min-w-0 items-center gap-1">
-          <Calendar size={14} className={cn("ml-1.5 shrink-0", dueUrgent ? "text-prio-urgent-ink" : "text-muted")} />
-          <input
-            type="date"
-            data-due-input
-            value={ticket.dueDate ?? ""}
-            min={ticket.startDate ?? undefined}
-            aria-label={t.ticket.dueOf(key)}
-            onChange={(e) => {
-              const next = e.target.value || null;
-              if (next !== ticket.dueDate) onPatch({ dueDate: next });
-            }}
-            className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueDate && "text-muted", dueUrgent && "font-medium text-prio-urgent-ink")}
-          />
-          {ticket.dueDate ? (
-            <span className={cn("text-xs", dueUrgent ? "text-prio-urgent-ink" : "text-muted")}>
-              {overdue ? <span className="sr-only">{t.list.due.overdue}: </span> : null}
-              {relativeDue(ticket.dueDate, today, locale, t.list.dueRelative)}
-            </span>
-          ) : null}
-        </dd>
-        <dt className="self-start pt-2 text-muted">{t.detail.labels}</dt>
-        <dd className="min-w-0">
-          <LabelEditor
-            workspaceId={workspaceId}
-            ticket={ticket}
-            onChange={(labelIds) => onPatch({ labelIds })}
-            onCreated={onLabelCreated}
-          />
-        </dd>
-      </dl>
+          <div className="flex justify-end">
+            <Counter value={title.draft.length} max={MAX_TITLE} />
+          </div>
+        </div>
 
-      <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
-
-      <ChildTickets ticket={ticket} tickets={tickets} onOpen={onOpen} onCreate={onCreateChild} />
-
-      {parts.data ? (
-        <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task"} />
-      ) : parts.isError ? (
-        <p className="text-xs text-prio-urgent-ink">{t.detail.activityError}</p>
-      ) : (
-        <div className="h-24 animate-pulse rounded-[var(--radius-badge)] bg-hover" aria-hidden />
-      )}
-
-      <section aria-label={t.detail.tabs}>
-        <div role="tablist" aria-label={t.detail.tabs} className="mb-3 flex gap-4 border-b border-border text-sm">
-          {TABS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              id={`tab-${k}`}
-              aria-selected={tab === k}
-              aria-controls={`panel-${k}`}
-              tabIndex={tab === k ? 0 : -1}
-              onClick={() => setTab(k)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                  e.preventDefault();
-                  const next = TABS[(TABS.indexOf(k) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
-                  setTab(next);
-                  document.getElementById(`tab-${next}`)?.focus();
-                }
+        <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted">{t.project.colStatus}</dt>
+          <dd className="min-w-0"><StatusPicker value={ticket.statusId} ticketLabel={key} onChange={(statusId) => onPatch({ statusId })} /></dd>
+          <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} onOpen={onOpen} />
+          <dt className="text-muted">{t.list.colAssignee}</dt>
+          <dd className="min-w-0"><AssigneePicker value={ticket.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch({ assigneeId })} /></dd>
+          <dt className="text-muted">{t.ticket.extraAssignees}</dt>
+          <dd className="min-w-0">
+            <ExtraAssignees value={ticket.extraAssigneeIds} mainAssignee={ticket.assigneeId} ticketLabel={key} onChange={(extraAssigneeIds) => onPatch({ extraAssigneeIds })} />
+          </dd>
+          <dt className="text-muted">{t.project.colPriority}</dt>
+          <dd className="min-w-0"><PriorityPicker value={ticket.priority} ticketLabel={key} onChange={(priority) => onPatch({ priority })} /></dd>
+          <dt className="text-muted">{t.ticket.start}</dt>
+          <dd className="flex min-w-0 items-center gap-1">
+            <Calendar size={14} className="ml-1.5 shrink-0 text-muted" />
+            <input
+              type="date"
+              value={ticket.startDate ?? ""}
+              max={ticket.dueDate ?? undefined}
+              aria-label={t.ticket.startOf(key)}
+              onChange={(e) => {
+                const next = e.target.value || null;
+                if (next !== ticket.startDate) onPatch({ startDate: next });
               }}
-              className={cn("-mb-px border-b-2 px-1 pb-2", tab === k ? "border-accent font-semibold text-accent-strong" : "border-transparent text-secondary hover:text-text")}
-            >
-              {tabLabel(k)}
-            </button>
-          ))}
-        </div>
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-          {tab === "comments" ? (
-            parts.data ? <Comments comments={parts.data.comments} actions={actions} /> : null
-          ) : tab === "activity" ? (
-            <Activity workspaceId={workspaceId} ticketId={ticket.id} />
-          ) : parts.data ? (
-            <Attachments workspaceId={workspaceId} ticketId={ticket.id} attachments={parts.data.attachments} manageAll={parts.data.manageAttachments} actions={actions} />
-          ) : null}
-        </div>
-      </section>
-      {/* Keyboard hints are pointless on touch screens. */}
-      <p className="hidden text-xs text-muted [@media(hover:hover)]:block">{t.detail.navHint}</p>
+              className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.startDate && "text-muted")}
+            />
+          </dd>
+          <dt className="text-muted">{t.list.colDue}</dt>
+          <dd className="flex min-w-0 items-center gap-1">
+            <Calendar size={14} className={cn("ml-1.5 shrink-0", dueUrgent ? "text-prio-urgent-ink" : "text-muted")} />
+            <input
+              type="date"
+              data-due-input
+              value={ticket.dueDate ?? ""}
+              min={ticket.startDate ?? undefined}
+              aria-label={t.ticket.dueOf(key)}
+              onChange={(e) => {
+                const next = e.target.value || null;
+                if (next !== ticket.dueDate) onPatch({ dueDate: next });
+              }}
+              className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueDate && "text-muted", dueUrgent && "font-medium text-prio-urgent-ink")}
+            />
+            {ticket.dueDate ? (
+              <span className={cn("text-xs", dueUrgent ? "text-prio-urgent-ink" : "text-muted")}>
+                {overdue ? <span className="sr-only">{t.list.due.overdue}: </span> : null}
+                {relativeDue(ticket.dueDate, today, locale, t.list.dueRelative)}
+              </span>
+            ) : null}
+          </dd>
+          <dt className="self-start pt-2 text-muted">{t.detail.labels}</dt>
+          <dd className="min-w-0">
+            <LabelEditor
+              workspaceId={workspaceId}
+              ticket={ticket}
+              onChange={(labelIds) => onPatch({ labelIds })}
+              onCreated={onLabelCreated}
+            />
+          </dd>
+        </dl>
+
+        <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
+
+        <ChildTickets ticket={ticket} tickets={tickets} onOpen={onOpen} onCreate={onCreateChild} />
+
+        {parts.data ? (
+          <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task"} />
+        ) : parts.isError ? (
+          <p className="text-xs text-prio-urgent-ink">{t.detail.activityError}</p>
+        ) : (
+          <div className="h-24 animate-pulse rounded-[var(--radius-badge)] bg-hover" aria-hidden />
+        )}
+
+        {wide ? null : tabs}
+        {/* Keyboard hints are pointless on touch screens. */}
+        <p className="hidden text-xs text-muted [@media(hover:hover)]:block">{t.detail.navHint}</p>
+      </div>
+      {wide ? <div className="min-w-0 lg:border-l lg:border-border-subtle lg:pl-6">{tabs}</div> : null}
     </div>
   );
 }

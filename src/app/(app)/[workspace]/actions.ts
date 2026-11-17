@@ -4,6 +4,7 @@ import { LIST_COLUMNS } from "@/components/tickets/list-columns";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "@/lib/ticket-view";
 import { db } from "@/db/client";
 import { getPrefs, lastFolderSort, lastProjectSort, updatePrefs } from "@/db/queries/explorer";
 import { createFolder, deleteFolder, folderExists, moveFolder, renameFolder } from "@/db/queries/folders";
@@ -163,6 +164,8 @@ const prefsInput = z.object({
   favorites: z.array(id).max(500).optional(),
   confetti: z.boolean().optional(),
   hiddenColumns: z.array(z.enum(LIST_COLUMNS)).max(LIST_COLUMNS.length).optional(),
+  ticketView: z.enum(TICKET_VIEWS).optional(),
+  ticketPanelWidth: z.number().int().min(PANEL_MIN).max(PANEL_MAX).optional(),
 });
 
 export async function savePrefsAction(input: z.input<typeof prefsInput>): Promise<Result> {

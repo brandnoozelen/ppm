@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Archive, Chart, CheckSquare, Home, InboxIcon, Menu, Puzzle, Search, Sidebar as SidebarIcon, Sparkle, Tag, Users } from "@/components/ui/icons";
+import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
@@ -37,6 +38,8 @@ type Props = {
   initialCollapsed: boolean;
   initialConfetti: boolean;
   initialHiddenColumns: ListColumn[];
+  initialTicketView: TicketView;
+  initialTicketPanelWidth: number;
   unread: number;
   children: ReactNode;
 };
@@ -56,7 +59,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, unread, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -73,6 +76,23 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
     (columns: ListColumn[]) => {
       setHiddenColumnsState(columns);
       startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, hiddenColumns: columns }));
+    },
+    [shell.workspaceId],
+  );
+  const [ticketView, setTicketViewState] = useState(initialTicketView);
+  const setTicketView = useCallback(
+    (view: TicketView) => {
+      setTicketViewState(view);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, ticketView: view }));
+    },
+    [shell.workspaceId],
+  );
+  const [ticketPanelWidth, setTicketPanelWidthState] = useState(initialTicketPanelWidth);
+  const setTicketPanelWidth = useCallback(
+    (px: number) => {
+      const width = clampPanelWidth(px);
+      setTicketPanelWidthState(width);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, ticketPanelWidth: width }));
     },
     [shell.workspaceId],
   );
@@ -131,7 +151,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
   return (
     <ShellProvider value={shell}>
       <QueryProvider>
-      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns }}>
+      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth }}>
       <ToastProvider>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-2">
           {t.common.skipToContent}

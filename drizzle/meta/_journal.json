@@ -155,6 +155,13 @@
       "when": 1794931289920,
       "tag": "0021_workspace_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794932104823,
+      "tag": "0022_ticket_view_pref",
+      "breakpoints": true
     }
   ]
 }

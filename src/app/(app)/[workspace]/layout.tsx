@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PANEL_DEFAULT } from "@/lib/ticket-view";
 import { redirect } from "next/navigation";
 import { SetupBanner } from "@/components/onboarding/setup-banner";
 import { AppShell } from "@/components/shell/app-shell";
@@ -45,6 +46,8 @@ export default async function WorkspaceLayout({ children, params }: Props) {
       initialCollapsed={prefs.sidebarCollapsed}
       initialConfetti={prefs.confetti}
       initialHiddenColumns={cleanHiddenColumns(prefs.hiddenColumns)}
+      initialTicketView={prefs.ticketView}
+      initialTicketPanelWidth={prefs.ticketPanelWidth ?? PANEL_DEFAULT}
       unread={unread}
     >
       {ctx.membership.role === "owner" && !ctx.workspace.onboardingCompletedAt ? <SetupBanner /> : null}

@@ -784,6 +784,9 @@ export const en: Messages = {
     addPersonTo: (ticket: string) => `Add a further person to ${ticket}`,
     removePerson: (name: string) => `Remove ${name}`,
     morePeople: (n: number) => `${n} more`,
+    panelWidth: "Width of the side panel",
+    openAsPanel: "Show as side panel",
+    openAsWindow: "Show as big window",
   },
   board: {
     label: (project: string) => `Board ${project}`,

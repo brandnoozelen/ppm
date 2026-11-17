@@ -14,8 +14,8 @@ import { cleanViewQuery } from "@/lib/view-query";
 import { FilterBar } from "./filter-bar";
 import { applyFilters, hasFilters, readFilters } from "./filters";
 import { Button } from "@/components/ui/button";
-import { Filter as FilterIcon, KanbanIcon, ListIcon, Person, Plus, Settings } from "@/components/ui/icons";
-import { SlideOver } from "@/components/ui/dialog";
+import { DockRight, Filter as FilterIcon, KanbanIcon, ListIcon, Maximize, Person, Plus, Settings } from "@/components/ui/icons";
+import { Dialog } from "@/components/ui/dialog";
 import { useT } from "@/lib/i18n/client";
 import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
@@ -27,6 +27,7 @@ import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
+import { TicketPanel, useWideScreen } from "./ticket-panel";
 import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deDetail from "@/lib/i18n/de/detail";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -35,9 +36,10 @@ import deList from "@/lib/i18n/de/list";
 import dePriority from "@/lib/i18n/de/priority";
 import deView from "@/lib/i18n/de/view";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
+import deTicket from "@/lib/i18n/de/ticket";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 
-const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, priority: dePriority, view: deView };
+const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, priority: dePriority, ticket: deTicket, view: deView };
 
 /** Types offered for new top-level tickets (a subtask is created from its story or task). */
 const NEW_TYPES = ["task", "story", "epic"] as const satisfies readonly TicketType[];
@@ -126,7 +128,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   // List additions (docs/ONBOARDING.md §4): done tickets hidden unless switched on, subtasks unfolded on demand.
   const showDone = params.get("done") === "1";
   const showSubtasks = params.get("subtasks") === "1";
-  const { confetti, hiddenColumns, setHiddenColumns } = usePrefs();
+  const { confetti, hiddenColumns, setHiddenColumns, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth } = usePrefs();
   const { canAdmin } = useShell();
 
   const [labels, setLabels] = useState(initialLabels);
@@ -222,6 +224,36 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   };
 
   const providerValue: ProjectInfo = { ...info, statuses, members, labels };
+
+  // How the ticket opens is each person's choice (big window by default, docked panel optional);
+  // narrow screens always get the window.
+  const canDock = useWideScreen();
+  const docked = canDock && ticketView === "panel";
+  const viewSwitch = (
+    <button
+      type="button"
+      onClick={() => setTicketView(docked ? "modal" : "panel")}
+      aria-label={docked ? t.ticket.openAsWindow : t.ticket.openAsPanel}
+      title={docked ? t.ticket.openAsWindow : t.ticket.openAsPanel}
+      className="rounded-[var(--radius-badge)] p-1 text-muted hover:bg-hover hover:text-text"
+    >
+      {docked ? <Maximize /> : <DockRight />}
+    </button>
+  );
+  const detail = openTicket ? (
+    <TicketDetail
+      key={openTicket.id}
+      ticket={openTicket}
+      tickets={tickets}
+      wide={!docked}
+      scopedShortcuts={docked}
+      onOpen={open}
+      onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
+      onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
+      onNavigate={navigate}
+      onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
+    />
+  ) : null;
   const mine = filters.assignee === "me";
   // The panel starts open while filters (other than "Nur meine") or saved views exist – they stay one click away.
   const { assignee, ...others } = filters;
@@ -428,20 +460,28 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         />
       </div>
 
-      <SlideOver open={Boolean(openTicket)} onClose={close} title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close} hideTitle>
-        {openTicket ? (
-          <TicketDetail
-            key={openTicket.id}
-            ticket={openTicket}
-            tickets={tickets}
-            onOpen={open}
-            onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
-            onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
-            onNavigate={navigate}
-            onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
-          />
-        ) : null}
-      </SlideOver>
+      {docked && openTicket ? (
+        <TicketPanel
+          title={`${project.key}-${openTicket.number}`}
+          width={ticketPanelWidth}
+          onWidthChange={setTicketPanelWidth}
+          onClose={close}
+          actions={viewSwitch}
+        >
+          {detail}
+        </TicketPanel>
+      ) : (
+        <Dialog
+          placement="wide"
+          open={Boolean(openTicket)}
+          onClose={close}
+          title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close}
+          hideTitle
+          actions={canDock ? viewSwitch : undefined}
+        >
+          {detail}
+        </Dialog>
+      )}
     </ProjectInfoProvider>
   );
 }

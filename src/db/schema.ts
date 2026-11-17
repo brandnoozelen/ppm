@@ -23,6 +23,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_COMMENT,
@@ -596,9 +597,15 @@ export const userPref = pgTable(
     onboardingStep: smallint(),
     /** List columns the person switched off (docs/ONBOARDING.md §4), e.g. ["due", "comments"]. */
     hiddenColumns: jsonb().$type<string[]>().notNull().default([]),
+    /** How a ticket opens: big window (default) or docked panel (src/lib/ticket-view.ts). */
+    ticketView: text().notNull().default(DEFAULT_TICKET_VIEW),
+    /** Width of the docked panel in px; null = default. */
+    ticketPanelWidth: smallint(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.workspaceId] }),
+    check("user_pref_ticket_view", sql`${t.ticketView} in (${oneOf(TICKET_VIEWS)})`),
+    check("user_pref_ticket_panel_width", sql`${t.ticketPanelWidth} is null or ${t.ticketPanelWidth} between ${sql.raw(String(PANEL_MIN))} and ${sql.raw(String(PANEL_MAX))}`),
     check("user_pref_default_view", sql`${t.defaultView} in (${oneOf(VIEWS)})`),
     check("user_pref_onboarding_step", sql`${t.onboardingStep} is null or ${t.onboardingStep} between 1 and 6`),
   ],

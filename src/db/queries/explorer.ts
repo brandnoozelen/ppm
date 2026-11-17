@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_TICKET_VIEW, isTicketView, type TicketView } from "@/lib/ticket-view";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { folder, project, status, ticket, userPref } from "@/db/schema";
@@ -14,10 +15,10 @@ export type ExplorerProject = {
   sort: string;
   openCount: number;
 };
-export type Prefs = { sidebarCollapsed: boolean; expandedFolders: string[]; favorites: string[]; theme: "system" | "light" | "dark"; confetti: boolean; defaultView: "list" | "board"; hiddenColumns: string[] };
+export type Prefs = { sidebarCollapsed: boolean; expandedFolders: string[]; favorites: string[]; theme: "system" | "light" | "dark"; confetti: boolean; defaultView: "list" | "board"; hiddenColumns: string[]; ticketView: TicketView; ticketPanelWidth: number | null };
 
 // Without a stored choice project links open the list, as before the wizard (ADR 006).
-export const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, expandedFolders: [], favorites: [], theme: "system", confetti: true, defaultView: "list", hiddenColumns: [] };
+export const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, expandedFolders: [], favorites: [], theme: "system", confetti: true, defaultView: "list", hiddenColumns: [], ticketView: DEFAULT_TICKET_VIEW, ticketPanelWidth: null };
 
 export async function getExplorer(workspaceId: string, userId: string) {
   const [folders, projects, prefs] = await Promise.all([
@@ -59,11 +60,15 @@ export async function getPrefs(workspaceId: string, userId: string): Promise<Pre
       confetti: userPref.confetti,
       defaultView: userPref.defaultView,
       hiddenColumns: userPref.hiddenColumns,
+      ticketView: userPref.ticketView,
+      ticketPanelWidth: userPref.ticketPanelWidth,
     })
     .from(userPref)
     .where(and(eq(userPref.workspaceId, workspaceId), eq(userPref.userId, userId)))
     .limit(1);
-  return row ? { ...row, defaultView: row.defaultView === "board" ? "board" : "list" } : DEFAULT_PREFS;
+  return row
+    ? { ...row, defaultView: row.defaultView === "board" ? "board" : "list", ticketView: isTicketView(row.ticketView) ? row.ticketView : DEFAULT_TICKET_VIEW }
+    : DEFAULT_PREFS;
 }
 
 export async function updatePrefs(workspaceId: string, userId: string, patch: Partial<Prefs>) {
