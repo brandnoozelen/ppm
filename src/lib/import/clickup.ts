@@ -28,6 +28,7 @@ const COLUMNS = {
   created: ["date created", "date created text"],
   closed: ["date closed", "date done", "date closed text", "date done text"],
   due: ["due date", "due date text"],
+  start: ["start date", "start date text"],
   parent: ["parent id", "parent"],
   list: ["list name", "list"],
   folder: ["folder name/path", "folder name", "folder"],
@@ -289,8 +290,8 @@ export function readClickUpCsv(input: string, maxRows = MAX_CLICKUP_CSV_ROWS): C
           description,
           status: { name: decodeEntities(get("status")), type: "", color: null },
           priority: mapClickUpPriority(get("priority")),
-          // inhouseticket has one assignee per ticket: the first one wins.
-          assignees: parseList(get("assignees")).slice(0, 1).map(personByName),
+          // The first person becomes the main assignee, the others further people (ADR 009).
+          assignees: parseList(get("assignees")).map(personByName),
           tags: parseList(get("tags")),
           parentId: get("parent") || null,
           spaceId: csvSpaceId(spaceName),
@@ -302,6 +303,7 @@ export function readClickUpCsv(input: string, maxRows = MAX_CLICKUP_CSV_ROWS): C
           createdAt,
           updatedAt: null,
           doneAt: parseClickUpDate(get("closed")) ?? createdAt,
+          startAt: parseClickUpDate(get("start")),
           dueAt: parseClickUpDate(get("due")),
         },
       };

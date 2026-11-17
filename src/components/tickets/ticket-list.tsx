@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
+import { ExtraAssigneeStack } from "./people-parts";
 import { AddTicketRow } from "./list-extras";
 import type { ListColumn } from "./list-columns";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
@@ -207,7 +208,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                           ) : (
                             <>
                               {show("status") ? <td className="hidden py-1 pr-2 md:table-cell"><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td> : null}
-                              {show("assignee") ? <td className="hidden py-1 pr-2 md:table-cell"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /></td> : null}
+                              {show("assignee") ? <td className="hidden py-1 pr-2 md:table-cell"><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} /></span></td> : null}
                               {show("due") ? <td className="hidden py-1 pr-2 md:table-cell"><DueDateInput value={t.dueDate} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td> : null}
                               {show("priority") ? <td className="hidden py-1 pr-2 md:table-cell"><PriorityPicker value={t.priority} ticketLabel={key} onChange={(priority) => onPatch(t.id, { priority })} /></td> : null}
                               {show("comments") ? (
@@ -248,6 +249,7 @@ function MobileMeta({ ticket, today, done }: { ticket: TicketRow; today: string;
       {status ? <StatusLabel status={status} /> : null}
       {ticket.priority > 0 ? <PriorityValue value={ticket.priority} /> : null}
       {assignee ? <PersonValue person={assignee} /> : null}
+      <ExtraAssigneeStack ids={ticket.extraAssigneeIds} />
       {ticket.dueDate ? <DueValue date={ticket.dueDate} today={today} done={done} /> : null}
     </div>
   );

@@ -33,14 +33,18 @@ export function readFilters(params: URLSearchParams): Filters {
 
 export const hasFilters = (f: Filters) => Object.keys(f).length > 0;
 
-type Filterable = { type?: TicketType; title: string; description?: string | null; assigneeId: string | null; priority: number; dueDate: string | null; statusId: string; labelIds: string[]; number: number };
+type Filterable = { type?: TicketType; title: string; description?: string | null; assigneeId: string | null; extraAssigneeIds?: string[]; priority: number; dueDate: string | null; statusId: string; labelIds: string[]; number: number };
 
 export function applyFilters<T extends Filterable>(tickets: readonly T[], f: Filters, ctx: { currentUserId: string; today: string; doneStatusIds: Set<string>; projectKey: string }): T[] {
   const words = f.q ? f.q.toLowerCase().split(/\s+/).filter(Boolean) : [];
   return tickets.filter((t) => {
-    if (f.assignee === "me" && t.assigneeId !== ctx.currentUserId) return false;
-    if (f.assignee === "none" && t.assigneeId) return false;
-    if (f.assignee && f.assignee !== "me" && f.assignee !== "none" && t.assigneeId !== f.assignee) return false;
+    // A person filter matches the main assignee and the further people (ADR 009).
+    const people = t.extraAssigneeIds ?? [];
+    if (f.assignee === "none" && (t.assigneeId || people.length > 0)) return false;
+    if (f.assignee && f.assignee !== "none") {
+      const who = f.assignee === "me" ? ctx.currentUserId : f.assignee;
+      if (t.assigneeId !== who && !people.includes(who)) return false;
+    }
     if (f.priority !== undefined && t.priority !== f.priority) return false;
     if (f.due && dueBucket(t.dueDate, ctx.today, ctx.doneStatusIds.has(t.statusId)) !== f.due) return false;
     if (f.label && !t.labelIds.includes(f.label)) return false;

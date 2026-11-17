@@ -26,6 +26,13 @@ describe("applyFilters", () => {
     expect(ids({ assignee: "none" })).toEqual([3]);
     expect(ids({ assignee: "other" })).toEqual([2]);
   });
+  it("a person filter also matches further people (ADR 009)", () => {
+    const shared = [t(5, { assigneeId: "other", extraAssigneeIds: ["me-id"] }), t(6, { extraAssigneeIds: ["other"] }), t(7)];
+    const pick = (f: Parameters<typeof applyFilters>[1]) => applyFilters(shared, f, ctx).map((x) => x.number);
+    expect(pick({ assignee: "me" })).toEqual([5]);
+    expect(pick({ assignee: "other" })).toEqual([5, 6]);
+    expect(pick({ assignee: "none" })).toEqual([7]);
+  });
   it("filters by priority, label and due bucket (done tickets are never overdue)", () => {
     expect(ids({ priority: 4 })).toEqual([1, 3]);
     expect(ids({ label: "bug" })).toEqual([2]);

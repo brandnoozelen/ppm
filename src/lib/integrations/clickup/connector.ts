@@ -103,6 +103,7 @@ export function toExternalTask(v: unknown): ExternalTask | null {
     createdAt: clickUpDate(o.date_created),
     updatedAt: clickUpDate(o.date_updated),
     doneAt: clickUpDate(o.date_done) ?? clickUpDate(o.date_closed),
+    startAt: clickUpDate(o.start_date),
     dueAt: clickUpDate(o.due_date),
   };
 }

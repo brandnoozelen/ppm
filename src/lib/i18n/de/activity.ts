@@ -9,6 +9,10 @@ export default {
   unassigned: "hat die Zuweisung entfernt",
   due: (to: string) => `hat das Fälligkeitsdatum auf ${to} gesetzt`,
   dueRemoved: "hat das Fälligkeitsdatum entfernt",
+  start: (to: string) => `hat den Start auf ${to} gesetzt`,
+  startRemoved: "hat den Start entfernt",
+  assignees: (added: string[], removed: string[]) =>
+    [added.length ? `weitere Personen hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
   subtask_added: (t: string) => `hat „${t}“ zur Checkliste hinzugefügt`,
   subtask_done: (t: string) => `hat „${t}“ abgehakt`,
   subtask_reopened: (t: string) => `hat „${t}“ wieder geöffnet`,

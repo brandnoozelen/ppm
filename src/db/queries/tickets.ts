@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { activity, label, membership, notification, project, status, subtask, ticket, ticketLabel, user } from "@/db/schema";
+import { activity, label, membership, notification, project, status, subtask, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
 import type { Tx } from "@/db/queries/workspaces";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { keyBetween } from "@/lib/fractional";
+import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
 import { dueDateToTimestamp, timestampToDueDate, type TicketPatch } from "@/lib/validation/ticket";
 
@@ -20,6 +21,9 @@ export type TicketRow = {
   statusId: string;
   priority: number;
   assigneeId: string | null;
+  /** Further people besides the main assignee, in the order they were added. */
+  extraAssigneeIds: string[];
+  startDate: string | null;
   dueDate: string | null;
   sort: string;
   createdAt: string;
@@ -42,6 +46,8 @@ export type TicketErrorCode =
   | "project_archived"
   | "invalid_parent"
   | "checklist_needs_story_or_task"
+  | "start_after_due"
+  | "too_many_assignees"
   | HierarchyProblem;
 
 export class TicketError extends Error {
@@ -59,11 +65,20 @@ export function asHierarchyError(e: unknown): TicketError | null {
   return code && (HIERARCHY_CODES as readonly string[]).includes(code) ? new TicketError(code as TicketErrorCode) : null;
 }
 
+/** Database rules of the ticket row itself (concurrent edits slipping past the app checks). */
+function asRuleError(e: unknown): TicketError | null {
+  const message = e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}` : "";
+  if (message.includes("max_extra_assignees")) return new TicketError("too_many_assignees");
+  if (message.includes("ticket_start_not_after_due")) return new TicketError("start_after_due");
+  if (message.includes("ticket_assignee:is_main_assignee")) return new TicketError("invalid_assignee");
+  return null;
+}
+
 async function withHierarchyErrors<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    throw asHierarchyError(e) ?? e;
+    throw asHierarchyError(e) ?? asRuleError(e) ?? e;
   }
 }
 
@@ -82,6 +97,8 @@ function selectTickets(executor: Tx | typeof db) {
       statusId: ticket.statusId,
       priority: ticket.priority,
       assigneeId: ticket.assigneeId,
+      extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
+      startAt: ticket.startAt,
       dueAt: ticket.dueAt,
       sort: ticket.sort,
       createdAt: ticket.createdAt,
@@ -112,6 +129,8 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     statusId: r.statusId,
     priority: r.priority,
     assigneeId: r.assigneeId,
+    extraAssigneeIds: r.extraAssigneeIds,
+    startDate: timestampToDueDate(r.startAt),
     dueDate: timestampToDueDate(r.dueAt),
     sort: r.sort,
     createdAt: r.createdAt.toISOString(),
@@ -164,6 +183,30 @@ async function assertAssignee(tx: Tx, workspaceId: string, userId: string | null
     .limit(1);
   if (!m) throw new TicketError("invalid_assignee");
   return m.name;
+}
+
+/** Further people must be active members; returns them without the main assignee, deduplicated. */
+async function assertExtraAssignees(tx: Tx, workspaceId: string, ids: string[], mainAssignee: string | null): Promise<string[]> {
+  const wanted = [...new Set(ids)].filter((id) => id !== mainAssignee);
+  if (wanted.length > MAX_EXTRA_ASSIGNEES) throw new TicketError("too_many_assignees");
+  if (wanted.length === 0) return [];
+  const active = await tx
+    .select({ id: membership.userId })
+    .from(membership)
+    .where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, "active"), inArray(membership.userId, wanted)));
+  if (active.length !== wanted.length) throw new TicketError("invalid_assignee");
+  return wanted;
+}
+
+async function userNames(tx: Tx, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids));
+  return ids.map((id) => rows.find((r) => r.id === id)?.name ?? "?");
+}
+
+/** Start day must not lie after the due day (both date-only strings, so string order works). */
+function assertStartDue(startDate: string | null, dueDate: string | null) {
+  if (startDate && dueDate && startDate > dueDate) throw new TicketError("start_after_due");
 }
 
 async function userName(tx: Tx, userId: string | null) {
@@ -234,6 +277,8 @@ export type NewTicket = {
   statusId?: string;
   priority?: number;
   assigneeId?: string | null;
+  extraAssigneeIds?: string[];
+  startDate?: string | null;
   dueDate?: string | null;
   type?: TicketType;
   parentId?: string | null;
@@ -272,6 +317,8 @@ async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<str
       statusRow = first;
     }
     await assertAssignee(tx, actor.workspaceId, input.assigneeId);
+    const extras = await assertExtraAssignees(tx, actor.workspaceId, input.extraAssigneeIds ?? [], input.assigneeId ?? null);
+    assertStartDue(input.startDate ?? null, input.dueDate ?? null);
     const type = input.type ?? DEFAULT_TICKET_TYPE;
     const parentId = input.parentId ?? null;
     await assertHierarchy(tx, actor.workspaceId, p.id, null, type, parentId);
@@ -296,6 +343,7 @@ async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<str
         statusId: statusRow.id,
         priority: input.priority ?? 0,
         assigneeId: input.assigneeId ?? null,
+        startAt: dueDateToTimestamp(input.startDate ?? null),
         dueAt: dueDateToTimestamp(input.dueDate ?? null),
         sort: keyBetween(null, top?.sort ?? null),
         createdBy: actor.userId,
@@ -303,7 +351,8 @@ async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<str
       })
       .returning({ id: ticket.id });
     await log(tx, actor, created!.id, "created", { number, type, ...(parentId ? { parent: await ticketKeyOf(tx, actor.workspaceId, parentId) } : {}) });
-    await notify(tx, actor, created!.id, [input.assigneeId], "assigned");
+    if (extras.length > 0) await tx.insert(ticketAssignee).values(extras.map((userId) => ({ ticketId: created!.id, workspaceId: actor.workspaceId, userId })));
+    await notify(tx, actor, created!.id, [input.assigneeId, ...extras], "assigned");
     return created!.id;
   }
 }
@@ -369,6 +418,15 @@ export async function convertChecklistItem(actor: Actor, checklistItemId: string
 // Update (single field set, with activity per changed field)
 // ---------------------------------------------------------------------------
 
+async function extraAssigneesOf(tx: Tx, ticketId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: ticketAssignee.userId })
+    .from(ticketAssignee)
+    .where(eq(ticketAssignee.ticketId, ticketId))
+    .orderBy(asc(ticketAssignee.createdAt), asc(ticketAssignee.userId));
+  return rows.map((r) => r.id);
+}
+
 export async function updateTicket(actor: Actor, ticketId: string, patch: TicketPatch): Promise<TicketRow> {
   return withHierarchyErrors(() => updateTicketTx(actor, ticketId, patch));
 }
@@ -401,8 +459,9 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
       if (next.category === "done" && prev?.category !== "done") set.completedAt = new Date();
       if (next.category !== "done") set.completedAt = null;
       await log(tx, actor, ticketId, "status", { from: prev?.name ?? null, to: next.name });
-      // "Statuswechsel bei eigenen Tickets": assignee and creator hear about it.
-      await notify(tx, actor, ticketId, [patch.assigneeId !== undefined ? patch.assigneeId : current.assigneeId, current.createdBy], "status", { to: next.name });
+      // "Statuswechsel bei eigenen Tickets": assignees and creator hear about it.
+      const people = patch.extraAssigneeIds ?? (await extraAssigneesOf(tx, ticketId));
+      await notify(tx, actor, ticketId, [patch.assigneeId !== undefined ? patch.assigneeId : current.assigneeId, ...people, current.createdBy], "status", { to: next.name });
     }
     if (patch.priority !== undefined && patch.priority !== current.priority) {
       set.priority = patch.priority;
@@ -413,6 +472,13 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
       set.assigneeId = patch.assigneeId;
       await log(tx, actor, ticketId, "assignee", { from: await userName(tx, current.assigneeId), to: toName });
       await notify(tx, actor, ticketId, [patch.assigneeId], "assigned");
+    }
+    const nextStart = patch.startDate !== undefined ? patch.startDate : timestampToDueDate(current.startAt);
+    const nextDue = patch.dueDate !== undefined ? patch.dueDate : timestampToDueDate(current.dueAt);
+    assertStartDue(nextStart, nextDue);
+    if (patch.startDate !== undefined && patch.startDate !== timestampToDueDate(current.startAt)) {
+      set.startAt = dueDateToTimestamp(patch.startDate);
+      await log(tx, actor, ticketId, "start", { from: timestampToDueDate(current.startAt), to: patch.startDate });
     }
     if (patch.dueDate !== undefined && patch.dueDate !== timestampToDueDate(current.dueAt)) {
       set.dueAt = dueDateToTimestamp(patch.dueDate);
@@ -443,6 +509,25 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
 
     if (Object.keys(set).length > 0) {
       await tx.update(ticket).set(set).where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)));
+    }
+
+    if (patch.extraAssigneeIds !== undefined || (patch.assigneeId !== undefined && patch.assigneeId !== current.assigneeId)) {
+      const mainAssignee = patch.assigneeId !== undefined ? patch.assigneeId : current.assigneeId;
+      const existing = await extraAssigneesOf(tx, ticketId);
+      // After the row update: the insert trigger compares with the stored main assignee.
+      // Without a new list, only the new main assignee leaves the list (also done by a trigger).
+      const wanted = await assertExtraAssignees(tx, actor.workspaceId, patch.extraAssigneeIds ?? existing, mainAssignee);
+      const added = wanted.filter((id) => !existing.includes(id));
+      const removed = existing.filter((id) => !wanted.includes(id));
+      if (removed.length > 0) await tx.delete(ticketAssignee).where(and(eq(ticketAssignee.ticketId, ticketId), inArray(ticketAssignee.userId, removed)));
+      if (added.length > 0) await tx.insert(ticketAssignee).values(added.map((userId) => ({ ticketId, workspaceId: actor.workspaceId, userId })));
+      // Moving someone to main assignee is already logged as "assignee"; only real changes here.
+      const loggedRemoved = removed.filter((id) => id !== mainAssignee);
+      if (added.length > 0 || loggedRemoved.length > 0) {
+        await log(tx, actor, ticketId, "assignees", { added: await userNames(tx, added), removed: await userNames(tx, loggedRemoved) });
+        if (Object.keys(set).length === 0) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, ticketId));
+      }
+      await notify(tx, actor, ticketId, added, "assigned");
     }
 
     if (patch.labelIds !== undefined) {
@@ -558,7 +643,7 @@ export async function listMyTasks(workspaceId: string, userId: string): Promise<
     .where(
       and(
         eq(ticket.workspaceId, workspaceId),
-        eq(ticket.assigneeId, userId),
+        or(eq(ticket.assigneeId, userId), sql`exists (select 1 from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id" and ta."user_id" = ${userId})`),
         sql`${status.category} <> 'done'`,
         isNull(project.archivedAt),
       ),

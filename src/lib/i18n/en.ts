@@ -1,4 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
+import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -773,6 +774,13 @@ export const en: Messages = {
     priorityOf: (ticket: string, p: string) => `Priority of ${ticket}: ${p}`,
     assigneeOf: (ticket: string, name: string) => `Assignee of ${ticket}: ${name}`,
     dueOf: (ticket: string) => `Due date of ${ticket}`,
+    startOf: (ticket: string) => `Start date of ${ticket}`,
+    start: "Start",
+    extraAssignees: "Further people",
+    addPerson: "Add person",
+    addPersonTo: (ticket: string) => `Add a further person to ${ticket}`,
+    removePerson: (name: string) => `Remove ${name}`,
+    morePeople: (n: number) => `${n} more`,
   },
   board: {
     label: (project: string) => `Board ${project}`,
@@ -852,6 +860,10 @@ export const en: Messages = {
     unassigned: "removed the assignee",
     due: (to: string) => `set the due date to ${to}`,
     dueRemoved: "removed the due date",
+    start: (to: string) => `set the start date to ${to}`,
+    startRemoved: "removed the start date",
+    assignees: (added: string[], removed: string[]) =>
+      [added.length ? `added further people: ${added.join(", ")}` : "", removed.length ? `removed: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
     subtask_added: (t: string) => `added “${t}” to the checklist`,
     subtask_done: (t: string) => `checked off “${t}”`,
     subtask_reopened: (t: string) => `reopened “${t}”`,
@@ -882,6 +894,8 @@ export const en: Messages = {
       epic_has_children: "This epic still contains stories or tasks. Move them out of the epic first, then change the type.",
       has_subtasks: "This ticket has subtasks, so it can only be a story or task.",
       checklist_needs_story_or_task: "Only stories and tasks can have subtasks.",
+      start_after_due: "The start can't be after the due date.",
+      too_many_assignees: `At most ${MAX_EXTRA_ASSIGNEES} further people per ticket.`,
     },
   },
   hierarchy: {

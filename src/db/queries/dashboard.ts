@@ -36,7 +36,9 @@ export async function getDashboard(workspaceId: string, opts: { projectId?: stri
         count(t.id) filter (where t.due_at < ${today}::date) as overdue
       from membership m
       join "user" u on u.id = m.user_id
-      left join ticket t on t.assignee_id = u.id and t.workspace_id = m.workspace_id ${projectFilter}
+      -- Main assignee and further people (ADR 009) both carry the ticket.
+      left join ticket t on (t.assignee_id = u.id or exists (select 1 from ticket_assignee ta where ta.ticket_id = t.id and ta.user_id = u.id))
+        and t.workspace_id = m.workspace_id ${projectFilter}
         and exists (select 1 from status s where s.id = t.status_id and s.category <> 'done')
         and exists (select 1 from project p where p.id = t.project_id and p.archived_at is null)
       where m.workspace_id = ${workspaceId} and m.status = 'active'

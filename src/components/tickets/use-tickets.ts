@@ -65,7 +65,9 @@ function settle(qc: ReturnType<typeof useQueryClient>, projectId: string) {
 /** Applies a patch locally the way the server will (labels, due date, status). */
 function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
   const { labelIds, ...rest } = patch;
-  return { ...t, ...rest, ...(labelIds ? { labelIds } : {}), updatedAt: new Date().toISOString() } as TicketRow;
+  const next = { ...t, ...rest, ...(labelIds ? { labelIds } : {}), updatedAt: new Date().toISOString() } as TicketRow;
+  // The main assignee is never also a further person (same rule as the server).
+  return next.assigneeId && next.extraAssigneeIds.includes(next.assigneeId) ? { ...next, extraAssigneeIds: next.extraAssigneeIds.filter((id) => id !== next.assigneeId) } : next;
 }
 
 /** Status id → its category (open/active/done): Matomo gets the category, never the custom name. */
@@ -110,7 +112,7 @@ export function useUpdateTicket(workspaceId: string, projectId: string, category
   return mutation;
 }
 
-export type NewTicketInput = { title: string; statusId?: string; priority?: number; assigneeId?: string | null; dueDate?: string | null; type?: TicketType; parentId?: string | null };
+export type NewTicketInput = { title: string; statusId?: string; priority?: number; assigneeId?: string | null; extraAssigneeIds?: string[]; startDate?: string | null; dueDate?: string | null; type?: TicketType; parentId?: string | null };
 
 export function useCreateTicket(workspaceId: string, projectId: string) {
   const t = useT(MESSAGES);
@@ -136,6 +138,8 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         statusId: input.statusId ?? "",
         priority: input.priority ?? 0,
         assigneeId: input.assigneeId ?? null,
+        extraAssigneeIds: input.extraAssigneeIds ?? [],
+        startDate: input.startDate ?? null,
         dueDate: input.dueDate ?? null,
         sort: keyBetween(null, firstSort),
         createdAt: now,

@@ -22,6 +22,7 @@ import { relativeDue } from "./ticket-ui";
 import { TypeIcon } from "./type-icon";
 import { Attachments, Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields } from "./hierarchy-parts";
+import { ExtraAssignees } from "./people-parts";
 import { usePartActions, useParts } from "./use-parts";
 import { useActivity } from "./use-tickets";
 import deActivity from "@/lib/i18n/de/activity";
@@ -113,7 +114,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         panel.current?.querySelector<HTMLButtonElement>("[data-assignee-picker] button[aria-haspopup]")?.click();
       } else if (key === "d") {
         e.preventDefault();
-        const input = panel.current?.querySelector<HTMLInputElement>('input[type="date"]');
+        const input = panel.current?.querySelector<HTMLInputElement>("input[data-due-input]");
         input?.focus();
         try {
           input?.showPicker();
@@ -172,14 +173,35 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} onOpen={onOpen} />
         <dt className="text-muted">{t.list.colAssignee}</dt>
         <dd className="min-w-0"><AssigneePicker value={ticket.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch({ assigneeId })} /></dd>
+        <dt className="text-muted">{t.ticket.extraAssignees}</dt>
+        <dd className="min-w-0">
+          <ExtraAssignees value={ticket.extraAssigneeIds} mainAssignee={ticket.assigneeId} ticketLabel={key} onChange={(extraAssigneeIds) => onPatch({ extraAssigneeIds })} />
+        </dd>
         <dt className="text-muted">{t.project.colPriority}</dt>
         <dd className="min-w-0"><PriorityPicker value={ticket.priority} ticketLabel={key} onChange={(priority) => onPatch({ priority })} /></dd>
+        <dt className="text-muted">{t.ticket.start}</dt>
+        <dd className="flex min-w-0 items-center gap-1">
+          <Calendar size={14} className="ml-1.5 shrink-0 text-muted" />
+          <input
+            type="date"
+            value={ticket.startDate ?? ""}
+            max={ticket.dueDate ?? undefined}
+            aria-label={t.ticket.startOf(key)}
+            onChange={(e) => {
+              const next = e.target.value || null;
+              if (next !== ticket.startDate) onPatch({ startDate: next });
+            }}
+            className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.startDate && "text-muted")}
+          />
+        </dd>
         <dt className="text-muted">{t.list.colDue}</dt>
         <dd className="flex min-w-0 items-center gap-1">
           <Calendar size={14} className={cn("ml-1.5 shrink-0", dueUrgent ? "text-prio-urgent-ink" : "text-muted")} />
           <input
             type="date"
+            data-due-input
             value={ticket.dueDate ?? ""}
+            min={ticket.startDate ?? undefined}
             aria-label={t.ticket.dueOf(key)}
             onChange={(e) => {
               const next = e.target.value || null;
@@ -357,6 +379,8 @@ function describe(a: ActivityRow, t: Pick<Messages, "activity" | "priority" | "h
     case "priority": return t.activity.priority(t.priority[(["none", "low", "medium", "high", "urgent"] as const)[Number(p.to)] ?? "none"]);
     case "assignee": return p.to ? t.activity.assignee(str(p.to)) : t.activity.unassigned;
     case "due": return p.to ? t.activity.due(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.dueRemoved;
+    case "start": return p.to ? t.activity.start(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.startRemoved;
+    case "assignees": return t.activity.assignees((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "labels": return t.activity.labels((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "subtask_added": return t.activity.subtask_added(str(p.title));
     case "subtask_done": return t.activity.subtask_done(str(p.title));

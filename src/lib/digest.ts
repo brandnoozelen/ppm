@@ -26,18 +26,24 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const tomorrowIso = tomorrow.toISOString().slice(0, 10);
 
-  // 1) "Due tomorrow" reminders for assignees – once per ticket and day.
+  // 1) "Due tomorrow" reminders for the main assignee and the further people – once per ticket,
+  //    person and day.
   const reminders = await db.execute(sql`
     insert into notification (user_id, workspace_id, ticket_id, type, payload)
-    select t.assignee_id, t.workspace_id, t.id, 'due_tomorrow', jsonb_build_object('due', ${tomorrowIso}::text)
+    select who.user_id, t.workspace_id, t.id, 'due_tomorrow', jsonb_build_object('due', ${tomorrowIso}::text)
     from ticket t
+    cross join lateral (
+      select t.assignee_id as user_id where t.assignee_id is not null
+      union
+      select ta.user_id from ticket_assignee ta where ta.ticket_id = t.id
+    ) who
     join status s on s.id = t.status_id and s.category <> 'done'
     join project p on p.id = t.project_id and p.archived_at is null
-    join membership m on m.workspace_id = t.workspace_id and m.user_id = t.assignee_id and m.status = 'active'
+    join membership m on m.workspace_id = t.workspace_id and m.user_id = who.user_id and m.status = 'active'
     where (t.due_at at time zone 'UTC')::date = ${tomorrowIso}::date
       and not exists (
         select 1 from notification n
-        where n.ticket_id = t.id and n.user_id = t.assignee_id and n.type = 'due_tomorrow' and n.payload->>'due' = ${tomorrowIso}
+        where n.ticket_id = t.id and n.user_id = who.user_id and n.type = 'due_tomorrow' and n.payload->>'due' = ${tomorrowIso}
       )
     returning id`);
 

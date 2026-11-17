@@ -134,6 +134,20 @@
       "when": 1794665117360,
       "tag": "0018_integration_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794929237118,
+      "tag": "0019_multi_assignee_start_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794929244094,
+      "tag": "0020_extra_assignee_limit",
+      "breakpoints": true
     }
   ]
 }
