@@ -100,7 +100,7 @@ describe("readClickUpCsv", () => {
       title: "Kampagne Herbst planen",
       status: { name: "in progress", type: "" },
       priority: 3,
-      assignees: [{ name: "Ina Beispiel" }],
+      assignees: [{ name: "Ina Beispiel" }, { name: "Tom Muster" }],
       tags: ["mail", "social"],
       parentId: null,
       spaceId: csvSpaceId("Marketing"),
@@ -183,7 +183,7 @@ describe("previewClickUpCsv", () => {
       Closed: "Erledigt",
     });
     expect(p.people).toEqual([
-      { name: "Tom Muster", memberId: null, count: 1 },
+      { name: "Tom Muster", memberId: null, count: 2 },
       { name: "Ina Beispiel", memberId: "u1", count: 1 },
     ]);
   });

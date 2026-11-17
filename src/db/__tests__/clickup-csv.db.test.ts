@@ -134,7 +134,7 @@ describe("ClickUp CSV import", () => {
     const task = {
       id: "86fx0011", ref: "86fx0011", url: "https://app.clickup.com/t/86fx0011", title: "Login reparieren (API)", description: "", status: { name: "to do", type: "open", color: null },
       priority: 2, assignees: [], tags: [], parentId: null, spaceId: "90016", listId: "l1", listName: "Backlog", folderName: null, milestone: false, checklists: [],
-      createdAt: null, updatedAt: new Date("2026-10-01T00:00:00Z"), doneAt: null, dueAt: null,
+      createdAt: null, updatedAt: new Date("2026-10-01T00:00:00Z"), doneAt: null, startAt: null, dueAt: null,
     };
     expect(await writer.upsertTask(task)).toBe("updated");
     expect((await tickets(a.wsId)).filter((t) => t.title.startsWith("Login reparieren"))).toHaveLength(1);

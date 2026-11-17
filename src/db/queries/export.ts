@@ -28,7 +28,10 @@ export async function exportWorkspace(workspaceId: string) {
     rows(sql`select project_id, name, category, color, wip_limit from status where workspace_id = ${workspaceId} order by sort collate "C"`),
     rows(sql`select project_id, name, color from label where workspace_id = ${workspaceId} order by name`),
     rows(sql`select t.id, t.project_id, p.key || '-' || t.number as key, t.number, t.sort, t.title, t.description, s.name as status,
-        t.priority, a.email as assignee, t.due_at, c.email as created_by, t.created_at, t.updated_at, t.completed_at,
+        t.priority, a.email as assignee,
+        coalesce((select array_agg(u.email order by ta.created_at, ta.user_id) from ticket_assignee ta join "user" u on u.id = ta.user_id
+          where ta.ticket_id = t.id), '{}') as further_assignees,
+        t.start_at, t.due_at, c.email as created_by, t.created_at, t.updated_at, t.completed_at,
         t.type, pt.number as parent_number
       from ticket t join project p on p.id = t.project_id join status s on s.id = t.status_id
       left join "user" a on a.id = t.assignee_id left join "user" c on c.id = t.created_by
@@ -88,6 +91,9 @@ export async function exportWorkspace(workspaceId: string) {
     status: t.status as string,
     priority: PRIORITY[t.priority as number] ?? "keine",
     assignee: (t.assignee as string | null) ?? null,
+    // Version 2 as well: readers treat missing fields as "nobody" and "no start".
+    further_assignees: (t.further_assignees as string[] | null) ?? [],
+    start_date: day(t.start_at),
     due_date: day(t.due_at),
     labels: labelsOf.get(t.id as string) ?? [],
     created_by: (t.created_by as string | null) ?? null,
@@ -131,7 +137,7 @@ export async function exportWorkspace(workspaceId: string) {
 
 export type WorkspaceExport = Awaited<ReturnType<typeof exportWorkspace>>;
 
-export const TICKET_CSV_HEADER = ["Key", "Projekt", "Titel", "Status", "Priorität", "Zuständig", "Fällig", "Labels", "Unteraufgaben", "Kommentare", "Erstellt", "Geändert", "Erledigt", "Beschreibung", "Typ", "Übergeordnet"] as const;
+export const TICKET_CSV_HEADER = ["Key", "Projekt", "Titel", "Status", "Priorität", "Zuständig", "Fällig", "Labels", "Unteraufgaben", "Kommentare", "Erstellt", "Geändert", "Erledigt", "Beschreibung", "Typ", "Übergeordnet", "Weitere Personen", "Start"] as const;
 
 /** One row per ticket for spreadsheets. */
 export function ticketCsvRows(data: WorkspaceExport) {
@@ -153,6 +159,8 @@ export function ticketCsvRows(data: WorkspaceExport) {
       t.description,
       deHierarchy.types[t.type],
       t.parentNumber === null ? "" : `${String(p.key)}-${t.parentNumber}`,
+      t.further_assignees.join(", "),
+      t.start_date,
     ]),
   );
 }

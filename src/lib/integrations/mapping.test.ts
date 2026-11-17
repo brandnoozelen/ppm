@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "../limits";
-import { berlinDay, desiredParents, matchByName, nameResolver, matchPeople, suggestStatus, targetCategory, taskLabels, ticketFields } from "./mapping";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS, MAX_TITLE } from "../limits";
+import { berlinDay, desiredParents, matchByName, nameResolver, matchPeople, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields } from "./mapping";
 import type { ExternalTask } from "./types";
 
 function task(over: Partial<ExternalTask> = {}): ExternalTask {
@@ -24,6 +24,7 @@ function task(over: Partial<ExternalTask> = {}): ExternalTask {
     createdAt: null,
     updatedAt: null,
     doneAt: null,
+    startAt: null,
     dueAt: null,
     ...over,
   };
@@ -128,6 +129,24 @@ describe("ticketFields", () => {
     // 23:30 UTC on 1 March is already 2 March in Berlin.
     expect(ticketFields(task({ dueAt: new Date("2026-03-01T23:30:00Z") }), "ClickUp")!.dueDate).toBe("2026-03-02");
     expect(berlinDay(new Date("2026-07-01T10:00:00Z"))).toBe("2026-07-01");
+  });
+});
+
+describe("ticketFields start date", () => {
+  it("keeps a start on or before the due day and drops one after it", () => {
+    const start = new Date("2026-03-02T10:00:00Z");
+    expect(ticketFields(task({ startAt: start, dueAt: new Date("2026-03-05T10:00:00Z") }), "ClickUp")!.startDate).toBe("2026-03-02");
+    expect(ticketFields(task({ startAt: start, dueAt: null }), "ClickUp")!.startDate).toBe("2026-03-02");
+    expect(ticketFields(task({ startAt: start, dueAt: new Date("2026-03-01T10:00:00Z") }), "ClickUp")!.startDate).toBeNull();
+  });
+});
+
+describe("taskPeople", () => {
+  it("first matched person leads, the rest follow unique and capped", () => {
+    expect(taskPeople([null, "a", "b", "a", null, "c"])).toEqual({ assigneeId: "a", extraAssigneeIds: ["b", "c"] });
+    expect(taskPeople([null])).toEqual({ assigneeId: null, extraAssigneeIds: [] });
+    const many = Array.from({ length: MAX_EXTRA_ASSIGNEES + 5 }, (_, i) => `u${i}`);
+    expect(taskPeople(many).extraAssigneeIds).toHaveLength(MAX_EXTRA_ASSIGNEES);
   });
 });
 

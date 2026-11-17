@@ -16,6 +16,7 @@ export type FakeTask = {
   updated: number;
   created?: number;
   due?: number | null;
+  start?: number | null;
   description?: string;
   milestone?: boolean;
   checklist?: Array<{ name: string; resolved: boolean }>;
@@ -126,6 +127,7 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
       date_updated: String(t.updated),
       date_done: t.status === "complete" ? String(t.updated) : null,
       date_closed: null,
+      start_date: t.start ? String(t.start) : null,
       due_date: t.due ? String(t.due) : null,
       url: `https://app.clickup.com/t/${t.id}`,
       list: { id: info.list.id, name: info.list.name },

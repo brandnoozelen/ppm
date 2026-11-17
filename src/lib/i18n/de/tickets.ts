@@ -1,3 +1,4 @@
+import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
 export default {
   errors: {
     not_found: "Dieses Ticket oder Projekt gibt es nicht (mehr).",
@@ -13,5 +14,7 @@ export default {
     epic_has_children: "Dieses Epic enthält noch Stories oder Aufgaben. Erst diese aus dem Epic lösen, dann den Typ ändern.",
     has_subtasks: "Dieses Ticket hat Unteraufgaben und kann deshalb nur Story oder Aufgabe sein.",
     checklist_needs_story_or_task: "Nur Stories und Aufgaben können Unteraufgaben haben.",
+    start_after_due: "Der Start darf nicht nach der Fälligkeit liegen.",
+    too_many_assignees: `Höchstens ${MAX_EXTRA_ASSIGNEES} weitere Personen pro Ticket.`,
   },
 } as const;

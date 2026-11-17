@@ -349,6 +349,8 @@ export const ticket = pgTable(
     priority: smallint().notNull().default(0),
     assigneeId: text().references(() => user.id, { onDelete: "set null" }),
     dueAt: timestamp({ withTimezone: true }),
+    /** Start day (date-only like dueAt, UTC midnight); never after dueAt. */
+    startAt: timestamp({ withTimezone: true }),
     /** Fractional index for manual ordering. */
     sort: text().notNull(),
     createdBy: text()
@@ -379,6 +381,7 @@ export const ticket = pgTable(
     index().on(t.assigneeId, t.dueAt),
     index().on(t.parentId),
     check("ticket_parent_not_self", sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
+    check("ticket_start_not_after_due", sql`${t.startAt} IS NULL OR ${t.dueAt} IS NULL OR ${t.startAt} <= ${t.dueAt}`),
     index("ticket_search_idx").using("gin", t.search),
   ],
 );
@@ -402,6 +405,30 @@ export const ticketLabel = pgTable(
       foreignColumns: [label.id, label.projectId],
     }).onDelete("cascade"),
     index().on(t.labelId),
+  ],
+);
+
+/**
+ * Further people on a ticket besides ticket.assignee_id (ADR 009). Never the main assignee
+ * itself (the queries keep that apart); at most MAX_EXTRA_ASSIGNEES per ticket (trigger, 0020).
+ */
+export const ticketAssignee = pgTable(
+  "ticket_assignee",
+  {
+    ticketId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.userId] }),
+    foreignKey({
+      columns: [t.ticketId, t.workspaceId],
+      foreignColumns: [ticket.id, ticket.workspaceId],
+    }).onDelete("cascade"),
+    index().on(t.userId),
   ],
 );
 

@@ -13,6 +13,12 @@ export const MAX_FILE_NAME = 255;
 /** Subtasks per ticket; only one level deep. */
 export const MAX_SUBTASKS = 5;
 
+/**
+ * Further people on a ticket besides the main assignee (table ticket_assignee, trigger in
+ * migration 0020). ClickUp tasks carry up to 7 people; 9 + 1 leaves room. Set 2026-11-17.
+ */
+export const MAX_EXTRA_ASSIGNEES = 9;
+
 export const MAX_ATTACHMENT_BYTES = 100 * 1024;
 /** Protects storage of the free service; not part of KONZEPT, set 2026-10-04. */
 export const MAX_ATTACHMENTS_PER_TICKET = 20;

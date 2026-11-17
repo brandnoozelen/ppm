@@ -2,7 +2,7 @@
 // and the ticket fields of one task. Pure (no database, no framework) – the setup wizard shows the
 // suggestions, the engine applies the confirmed mapping.
 
-import { MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "../limits";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS, MAX_TITLE } from "../limits";
 import { guessCategory, mapCategoryWord, type Category } from "../import/source";
 import { targetStatus, type DefaultStatusName } from "../import/plan";
 import type { ExternalPerson, ExternalStatus, ExternalTask } from "./types";
@@ -113,6 +113,8 @@ export type TicketFields = {
   priority: number;
   /** YYYY-MM-DD in Europe/Berlin (tickets store a due day, not an instant). */
   dueDate: string | null;
+  /** Start day like dueDate; dropped when it lies after the due day (not allowed locally). */
+  startDate: string | null;
   /** First checklist items (≤ MAX_SUBTASKS) for the checklist table, only used when creating. */
   checklist: Array<{ title: string; done: boolean }>;
 };
@@ -132,11 +134,14 @@ export function ticketFields(task: ExternalTask, sourceName: string): TicketFiel
     const list = folded.map((s) => `- [${s.done ? "x" : " "}] ${s.title}`).join("\n");
     description = `${description}${description ? "\n\n" : ""}**Weitere Checklisten-Punkte (aus ${sourceName}):**\n${list}`;
   }
+  const dueDate = task.dueAt ? berlinDay(task.dueAt) : null;
+  const startDate = task.startAt ? berlinDay(task.startAt) : null;
   return {
     title,
     description: description ? cut(description, MAX_DESCRIPTION) : null,
     priority: task.priority,
-    dueDate: task.dueAt ? berlinDay(task.dueAt) : null,
+    dueDate,
+    startDate: startDate && (!dueDate || startDate <= dueDate) ? startDate : null,
     checklist,
   };
 }
@@ -146,6 +151,16 @@ const BERLIN_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin",
 /** Calendar day of an instant in Berlin, "YYYY-MM-DD". */
 export function berlinDay(date: Date): string {
   return BERLIN_DAY.format(date);
+}
+
+/**
+ * Main assignee and further people of a task: the first matched person leads, the others follow in
+ * source order (unique, without the main assignee, at most MAX_EXTRA_ASSIGNEES). People without a
+ * local member are dropped.
+ */
+export function taskPeople(localIds: Array<string | null>): { assigneeId: string | null; extraAssigneeIds: string[] } {
+  const ids = [...new Set(localIds.filter((id): id is string => Boolean(id)))];
+  return { assigneeId: ids[0] ?? null, extraAssigneeIds: ids.slice(1, 1 + MAX_EXTRA_ASSIGNEES) };
 }
 
 export type HierarchyRef = { externalId: string; externalParentId: string | null; localId: string; projectId: string };

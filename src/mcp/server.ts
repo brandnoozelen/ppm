@@ -6,7 +6,7 @@ import { getExplorer } from "@/db/queries/explorer";
 import { createComment, createSubtask, listSubtasks, PartError, updateSubtask } from "@/db/queries/ticket-parts";
 import { createTicket, TicketError, updateTicket, type Actor } from "@/db/queries/tickets";
 import { todayInBerlin } from "@/components/tickets/list-model";
-import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "@/lib/limits";
+import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE, MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
 import { TICKET_TYPES, type TicketType } from "@/lib/ticket-hierarchy";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
 import deTickets from "@/lib/i18n/de/tickets";
@@ -132,7 +132,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         const lines = [
           `# ${t.key}: ${t.title}`,
           `Typ: ${typeName(t.type)}${t.parent ? ` · Übergeordnet: ${t.parent.key} ${t.parent.title}` : ""}`,
-          `Projekt: ${t.project} · Status: ${t.status} · Priorität: ${t.priority} · Person: ${t.assignee ?? "nicht zugewiesen"} · Fällig: ${t.due_date ?? "–"}`,
+          `Projekt: ${t.project} · Status: ${t.status} · Priorität: ${t.priority} · Person: ${t.assignee ?? "nicht zugewiesen"}${t.further_people.length ? ` · Weitere Personen: ${t.further_people.join(", ")}` : ""}${t.start_date ? ` · Start: ${t.start_date}` : ""} · Fällig: ${t.due_date ?? "–"}`,
           t.labels.length ? `Labels: ${t.labels.join(", ")}` : "",
           "",
           t.description ? t.description : "_Keine Beschreibung._",
@@ -158,6 +158,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         status: z.string().max(50).optional().describe("Statusname; ohne Angabe der erste offene Status"),
         priority: priorityInput.optional(),
         assignee: z.string().max(200).optional().describe('"me", E-Mail oder Name eines Mitglieds'),
+        further_people: z.array(z.string().max(200)).max(MAX_EXTRA_ASSIGNEES).optional().describe("Weitere Personen neben der Hauptperson (\"me\", E-Mail oder Name)"),
+        start_date: dateInput.optional(),
         due_date: dateInput.optional(),
         subtasks: z.array(z.string().min(1).max(MAX_TITLE)).max(MAX_SUBTASKS).optional().describe("Checklistenpunkte (Text zum Abhaken, keine eigenen Tickets)"),
         type: typeInput.optional().describe('Tickettyp, Standard "task" (Aufgabe)'),
@@ -179,6 +181,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
           statusId,
           priority: args.priority === undefined ? undefined : parsePriority(args.priority),
           assigneeId,
+          extraAssigneeIds: args.further_people ? await Promise.all(args.further_people.map((p) => resolveMember(ws, p, actor.userId))) : undefined,
+          startDate: args.start_date,
           dueDate: args.due_date,
         });
         if (args.description?.trim()) await updateTicket(actor, created.id, { description: args.description });
@@ -193,7 +197,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     "inhouseticket_update_ticket",
     {
       title: "Ticket ändern",
-      description: "Ändert Titel, Beschreibung, Status, Priorität, Person, Fälligkeit, Typ oder übergeordnetes Ticket. Nur angegebene Felder ändern sich. assignee, due_date bzw. parent_number = null entfernt den Wert.",
+      description: "Ändert Titel, Beschreibung, Status, Priorität, Person, weitere Personen, Start, Fälligkeit, Typ oder übergeordnetes Ticket. Nur angegebene Felder ändern sich. assignee, start_date, due_date bzw. parent_number = null entfernt den Wert; further_people ersetzt die Liste ([] leert sie).",
       inputSchema: {
         key: keyInput,
         title: z.string().min(1).max(MAX_TITLE).optional(),
@@ -201,6 +205,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         status: z.string().max(50).optional(),
         priority: priorityInput.optional(),
         assignee: z.string().max(200).nullable().optional(),
+        further_people: z.array(z.string().max(200)).max(MAX_EXTRA_ASSIGNEES).optional(),
+        start_date: dateInput.nullable().optional(),
         due_date: dateInput.nullable().optional(),
         type: typeInput.optional(),
         parent_number: parentInput.nullable().optional(),
@@ -216,6 +222,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         if (args.status !== undefined) patch.statusId = (await resolveStatus(ws, t.projectId, args.status)).id;
         if (args.priority !== undefined) patch.priority = parsePriority(args.priority);
         if (args.assignee !== undefined) patch.assigneeId = args.assignee === null ? null : await resolveMember(ws, args.assignee, actor.userId);
+        if (args.further_people !== undefined) patch.extraAssigneeIds = await Promise.all(args.further_people.map((p) => resolveMember(ws, p, actor.userId)));
+        if (args.start_date !== undefined) patch.startDate = args.start_date;
         if (args.due_date !== undefined) patch.dueDate = args.due_date;
         if (args.type !== undefined) patch.type = args.type;
         if (args.parent_number !== undefined) patch.parentId = await resolveParent(ws, t.projectId, t.projectKey, args.parent_number);

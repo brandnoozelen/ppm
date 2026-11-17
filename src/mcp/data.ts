@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
-import { comment, label, membership, project, status, subtask, ticket, ticketLabel, user } from "@/db/schema";
+import { comment, label, membership, project, status, subtask, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 import { timestampToDueDate } from "@/lib/validation/ticket";
 
@@ -119,7 +119,7 @@ export async function searchForTool(workspaceId: string, f: SearchFilters) {
   if (f.priority !== undefined) where.push(eq(ticket.priority, f.priority));
   if (f.type) where.push(eq(ticket.type, f.type));
   if (f.assigneeId === null) where.push(isNull(ticket.assigneeId));
-  else if (f.assigneeId) where.push(eq(ticket.assigneeId, f.assigneeId));
+  else if (f.assigneeId) where.push(or(eq(ticket.assigneeId, f.assigneeId), sql`exists (select 1 from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id" and ta."user_id" = ${f.assigneeId})`)!);
   if (f.dueBefore) where.push(lte(ticket.dueAt, new Date(`${f.dueBefore}T00:00:00Z`)));
   if (f.query) {
     const like = `%${f.query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
@@ -179,6 +179,7 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
       title: ticket.title,
       description: ticket.description,
       priority: ticket.priority,
+      startAt: ticket.startAt,
       dueAt: ticket.dueAt,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
@@ -194,7 +195,7 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
     .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.id, ticketId)))
     .limit(1);
   if (!t) throw new ToolInputError("Ticket nicht gefunden.");
-  const [labels, subtasks, comments, parent, children] = await Promise.all([
+  const [labels, subtasks, comments, parent, children, people] = await Promise.all([
     db.select({ name: label.name }).from(ticketLabel).innerJoin(label, eq(label.id, ticketLabel.labelId)).where(eq(ticketLabel.ticketId, ticketId)),
     db.select({ title: subtask.title, done: subtask.done }).from(subtask).where(and(eq(subtask.ticketId, ticketId), eq(subtask.workspaceId, workspaceId))).orderBy(asc(subtask.sort)),
     db
@@ -214,6 +215,12 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
       .leftJoin(user, eq(user.id, ticket.assigneeId))
       .where(and(eq(ticket.parentId, ticketId), eq(ticket.workspaceId, workspaceId)))
       .orderBy(asc(ticket.number)),
+    db
+      .select({ name: user.name })
+      .from(ticketAssignee)
+      .innerJoin(user, eq(user.id, ticketAssignee.userId))
+      .where(and(eq(ticketAssignee.ticketId, ticketId), eq(ticketAssignee.workspaceId, workspaceId)))
+      .orderBy(asc(ticketAssignee.createdAt)),
   ]);
   const up = parent[0];
   return {
@@ -227,6 +234,8 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
     status: t.statusName,
     priority: PRIORITY_NAMES[t.priority] ?? "keine",
     assignee: t.assigneeName,
+    further_people: people.map((p) => p.name),
+    start_date: timestampToDueDate(t.startAt),
     due_date: timestampToDueDate(t.dueAt),
     labels: labels.map((l) => l.name),
     description: t.description,

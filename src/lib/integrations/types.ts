@@ -49,6 +49,7 @@ export type ExternalTask = {
   createdAt: Date | null;
   updatedAt: Date | null;
   doneAt: Date | null;
+  startAt: Date | null;
   dueAt: Date | null;
 };
 

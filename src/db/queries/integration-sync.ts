@@ -3,11 +3,11 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 
 import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, label, membership, project, status, subtask, syncRun, ticket, ticketLabel } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, label, membership, project, status, subtask, syncRun, ticket, ticketAssignee, ticketLabel } from "@/db/schema";
 import { keyBetween } from "@/lib/fractional";
 import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
-import { desiredParents, suggestStatus, targetCategory, taskLabels, ticketFields, isStatusTarget, type StatusSuggestion } from "@/lib/integrations/mapping";
+import { desiredParents, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields, isStatusTarget, type StatusSuggestion } from "@/lib/integrations/mapping";
 import type { ProviderId, SyncTrigger } from "@/lib/integrations/providers";
 import type { ExternalComment, ExternalPerson, ExternalStatus, ExternalTask } from "@/lib/integrations/types";
 import { MAX_COMMENT } from "@/lib/limits";
@@ -384,7 +384,7 @@ export class SyncWriter {
       .from(externalRef)
       .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.entityType, "task"), eq(externalRef.externalId, task.id)))
       .limit(1);
-    const assigneeId = this.member(task.assignees[0]);
+    const { assigneeId, extraAssigneeIds } = taskPeople(task.assignees.map((a) => this.member(a)));
     const labels = taskLabels(task);
     const refPatch = { externalParentId: task.parentId, externalUpdatedAt: task.updatedAt, url: task.url?.slice(0, 500) ?? null, pendingDetail: true };
 
@@ -413,10 +413,14 @@ export class SyncWriter {
             statusId: st.id,
             priority: fields.priority,
             assigneeId,
+            startAt: dueDateToTimestamp(fields.startDate),
             dueAt: dueDateToTimestamp(fields.dueDate),
             completedAt: st.category === "done" ? (wasDone && cur.completedAt ? cur.completedAt : (task.doneAt ?? new Date())) : null,
           })
           .where(and(eq(ticket.id, cur.id), eq(ticket.workspaceId, this.ws)));
+        // People follow the source like the main assignee does (ADR 009).
+        await tx.delete(ticketAssignee).where(and(eq(ticketAssignee.ticketId, cur.id), eq(ticketAssignee.workspaceId, this.ws)));
+        if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: cur.id, workspaceId: this.ws, userId })));
         // Labels from the source are added; labels set by hand are never removed.
         if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: cur.id, labelId, projectId: cur.projectId }))).onConflictDoNothing();
         await tx.update(externalRef).set(refPatch).where(eq(externalRef.id, ref.id));
@@ -441,6 +445,7 @@ export class SyncWriter {
           statusId: st.id,
           priority: fields.priority,
           assigneeId,
+          startAt: dueDateToTimestamp(fields.startDate),
           dueAt: dueDateToTimestamp(fields.dueDate),
           sort,
           createdBy: this.actorId,
@@ -450,6 +455,7 @@ export class SyncWriter {
         .returning({ id: ticket.id });
       const id = created!.id;
       if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: id, labelId, projectId })));
+      if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: id, workspaceId: this.ws, userId })));
       if (fields.checklist.length) {
         await tx.insert(subtask).values(fields.checklist.map((c, i) => ({ workspaceId: this.ws, ticketId: id, title: c.title, done: c.done, sort: initialSortKey(i) })));
       }

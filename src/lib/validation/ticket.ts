@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_DESCRIPTION, MAX_TITLE } from "@/lib/limits";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_TITLE } from "@/lib/limits";
 import { TICKET_TYPES } from "@/lib/ticket-hierarchy";
 
 export const PRIORITY_VALUES = [0, 1, 2, 3, 4] as const; // none, low, medium, high, urgent
@@ -22,6 +22,12 @@ export const dueDateSchema = z
   .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s), "Ungültiges Datum.")
   .nullable();
 
+/** Further people besides the main assignee (user ids, unique). */
+export const extraAssigneesSchema = z
+  .array(z.string().min(1).max(100))
+  .max(MAX_EXTRA_ASSIGNEES, `Höchstens ${MAX_EXTRA_ASSIGNEES} weitere Personen.`)
+  .transform((ids) => [...new Set(ids)]);
+
 export const prioritySchema = z.number().int().min(0).max(4);
 
 export const ticketTypeSchema = z.enum(TICKET_TYPES);
@@ -33,6 +39,8 @@ export const createTicketSchema = z.object({
   statusId: z.uuid().optional(),
   priority: prioritySchema.optional(),
   assigneeId: z.string().min(1).max(100).nullable().optional(),
+  extraAssigneeIds: extraAssigneesSchema.optional(),
+  startDate: dueDateSchema.optional(),
   dueDate: dueDateSchema.optional(),
   type: ticketTypeSchema.optional(),
   /** Parent ticket in the same project (rules: src/lib/ticket-hierarchy.ts). */
@@ -47,6 +55,8 @@ export const ticketPatchSchema = z
     statusId: z.uuid(),
     priority: prioritySchema,
     assigneeId: z.string().min(1).max(100).nullable(),
+    extraAssigneeIds: extraAssigneesSchema,
+    startDate: dueDateSchema,
     dueDate: dueDateSchema,
     labelIds: z.array(z.uuid()).max(20),
     type: ticketTypeSchema,

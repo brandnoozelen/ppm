@@ -86,8 +86,8 @@ export function previewClickUpCsv(
       const s = statuses.get(key) ?? { name: task.status.name.trim(), count: 0 };
       s.count++;
       statuses.set(key, s);
-      const who = task.assignees[0]?.name;
-      if (who) {
+      // Every person counts: the first becomes the main assignee, the others further people.
+      for (const who of new Set(task.assignees.map((a) => a.name).filter(Boolean))) {
         const entry = assignees.get(who.toLowerCase()) ?? { name: who, count: 0 };
         entry.count++;
         assignees.set(who.toLowerCase(), entry);

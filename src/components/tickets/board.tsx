@@ -30,6 +30,7 @@ import { useProjectInfo } from "./context";
 import { DueValue, PriorityValue, StatusLabel } from "./ticket-ui";
 import { TicketMeta } from "./ticket-meta";
 import { TypeIcon } from "./type-icon";
+import { ExtraAssigneeStack } from "./people-parts";
 import deBoard from "@/lib/i18n/de/board";
 import deList from "@/lib/i18n/de/list";
 
@@ -263,9 +264,14 @@ function CardBody({ ticket, today, lifted }: { ticket: TicketRow; today: string;
           ))}
         </div>
       ) : null}
-      {ticket.dueDate || assignee || ticket.priority > 0 ? (
+      {ticket.dueDate || assignee || ticket.extraAssigneeIds.length > 0 || ticket.priority > 0 ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          {assignee ? <Avatar user={assignee} size="sm" /> : null}
+          {assignee || ticket.extraAssigneeIds.length > 0 ? (
+            <span className="inline-flex items-center -space-x-1">
+              {assignee ? <Avatar user={assignee} size="sm" className="ring-2 ring-content" /> : null}
+              <ExtraAssigneeStack ids={ticket.extraAssigneeIds} />
+            </span>
+          ) : null}
           {ticket.dueDate ? <DueValue date={ticket.dueDate} today={today} done={done} /> : null}
           {ticket.priority > 0 ? <PriorityValue value={ticket.priority} /> : null}
         </div>
