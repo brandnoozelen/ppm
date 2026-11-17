@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+*.pem
+.pnpm-debug.log*
+/drizzle/meta/_journal.json.bak
+/playwright/.cache/

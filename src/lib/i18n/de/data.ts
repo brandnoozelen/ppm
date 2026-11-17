@@ -1,0 +1,17 @@
+export default {
+  title: "Daten & Workspace",
+  navLabel: "Daten",
+  exportTitle: "Daten exportieren",
+  exportText: "Alle Daten dieses Workspace zum Mitnehmen. JSON enthält alles (Mitglieder, Projekte, Status, Labels, Tickets mit Unteraufgaben, Kommentaren, Verlauf und Anhängen, gespeicherte Ansichten und Favoriten) – damit zieht ihr auch nach emuchat um; CSV ist eine Ticket-Liste für Excel.",
+  exportJson: "JSON herunterladen",
+  exportCsv: "CSV herunterladen",
+  deleteTitle: "Workspace löschen",
+  deleteText: (name: string) => `Löscht „${name}“ endgültig – alle Projekte, Tickets, Kommentare, Anhänge, Einladungen und API-Tokens. Das lässt sich nicht rückgängig machen. Exportiere vorher, was du behalten willst.`,
+  deleteConfirm: (slug: string) => `Zur Bestätigung „${slug}“ eintippen`,
+  deleteButton: "Workspace endgültig löschen",
+  deleteMismatch: "Das Kürzel stimmt nicht – nichts gelöscht.",
+  ownerOnly: "Nur der Besitzer kann den Workspace löschen.",
+  importTitle: "Projekte importieren",
+  importText: "Aus Jira, ClickUp, Notion oder monday.com umziehen – kostenlos, mit der Export-Datei deines alten Tools.",
+  importLink: "Import öffnen",
+} as const;

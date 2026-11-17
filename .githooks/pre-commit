@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fast gate before every commit (docs/entwicklerregeln.md §8). Skip once with --no-verify.
+set -e
+pnpm --silent lint
+pnpm --silent typecheck
+pnpm --silent test
+# Database tests only when the local Postgres (pnpm db:up) is reachable.
+if nc -z localhost 5442 2>/dev/null; then
+  pnpm --silent test:db
+else
+  echo "pre-commit: Postgres not running – skipped test:db (CI runs it)."
+fi
