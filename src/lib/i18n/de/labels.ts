@@ -1,0 +1,15 @@
+export default {
+  title: "Labels",
+  intro: "Labels gelten für alle Projekte im Workspace. Neue Labels entstehen direkt im Ticket; hier lassen sie sich umbenennen, umfärben und löschen.",
+  empty: "Noch keine Labels. Leg im Ticket unter „Labels“ das erste an.",
+  name: (label: string) => `Name von ${label}`,
+  color: (label: string) => `Farbe von ${label}`,
+  tickets: (n: number) => (n === 1 ? "1 Ticket" : `${n} Tickets`),
+  save: "Speichern",
+  saved: "Gespeichert.",
+  remove: (label: string) => `${label} löschen`,
+  removeConfirm: (label: string, n: number) => `„${label}“ löschen? ${n === 1 ? "1 Ticket verliert" : `${n} Tickets verlieren`} das Label.`,
+  removed: (label: string) => `„${label}“ gelöscht.`,
+  nameTaken: "Ein Label mit diesem Namen gibt es schon.",
+  notFound: "Dieses Label gibt es nicht mehr.",
+} as const;

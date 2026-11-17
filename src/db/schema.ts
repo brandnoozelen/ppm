@@ -302,22 +302,20 @@ export const status = pgTable(
   ],
 );
 
+/** Labels belong to the whole workspace (ADR 010); names are unique ignoring case. */
 export const label = pgTable(
   "label",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull(),
-    projectId: uuid().notNull(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
     name: varchar({ length: 50 }).notNull(),
     color: varchar({ length: 7 }).notNull(),
   },
   (t) => [
-    unique().on(t.projectId, t.name),
-    unique().on(t.id, t.projectId),
-    foreignKey({
-      columns: [t.projectId, t.workspaceId],
-      foreignColumns: [project.id, project.workspaceId],
-    }).onDelete("cascade"),
+    uniqueIndex("label_workspace_name_ci").on(t.workspaceId, sql`lower(${t.name})`),
+    unique().on(t.id, t.workspaceId),
   ],
 );
 
@@ -386,23 +384,23 @@ export const ticket = pgTable(
   ],
 );
 
-/** Ticket and label must belong to the same project (enforced by both composite FKs). */
+/** Ticket and label must belong to the same workspace (enforced by both composite FKs). */
 export const ticketLabel = pgTable(
   "ticket_label",
   {
     ticketId: uuid().notNull(),
     labelId: uuid().notNull(),
-    projectId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.ticketId, t.labelId] }),
     foreignKey({
-      columns: [t.ticketId, t.projectId],
-      foreignColumns: [ticket.id, ticket.projectId],
+      columns: [t.ticketId, t.workspaceId],
+      foreignColumns: [ticket.id, ticket.workspaceId],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [t.labelId, t.projectId],
-      foreignColumns: [label.id, label.projectId],
+      columns: [t.labelId, t.workspaceId],
+      foreignColumns: [label.id, label.workspaceId],
     }).onDelete("cascade"),
     index().on(t.labelId),
   ],

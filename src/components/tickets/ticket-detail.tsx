@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createLabelAction } from "@/app/(app)/[workspace]/ticket-actions";
 import type { TicketSource } from "@/db/queries/integrations";
-import type { ActivityRow, LabelRow, TicketRow } from "@/db/queries/tickets";
+import type { LabelRow } from "@/db/queries/labels";
+import type { ActivityRow, TicketRow } from "@/db/queries/tickets";
 import { Calendar, OpenOut } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -302,7 +303,7 @@ function TicketSourceLine({ source }: { source: TicketSource }) {
 
 function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId: string; ticket: TicketRow; onChange: (ids: string[]) => void; onCreated: (l: LabelRow) => void }) {
   const t = useT(MESSAGES);
-  const { project, labels } = useProjectInfo();
+  const { labels } = useProjectInfo();
   const toast = useToast();
   const [value, setValue] = useState("");
   const [pending, startTransition] = useTransition();
@@ -319,7 +320,7 @@ function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId
       return;
     }
     startTransition(async () => {
-      const r = await createLabelAction({ workspaceId, projectId: project.id, name: n, color: LABEL_COLORS[labels.length % LABEL_COLORS.length]! });
+      const r = await createLabelAction({ workspaceId, name: n, color: LABEL_COLORS[labels.length % LABEL_COLORS.length]! });
       if (!r.ok) return toast({ message: r.error, tone: "error" });
       onCreated(r.data);
       onChange([...ticket.labelIds, r.data.id]);

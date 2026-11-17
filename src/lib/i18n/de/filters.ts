@@ -4,6 +4,8 @@ export default {
   priority: "Priorität",
   due: "Fällig",
   labelFilter: "Label",
+  labelsChosen: (first: string, more: number) => `${first} +${more}`,
+  labelOn: (name: string) => `${name} (gewählt)`,
   all: "Alle",
   me: "Ich",
   text: "Tickets filtern",

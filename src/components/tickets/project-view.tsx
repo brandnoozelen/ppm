@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { LabelRow, MemberOption, TicketRow } from "@/db/queries/tickets";
+import type { LabelRow } from "@/db/queries/labels";
+import type { MemberOption, TicketRow } from "@/db/queries/tickets";
 import type { SavedViewRow } from "@/db/queries/views";
 import { trackEvent } from "@/lib/analytics";
 import { announceOpenCount } from "@/lib/explorer-events";
@@ -53,7 +54,7 @@ const TicketDetail = dynamic(() => import("./ticket-detail").then((m) => m.Ticke
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
 
-const GROUPS: GroupBy[] = ["status", "priority", "assignee", "due", "none"];
+const GROUPS: GroupBy[] = ["status", "priority", "assignee", "label", "due", "none"];
 const SORTS: SortBy[] = ["manual", "priority", "due", "created", "number"];
 
 type Props = {
@@ -165,7 +166,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   );
   const listed = useMemo(() => (showDone ? filtered : filtered.filter((x) => !doneStatusIds.has(x.statusId))), [filtered, showDone, doneStatusIds]);
   const hiddenDone = filtered.length - listed.length;
-  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, statuses, members, today, t }), [listed, groupBy, sortBy, statuses, members, today, t]);
+  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, statuses, members, labels, today, t }), [listed, groupBy, sortBy, statuses, members, labels, today, t]);
   const visibleOrder = groups.flatMap((g) => g.tickets).filter((t) => !t.id.startsWith("temp-"));
   const openTicket = openKey ? tickets.find((t) => `${project.key}-${t.number}` === openKey) ?? null : null;
 

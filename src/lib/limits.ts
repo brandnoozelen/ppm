@@ -9,6 +9,8 @@ export const MAX_TITLE = 500;
 export const MAX_DESCRIPTION = 5000;
 export const MAX_COMMENT = 5000;
 export const MAX_FILE_NAME = 255;
+/** Label names (workspace-wide, ADR 010); varchar(50) in the label table. */
+export const MAX_LABEL_NAME = 50;
 
 /** Subtasks per ticket; only one level deep. */
 export const MAX_SUBTASKS = 5;

@@ -2,8 +2,9 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
+import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, label, membership, project, status, subtask, ticket, ticketLabel, user } from "@/db/schema";
+import { activity, comment, membership, project, status, subtask, ticket, ticketLabel, user } from "@/db/schema";
 import { keyBetween, keysBetween } from "@/lib/fractional";
 import type { ImportPlan, Member } from "@/lib/import/plan";
 import { PALETTE } from "@/lib/palette";
@@ -94,18 +95,16 @@ export async function runImport(
 
     // Labels: one per distinct name (case-insensitive), colors cycle through the palette.
     const colors = Object.values(PALETTE);
+    // Workspace-wide (ADR 010): names that exist already reuse that label.
     const labelIds = new Map<string, string>();
     const names = [...new Map(ordered.flatMap((t) => t.labels).map((l) => [l.toLowerCase(), l])).values()];
-    const labelRows = names.map((name, i) => ({ workspaceId: ws, projectId: p.id, name, color: colors[i % colors.length]! }));
-    for (const part of chunks(labelRows)) {
-      const rows = await tx
-        .insert(label)
-        .values(part)
-        .returning({ id: label.id, name: label.name });
-      for (const r of rows) labelIds.set(r.name.toLowerCase(), r.id);
+    for (const part of chunks(names)) {
+      for (const [k, v] of await ensureLabels(tx, ws, part, (_name, i) => colors[(labelIds.size + i) % colors.length]!)) labelIds.set(k, v);
     }
 
-    const links = ordered.flatMap((t, i) => t.labels.map((l) => ({ ticketId: ticketIds[i]!, labelId: labelIds.get(l.toLowerCase())!, projectId: p.id })));
+    const links = ordered.flatMap((t, i) =>
+      [...new Set(t.labels.map((l) => labelIds.get(l.replace(/\s+/g, " ").trim().toLowerCase())).filter((id): id is string => Boolean(id)))].map((labelId) => ({ ticketId: ticketIds[i]!, labelId, workspaceId: ws })),
+    );
     for (const part of chunks(links)) await tx.insert(ticketLabel).values(part);
 
     const subs = ordered.flatMap((t, i) => t.subtasks.map((s, k) => ({ workspaceId: ws, ticketId: ticketIds[i]!, title: s.title, done: s.done, sort: initialSortKey(k) })));

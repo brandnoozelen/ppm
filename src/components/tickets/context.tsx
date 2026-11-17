@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { LabelRow, MemberOption } from "@/db/queries/tickets";
+import type { LabelRow } from "@/db/queries/labels";
+import type { MemberOption } from "@/db/queries/tickets";
 import type { StatusOption } from "./list-model";
 
 export type ProjectInfo = {
