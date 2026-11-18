@@ -23,6 +23,11 @@
   --surface: #ffffff;
   --content: #ffffff;
   --sidebar: #f4f0ea;
+  /* Workspace rail on the far left (like emuchat): dark in both themes, own text tones */
+  --rail: #2a1f18;
+  --rail-hover: #3d2f25;
+  --rail-fg: #f4f0ea;
+  --rail-muted: #c2b6ab;
   --hover: #faf7f3;
   --border: #ddd5cb;
   --border-subtle: #eee9e2;
@@ -139,6 +144,8 @@
     --surface: #1f1a16;
     --content: #171310;
     --sidebar: #1f1a16;
+    --rail: #120e0b;
+    --rail-hover: #2a221c;
     --hover: #231d19;
     --border: #3b332d;
     --border-subtle: #2a241f;
@@ -203,6 +210,8 @@
   --surface: #1f1a16;
   --content: #171310;
   --sidebar: #1f1a16;
+  --rail: #120e0b;
+  --rail-hover: #2a221c;
   --hover: #231d19;
   --border: #3b332d;
   --border-subtle: #2a241f;
@@ -266,6 +275,10 @@
   --color-surface: var(--surface);
   --color-content: var(--content);
   --color-sidebar: var(--sidebar);
+  --color-rail: var(--rail);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-fg: var(--rail-fg);
+  --color-rail-muted: var(--rail-muted);
   --color-hover: var(--hover);
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);

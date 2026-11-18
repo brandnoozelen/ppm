@@ -1,5 +1,5 @@
 export default {
-  title: "Konto",
+  title: "Sicherheit",
   signedInAs: (email: string) => `Angemeldet als ${email}.`,
   passwordTitle: "Passwort",
   changeTitle: "Passwort ändern",

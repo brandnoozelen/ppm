@@ -35,6 +35,7 @@ import {
   Puzzle as LPuzzle,
   Search as LSearch,
   Settings as LSettings,
+  Shield as LShield,
   Sparkles,
   Square,
   SquareStack,
@@ -70,6 +71,7 @@ export const Archive = icon(LArchive, "Archive");
 export const Puzzle = icon(LPuzzle, "Puzzle");
 export const Tag = icon(LTag, "Tag");
 export const Settings = icon(LSettings, "Settings");
+export const Shield = icon(LShield, "Shield");
 export const Sidebar = icon(PanelLeft, "Sidebar");
 export const DockRight = icon(PanelRight, "DockRight");
 export const Maximize = icon(Maximize2, "Maximize");

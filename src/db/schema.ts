@@ -24,6 +24,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
+import type { ThemeColors } from "../lib/theme";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_FILE_BYTES,
@@ -191,6 +192,8 @@ export const workspace = pgTable("workspace", {
   teamType: text(),
   /** Set when the owner finished the wizard (template project created); null → banner. */
   onboardingCompletedAt: timestamp({ withTimezone: true }),
+  /** Default colors for everybody without own colors (ADR 014, src/lib/theme.ts); null = theme Emu. */
+  themeColors: jsonb().$type<ThemeColors>(),
   createdAt: createdAt(),
 }, (t) => [
   check("workspace_slug_format", sql`${t.slug} ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'`),
@@ -604,6 +607,8 @@ export const userPref = pgTable(
     ticketView: text().notNull().default(DEFAULT_TICKET_VIEW),
     /** Width of the docked panel in px; null = default. */
     ticketPanelWidth: smallint(),
+    /** Own colors (ADR 014); null = the workspace default. Light/dark mode is per device (cookie). */
+    themeColors: jsonb().$type<ThemeColors>(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.workspaceId] }),

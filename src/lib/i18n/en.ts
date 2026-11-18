@@ -1,5 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
-import { MAX_ATTACHMENTS_PER_TICKET, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -986,7 +986,7 @@ export const en: Messages = {
     },
   },
   account: {
-    title: "Account",
+    title: "Security",
     signedInAs: (email: string) => `Signed in as ${email}.`,
     passwordTitle: "Password",
     changeTitle: "Change password",
@@ -1024,7 +1024,7 @@ export const en: Messages = {
       dashboard: "Dashboard",
       members: "Members",
       admin: "Operator overview",
-      account: "Account",
+      account: "Security",
       claude: "Connect to Claude",
       claudeNav: "Claude",
       data: "Data & workspace",
@@ -1032,7 +1032,12 @@ export const en: Messages = {
       import: "Import projects",
       integrations: "Integrations",
       labels: "Labels",
+      profile: "Profile",
+      preferences: "Settings",
     },
+    rail: "Workspace and personal menu",
+    personalMenu: "Personal menu",
+    profileOf: (name: string) => `Profile of ${name}`,
   },
   projectForm: {
     name: "Name",
@@ -1539,6 +1544,54 @@ export const en: Messages = {
       counts: (c: { read: number; created: number; updated: number; errors: number; comments: number }) =>
         `${c.read} read · ${c.created} created · ${c.updated} updated · ${c.comments} comments · ${c.errors} errors`,
       failed: "failed",
+    },
+  },
+  preferences: {
+    title: "Settings",
+    appearance: "Appearance",
+    appearanceIntro: "Your colors apply only to you. Admins also set the workspace default here.",
+    modes: { system: "Like the system", light: "Light", dark: "Dark" },
+    modeHint: "Applies to this device.",
+    presets: "Presets",
+    presetNames: { emu: "Emu", ozean: "Ocean", wald: "Forest", graphit: "Graphite" },
+    ownColors: "Own colors",
+    colorNames: { accent: "Accent", rail: "Workspace rail", sidebar: "Sidebar", content: "Background" },
+    colorHint: "Text colors, borders and hover tones are calculated from these four colors – also for dark mode.",
+    hexOf: (name: string) => `${name} as hex value`,
+    contrastOk: "Contrast is fine.",
+    contrastAdjusted: "Accent adjusted.",
+    contrastText: "PPM corrects too light or too dark combinations automatically so text stays readable.",
+    preview: "Preview",
+    previewNote: "Status and priority colors stay the same in every theme, so tickets mean the same everywhere.",
+    previewTicket: "New ticket",
+    save: "Save",
+    saved: "Saved.",
+    reset: "Reset to workspace default",
+    saveDefault: "Save as workspace default",
+    savedDefault: "Workspace default saved.",
+    ticketView: "Opening tickets",
+    ticketViews: { modal: "Big window", panel: "Side panel next to the list" },
+    ticketViewHint: "The side panel keeps the list usable; drag its left edge to change the width.",
+  },
+  profile: {
+    title: "Profile",
+    intro: "How others see you in PPM: in tickets, comments and lists.",
+    nameTitle: "Name",
+    name: "Your name",
+    save: "Save",
+    saved: "Saved.",
+    pictureTitle: "Profile picture",
+    pictureHint: `PNG, JPEG, WebP or GIF, at most ${MAX_AVATAR_BYTES / 1024 / 1024} MB. Without a picture PPM shows your initials.`,
+    upload: "Upload picture",
+    replace: "Other picture",
+    remove: "Remove picture",
+    uploading: "Uploading …",
+    email: (email: string) => `Signed in as ${email}. The address can't be changed.`,
+    errors: {
+      too_large: `The picture is larger than ${MAX_AVATAR_BYTES / 1024 / 1024} MB.`,
+      invalid_image: "Please use a PNG, JPEG, WebP or GIF image.",
+      disk_full: "The server's storage is almost full. Please tell the operator.",
+      failed: "That didn't work. Please try again.",
     },
   },
   labels: {

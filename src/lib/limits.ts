@@ -27,6 +27,8 @@ export const MAX_ATTACHMENT_BYTES = 100 * 1024;
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 /** Per ticket (trigger in migration 0023). ClickUp tasks at brandnooz carry up to 67. */
 export const MAX_ATTACHMENTS_PER_TICKET = 100;
+/** Profile picture (PNG/JPEG/WebP/GIF, checked by its bytes). */
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 /** Uploads stop below this much free disk space, so a full disk never takes the database down. */
 export const MIN_FREE_DISK_BYTES = 2 * 1024 * 1024 * 1024;
 /** Images recognised by their bytes (src/lib/image-sniff.ts) and shown as a preview. */

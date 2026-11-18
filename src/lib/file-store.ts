@@ -107,6 +107,36 @@ export async function openFile(workspaceId: string, key: string): Promise<{ stre
   return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, size: info.size };
 }
 
+// Profile pictures: <FILES_DIR>/avatars/<key> (key random, referenced by user.image).
+
+function avatarPath(key: string): string {
+  if (!UUID.test(key)) throw new Error("file_store: invalid id");
+  return path.join(filesDir(), "avatars", key.toLowerCase());
+}
+
+export async function placeAvatar(incoming: Incoming, key: string): Promise<void> {
+  const target = avatarPath(key);
+  await mkdir(path.dirname(target), { recursive: true });
+  await rename(incoming.tmpPath, target);
+}
+
+export async function removeAvatar(key: string): Promise<void> {
+  await unlink(avatarPath(key)).catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT") throw e;
+  });
+}
+
+export async function avatarFileExists(avatarKey: string): Promise<boolean> {
+  return Boolean((await stat(avatarPath(avatarKey)).catch(() => null))?.isFile());
+}
+
+export async function openAvatar(key: string): Promise<{ stream: ReadableStream<Uint8Array>; size: number } | null> {
+  const file = avatarPath(key);
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) return null;
+  return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, size: info.size };
+}
+
 /**
  * Removes files without a database row (attachments of deleted tickets, projects or workspaces –
  * those rows go by cascade) and incoming leftovers. Only files older than `graceMs`, so an upload

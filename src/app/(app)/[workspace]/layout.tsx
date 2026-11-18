@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PANEL_DEFAULT } from "@/lib/ticket-view";
+import { DEFAULT_COLORS, isThemeColors, sameColors, themeCss } from "@/lib/theme";
 import { redirect } from "next/navigation";
 import { SetupBanner } from "@/components/onboarding/setup-banner";
 import { AppShell } from "@/components/shell/app-shell";
@@ -23,7 +24,13 @@ export default async function WorkspaceLayout({ children, params }: Props) {
   if (!ctx.onboardedAt) redirect("/onboarding");
   const [{ folders, projects, prefs }, unread] = await Promise.all([getExplorer(ctx.workspace.id, ctx.user.id), unreadCount(ctx.workspace.id, ctx.user.id)]);
 
+  // Own colors, else the workspace default; nothing extra for the built-in theme (ADR 014).
+  const colors = prefs.themeColors ?? (isThemeColors(ctx.workspace.themeColors) ? ctx.workspace.themeColors : null);
+  const css = colors && !sameColors(colors, DEFAULT_COLORS) ? themeCss(colors) : "";
+
   return (
+    <>
+    {css ? <style>{css}</style> : null}
     <AppShell
       shell={{
         workspaceId: ctx.workspace.id,
@@ -53,5 +60,6 @@ export default async function WorkspaceLayout({ children, params }: Props) {
       {ctx.membership.role === "owner" && !ctx.workspace.onboardingCompletedAt ? <SetupBanner /> : null}
       {children}
     </AppShell>
+    </>
   );
 }
