@@ -28,6 +28,5 @@ export default {
     preferences: "Einstellungen",
   },
   rail: "Workspace und persönliches Menü",
-  personalMenu: "Persönliches Menü",
   profileOf: (name: string) => `Profil von ${name}`,
 } as const;

@@ -8,7 +8,7 @@ import { savePrefsAction } from "@/app/(app)/[workspace]/actions";
 import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
-import { Dropdown, type DropdownItem } from "@/components/ui/dropdown";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Archive, Chart, CheckSquare, Home, InboxIcon, Menu, Puzzle, Search, Sidebar as SidebarIcon, Sparkle, Tag, Users } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
 import { ToastProvider } from "@/components/ui/toast";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/cn";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { PrefsProvider } from "./prefs-context";
-import { Rail, usePersonalMenu } from "./rail";
+import { Rail, usePersonalMenu, type PersonalMenuOptions } from "./rail";
+import { DesktopNotifier } from "./desktop-notifier";
 import type { ListColumn } from "@/components/tickets/list-columns";
 import { QueryProvider } from "./query-provider";
 import { projectHref, ShellProvider, useShell, type ShellInfo } from "./shell-context";
@@ -41,6 +42,8 @@ type Props = {
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
   unread: number;
+  /** Browser notifications switched on (ADR 015). */
+  desktopNotifications: boolean;
   children: ReactNode;
 };
 
@@ -59,7 +62,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -119,7 +122,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const personalMenu = usePersonalMenu({ confetti, onToggleConfetti: () => setConfetti(!confetti), onShowHelp: () => setHelpOpen(true) });
+  const menuOptions = { confetti, onToggleConfetti: () => setConfetti(!confetti), onShowHelp: () => setHelpOpen(true) };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -157,8 +160,9 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-2">
           {t.common.skipToContent}
         </a>
+        <DesktopNotifier workspaceId={shell.workspaceId} workspaceName={shell.workspaceName} enabled={desktopNotifications} />
         <div className="flex h-dvh">
-          <Rail user={user} menu={personalMenu} />
+          <Rail user={user} menuOptions={menuOptions} />
           <aside
             aria-label={t.shell.sidebar}
             data-collapsed={collapsed}
@@ -176,7 +180,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
               explorer={explorer}
               onOpenDrawer={() => setDrawer(true)}
               onOpenPalette={() => setPaletteOpen(true)}
-              menu={personalMenu}
+              menuOptions={menuOptions}
             />
             <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-content md:pr-[var(--ticket-panel,0px)]">
               {children}
@@ -329,15 +333,16 @@ function Topbar({
   explorer,
   onOpenDrawer,
   onOpenPalette,
-  menu,
+  menuOptions,
 }: {
   user: Props["user"];
   explorer: ExplorerData;
   onOpenDrawer: () => void;
   onOpenPalette: () => void;
-  menu: DropdownItem[];
+  menuOptions: PersonalMenuOptions;
 }) {
   const t = useT(MESSAGES);
+  const menu = usePersonalMenu(menuOptions);
   const locale = useLocale();
   const crumbs = useBreadcrumb(explorer);
   const shortcutK = useShortcutLabel().replace("B", "K");

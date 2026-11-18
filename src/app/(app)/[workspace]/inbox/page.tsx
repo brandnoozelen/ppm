@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Button } from "@/components/ui/button";
-import { getEmailDigest, listNotifications } from "@/db/queries/notifications";
+import Link from "next/link";
+import { listNotifications } from "@/db/queries/notifications";
 import { requireMember } from "@/lib/authz";
 import { getT } from "@/lib/i18n/server";
-import { setEmailDigestAction } from "../actions";
 import { InboxList } from "./inbox-list";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -14,7 +13,7 @@ export default async function InboxPage({ params }: Props) {
   const t = await getT();
   const { workspace: slug } = await params;
   const ctx = await requireMember({ slug });
-  const [items, digest] = await Promise.all([listNotifications(ctx.workspace.id, ctx.user.id), getEmailDigest(ctx.workspace.id, ctx.user.id)]);
+  const items = await listNotifications(ctx.workspace.id, ctx.user.id);
   const unread = items.filter((n) => !n.readAt).length;
 
   return (
@@ -24,13 +23,10 @@ export default async function InboxPage({ params }: Props) {
         <span className="text-[13px] text-muted">{t.inbox.unread(unread)}</span>
       </header>
       <InboxList workspaceId={ctx.workspace.id} slug={slug} items={items} />
-      <form action={setEmailDigestAction} className="flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-3 text-[13px]">
-        <input type="hidden" name="workspaceId" value={ctx.workspace.id} />
-        <input type="hidden" name="on" value={digest ? "false" : "true"} />
-        <span className="font-medium">{t.inbox.digest}</span>
-        <span className="text-muted">{digest ? t.inbox.digestOn : t.inbox.digestOff}</span>
-        <Button type="submit" size="sm" className="ml-auto">{digest ? t.inbox.turnOff : t.inbox.turnOn}</Button>
-      </form>
+      <p className="text-[13px] text-muted">
+        {t.inbox.settingsHint}{" "}
+        <Link href={`/${slug}/settings/preferences#notifications`} className="text-accent-strong underline underline-offset-2">{t.inbox.settingsLink}</Link>
+      </p>
     </div>
   );
 }

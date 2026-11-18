@@ -167,3 +167,14 @@ export function themeCss(colors: ThemeColors): string {
   const { light, dark } = deriveTheme(colors);
   return `:root{${block(light)}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${block(dark)}}}:root[data-theme="dark"]{${block(dark)}}`;
 }
+
+/**
+ * Browser only: shows the mode at once and keeps it for this device. Written in the browser – a
+ * server action would re-render the layout with the old cookie first and undo the switch.
+ */
+export function applyThemeMode(mode: ThemeMode): void {
+  const root = document.documentElement;
+  if (mode === "system") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", mode);
+  document.cookie = mode === "system" ? `${THEME_COOKIE}=; path=/; max-age=0; samesite=lax` : `${THEME_COOKIE}=${mode}; path=/; max-age=31536000; samesite=lax`;
+}

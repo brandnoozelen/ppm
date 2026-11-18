@@ -2,29 +2,20 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { updatePrefs } from "@/db/queries/explorer";
 import { workspace } from "@/db/schema";
 import { requireMember, requireRole } from "@/lib/authz";
 import { getT } from "@/lib/i18n/server";
-import { THEME_COOKIE, THEME_MODES } from "@/lib/theme";
+import { setNotificationPrefs } from "@/db/queries/notifications";
+import { EMAIL_MODES } from "@/lib/notification-prefs";
 
 export type PrefsResult = { ok: true; message: string } | { ok: false; error: string };
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/).transform((v) => v.toLowerCase());
 const colorsSchema = z.object({ accent: hex, rail: hex, sidebar: hex, content: hex }).nullable();
 const ref = z.object({ workspaceId: z.uuid() });
-
-/** Light/dark per device: a cookie the root layout reads; "system" removes it. */
-export async function setThemeModeAction(mode: string): Promise<void> {
-  const parsed = z.enum(THEME_MODES as [string, ...string[]]).safeParse(mode);
-  if (!parsed.success) return;
-  const jar = await cookies();
-  if (parsed.data === "system") jar.delete(THEME_COOKIE);
-  else jar.set(THEME_COOKIE, parsed.data, { path: "/", maxAge: 365 * 24 * 60 * 60, sameSite: "lax", httpOnly: false, secure: process.env.NODE_ENV === "production" });
-}
 
 /** Own colors (null = back to the workspace default). */
 export async function saveColorsAction(input: { workspaceId: string; colors: unknown }): Promise<PrefsResult> {
@@ -46,4 +37,23 @@ export async function saveWorkspaceColorsAction(input: { workspaceId: string; co
   await db.update(workspace).set({ themeColors: colors.data }).where(eq(workspace.id, ctx.workspace.id));
   revalidatePath(`/${ctx.workspace.slug}`, "layout");
   return { ok: true, message: t.preferences.savedDefault };
+}
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const notificationsSchema = z.object({
+  email: z.enum(EMAIL_MODES),
+  desktop: z.boolean(),
+  quiet: z.object({ start: time, end: time }).nullable(),
+});
+
+/** E-mail mode, browser notifications and the daily quiet time (ADR 015). */
+export async function saveNotificationsAction(input: { workspaceId: string; prefs: unknown }): Promise<PrefsResult> {
+  const t = await getT();
+  const ctx = await requireMember({ workspaceId: ref.parse(input).workspaceId });
+  const parsed = notificationsSchema.safeParse(input.prefs);
+  if (!parsed.success) return { ok: false, error: t.common.invalidInput };
+  const { email, desktop, quiet } = parsed.data;
+  await setNotificationPrefs(ctx.workspace.id, ctx.user.id, { email, desktop, quietStart: quiet?.start ?? null, quietEnd: quiet?.end ?? null });
+  revalidatePath(`/${ctx.workspace.slug}`, "layout");
+  return { ok: true, message: t.preferences.saved };
 }

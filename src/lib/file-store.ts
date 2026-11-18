@@ -130,6 +130,22 @@ export async function avatarFileExists(avatarKey: string): Promise<boolean> {
   return Boolean((await stat(avatarPath(avatarKey)).catch(() => null))?.isFile());
 }
 
+/** Pictures nobody uses (uploaded but never saved), older than `graceMs`. */
+export async function sweepAvatars(used: (keys: string[]) => Promise<Set<string>>, graceMs = 60 * 60_000): Promise<number> {
+  const dir = path.join(filesDir(), "avatars");
+  const keys = (await readdir(dir).catch(() => [] as string[])).filter((n) => UUID.test(n));
+  if (keys.length === 0) return 0;
+  const alive = await used(keys);
+  const cutoff = Date.now() - graceMs;
+  let removed = 0;
+  for (const k of keys) {
+    if (alive.has(k)) continue;
+    const p = path.join(dir, k);
+    if (((await stat(p).catch(() => null))?.mtimeMs ?? Infinity) < cutoff) removed += await unlink(p).then(() => 1, () => 0);
+  }
+  return removed;
+}
+
 export async function openAvatar(key: string): Promise<{ stream: ReadableStream<Uint8Array>; size: number } | null> {
   const file = avatarPath(key);
   const info = await stat(file).catch(() => null);

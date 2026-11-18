@@ -1,8 +1,8 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { user } from "@/db/schema";
-import { discard, freeDiskBytes, placeAvatar, receive, removeAvatar } from "@/lib/file-store";
+import { discard, freeDiskBytes, placeAvatar, receive, removeAvatar, sweepAvatars } from "@/lib/file-store";
 import { isPreviewable } from "@/lib/file-types";
 import { sniffImage } from "@/lib/image-sniff";
 import { MAX_AVATAR_BYTES, MIN_FREE_DISK_BYTES } from "@/lib/limits";
@@ -47,4 +47,12 @@ export async function dropAvatarFile(previousImage: string | null | undefined): 
 export async function avatarOwnerExists(key: string): Promise<boolean> {
   const [row] = await db.select({ id: user.id }).from(user).where(eq(user.image, avatarUrl(key))).limit(1);
   return Boolean(row);
+}
+
+/** Pictures uploaded but never saved (the upload and the save are two steps). */
+export async function sweepAvatarFiles(): Promise<number> {
+  return sweepAvatars(async (keys) => {
+    const rows = await db.select({ image: user.image }).from(user).where(inArray(user.image, keys.map(avatarUrl)));
+    return new Set(rows.map((r) => avatarKeyOf(r.image)).filter((k): k is string => Boolean(k)));
+  });
 }

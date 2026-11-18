@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Check } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
-import { deriveTheme, isHex, PRESETS, sameColors, THEME_MODES, type PresetName, type ThemeColors, type ThemeMode } from "@/lib/theme";
-import { saveColorsAction, saveWorkspaceColorsAction, setThemeModeAction, type PrefsResult } from "./actions";
+import { applyThemeMode, deriveTheme, isHex, PRESETS, sameColors, THEME_MODES, type PresetName, type ThemeColors, type ThemeMode } from "@/lib/theme";
+import { saveColorsAction, saveWorkspaceColorsAction, type PrefsResult } from "./actions";
 import dePreferences from "@/lib/i18n/de/preferences";
 
 const MESSAGES = { preferences: dePreferences };
@@ -29,10 +29,7 @@ export function AppearanceForm({ workspaceId, mode: initialMode, colors: initial
   const chooseMode = (next: ThemeMode) => {
     setMode(next);
     // Visible at once; the cookie keeps it for this device.
-    const root = document.documentElement;
-    if (next === "system") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", next);
-    startTransition(() => setThemeModeAction(next));
+    applyThemeMode(next);
   };
   const run = (action: () => Promise<PrefsResult>) =>
     startTransition(async () => {

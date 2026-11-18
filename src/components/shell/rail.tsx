@@ -28,8 +28,10 @@ function initials(name: string): string {
   return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase() || "?";
 }
 
+export type PersonalMenuOptions = { confetti: boolean; onToggleConfetti: () => void; onShowHelp: () => void };
+
 /** The personal menu – the gear in the rail and the avatar in the top bar on phones. */
-export function usePersonalMenu({ confetti, onToggleConfetti, onShowHelp }: { confetti: boolean; onToggleConfetti: () => void; onShowHelp: () => void }): DropdownItem[] {
+export function usePersonalMenu({ confetti, onToggleConfetti, onShowHelp }: PersonalMenuOptions): DropdownItem[] {
   const t = useT(MESSAGES);
   const shell = useShell();
   const router = useRouter();
@@ -53,8 +55,9 @@ export function usePersonalMenu({ confetti, onToggleConfetti, onShowHelp }: { co
   ];
 }
 
-export function Rail({ user, menu }: { user: User; menu: DropdownItem[] }) {
+export function Rail({ user, menuOptions }: { user: User; menuOptions: PersonalMenuOptions }) {
   const t = useT(MESSAGES);
+  const menu = usePersonalMenu(menuOptions);
   const shell = useShell();
   const pathname = usePathname();
   const home = `/${shell.slug}`;
@@ -75,7 +78,7 @@ export function Rail({ user, menu }: { user: User; menu: DropdownItem[] }) {
         <Dropdown
           placement="beside"
           trigger={<Settings />}
-          triggerLabel={t.shell.personalMenu}
+          triggerLabel={t.shell.userMenu(user.name)}
           triggerClassName="flex size-10 items-center justify-center rounded-[var(--radius-card)] text-rail-muted hover:bg-rail-hover hover:text-rail-fg aria-expanded:bg-rail-hover aria-expanded:text-rail-fg"
           items={menu}
         />

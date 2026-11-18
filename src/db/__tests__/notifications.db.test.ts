@@ -10,8 +10,8 @@ const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, updateTicket } = await import("@/db/queries/tickets");
-const { listNotifications, markRead, setEmailDigest, unreadCount } = await import("@/db/queries/notifications");
-const { runDailyDigest } = await import("@/lib/digest");
+const { DEFAULT_NOTIFICATION_PREFS, listNotifications, markRead, setNotificationPrefs, unreadCount } = await import("@/db/queries/notifications");
+const { runDailyDigest, runInstantMails } = await import("@/lib/digest");
 
 const run = `n${Date.now().toString(36)}`;
 const ids = { users: [] as string[], ws: "" };
@@ -66,7 +66,7 @@ describe("daily digest", () => {
     const tomorrow = new Date(`${berlinToday}T00:00:00Z`);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     await createTicket({ userId: cleo, workspaceId: ids.ws }, { projectId, title: "morgen fällig", assigneeId: cleo, dueDate: tomorrow.toISOString().slice(0, 10) });
-    await setEmailDigest(ids.ws, cleo, false);
+    await setNotificationPrefs(ids.ws, cleo, { ...DEFAULT_NOTIFICATION_PREFS, email: "off" });
 
     sent.length = 0;
     const first = await runDailyDigest(now, { force: true });
@@ -83,5 +83,40 @@ describe("daily digest", () => {
     expect(sent.filter((m) => m.to.endsWith(`@${run}.de`))).toEqual([]);
     const again = await db.select().from(schema.notification).where(and(eq(schema.notification.userId, cleo), eq(schema.notification.type, "due_tomorrow")));
     expect(again).toHaveLength(1);
+  });
+});
+
+describe("instant e-mails (ADR 015)", () => {
+  it("mails unread news once, after the delay, outside the quiet time; daily people are left out", async () => {
+    const dora = `${run}-dora`;
+    await db.insert(schema.user).values({ id: dora, name: "dora", email: `${dora}@${run}.de`, timezone: "Europe/Berlin" });
+    ids.users.push(dora);
+    await db.insert(schema.membership).values({ workspaceId: ids.ws, userId: dora });
+    await setNotificationPrefs(ids.ws, dora, { ...DEFAULT_NOTIFICATION_PREFS, email: "instant" });
+    await createTicket(asAnna(), { projectId, title: "sofort", assigneeId: dora });
+    const mailsTo = (who: string) => sent.filter((m) => m.to.startsWith(who)).length;
+
+    sent.length = 0;
+    await runInstantMails(new Date()); // too early: the notification is younger than the delay
+    expect(mailsTo(dora)).toBe(0);
+
+    const later = new Date(Date.now() + 5 * 60_000);
+    await runInstantMails(later);
+    expect(mailsTo(dora)).toBe(1);
+    expect(sent.find((m) => m.to.startsWith(dora))!.text).toContain("„sofort“");
+    expect(mailsTo(`${run}-ben`)).toBe(0); // Ben gets the daily digest
+
+    await runInstantMails(new Date(later.getTime() + 60_000)); // never twice
+    expect(mailsTo(dora)).toBe(1);
+
+    // Quiet all day (00:00–23:59): nothing is sent, the news waits.
+    await setNotificationPrefs(ids.ws, dora, { ...DEFAULT_NOTIFICATION_PREFS, email: "instant", quietStart: "00:00", quietEnd: "23:59" });
+    await createTicket(asAnna(), { projectId, title: "nachts", assigneeId: dora });
+    sent.length = 0;
+    const night = new Date(Date.now() + 5 * 60_000);
+    await runInstantMails(night);
+    expect(mailsTo(dora)).toBe(0);
+    const [waiting] = await db.select({ emailedAt: schema.notification.emailedAt }).from(schema.notification).where(and(eq(schema.notification.userId, dora), eq(schema.notification.workspaceId, ids.ws))).orderBy(schema.notification.createdAt);
+    expect(waiting).toBeDefined();
   });
 });

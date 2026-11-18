@@ -10,6 +10,7 @@ export async function register() {
   const { deleteExpiredRegistrations } = await import("@/db/queries/registrations");
   const { startIntegrationPolling } = await import("@/lib/integrations/poller");
   const { sweepAttachmentFiles } = await import("@/db/queries/ticket-parts");
+  const { sweepAvatarFiles } = await import("@/db/queries/profile");
   let lastSweep = 0;
   const tick = () => {
     runDailyDigest().catch((e: unknown) => console.error("digest: run failed", e instanceof Error ? e.message : e));
@@ -20,9 +21,15 @@ export async function register() {
       sweepAttachmentFiles()
         .then((n) => n > 0 && console.info(`attachments: removed ${n} orphaned files`))
         .catch((e: unknown) => console.error("attachments: sweep failed", e instanceof Error ? e.message : e));
+      sweepAvatarFiles().catch((e: unknown) => console.error("avatars: sweep failed", e instanceof Error ? e.message : e));
     }
   };
   setTimeout(tick, 60_000);
   setInterval(tick, 15 * 60_000);
+  // "Instant" e-mails (ADR 015): every 2 minutes, a few minutes after the event.
+  const { runInstantMails } = await import("@/lib/digest");
+  setInterval(() => {
+    runInstantMails().catch((e: unknown) => console.error("instant mail: run failed", e instanceof Error ? e.message : e));
+  }, 2 * 60_000);
   startIntegrationPolling();
 }

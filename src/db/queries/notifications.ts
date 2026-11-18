@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { notification, project, ticket, user, userPref } from "@/db/schema";
 import { DEFAULT_PREFS } from "@/db/queries/explorer";
+import { isEmailMode, type EmailMode } from "@/lib/notification-prefs";
 
 export type NotificationRow = {
   id: string;
@@ -72,18 +73,25 @@ export async function markRead(workspaceId: string, userId: string, ids?: string
     );
 }
 
-export async function setEmailDigest(workspaceId: string, userId: string, on: boolean) {
-  await db
-    .insert(userPref)
-    .values({ workspaceId, userId, ...DEFAULT_PREFS, emailDigest: on })
-    .onConflictDoUpdate({ target: [userPref.userId, userPref.workspaceId], set: { emailDigest: on } });
+export type NotificationPrefs = { email: EmailMode; desktop: boolean; quietStart: string | null; quietEnd: string | null };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { email: "daily", desktop: false, quietStart: null, quietEnd: null };
+
+export async function getNotificationPrefs(workspaceId: string, userId: string): Promise<NotificationPrefs & { timezone: string }> {
+  const [row] = await db
+    .select({ email: userPref.emailNotifications, desktop: userPref.desktopNotifications, quietStart: userPref.quietStart, quietEnd: userPref.quietEnd, timezone: user.timezone })
+    .from(user)
+    .leftJoin(userPref, and(eq(userPref.userId, user.id), eq(userPref.workspaceId, workspaceId)))
+    .where(eq(user.id, userId))
+    .limit(1);
+  const timezone = row?.timezone ?? "Europe/Berlin";
+  if (!row || row.email === null) return { ...DEFAULT_NOTIFICATION_PREFS, timezone };
+  return { email: isEmailMode(row.email) ? row.email : "daily", desktop: Boolean(row.desktop), quietStart: row.quietStart, quietEnd: row.quietEnd, timezone };
 }
 
-export async function getEmailDigest(workspaceId: string, userId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ on: userPref.emailDigest })
-    .from(userPref)
-    .where(and(eq(userPref.workspaceId, workspaceId), eq(userPref.userId, userId)))
-    .limit(1);
-  return row?.on ?? true;
+export async function setNotificationPrefs(workspaceId: string, userId: string, prefs: NotificationPrefs) {
+  const set = { emailNotifications: prefs.email, desktopNotifications: prefs.desktop, quietStart: prefs.quietStart, quietEnd: prefs.quietEnd };
+  await db
+    .insert(userPref)
+    .values({ workspaceId, userId, ...DEFAULT_PREFS, ...set })
+    .onConflictDoUpdate({ target: [userPref.userId, userPref.workspaceId], set });
 }
