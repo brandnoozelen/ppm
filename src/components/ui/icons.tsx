@@ -27,7 +27,9 @@ import {
   Menu as LMenu,
   MessageSquare,
   MoreHorizontal,
+  Maximize2,
   PanelLeft,
+  PanelRight,
   Paperclip as LPaperclip,
   Plus as LPlus,
   Puzzle as LPuzzle,
@@ -37,6 +39,7 @@ import {
   Square,
   SquareStack,
   Star as LStar,
+  Tag as LTag,
   User as LUser,
   Users as LUsers,
   X,
@@ -65,8 +68,11 @@ export const Users = icon(LUsers, "Users");
 export const Sparkle = icon(Sparkles, "Sparkle");
 export const Archive = icon(LArchive, "Archive");
 export const Puzzle = icon(LPuzzle, "Puzzle");
+export const Tag = icon(LTag, "Tag");
 export const Settings = icon(LSettings, "Settings");
 export const Sidebar = icon(PanelLeft, "Sidebar");
+export const DockRight = icon(PanelRight, "DockRight");
+export const Maximize = icon(Maximize2, "Maximize");
 export const Menu = icon(LMenu, "Menu");
 export const Search = icon(LSearch, "Search");
 export const Folder = icon(LFolder, "Folder");

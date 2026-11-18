@@ -17,8 +17,9 @@ export type ListTicket = {
   dueDate: string | null;
   sort: string;
   createdAt: string;
+  labelIds?: string[];
 };
-export type GroupBy = "status" | "priority" | "assignee" | "due" | "none";
+export type GroupBy = "status" | "priority" | "assignee" | "label" | "due" | "none";
 export type SortBy = "manual" | "priority" | "due" | "created" | "number";
 export type Group<T> = { key: string; label: string; color?: string; tickets: T[] };
 
@@ -68,7 +69,16 @@ export function sortTickets<T extends ListTicket>(tickets: readonly T[], sortBy:
 
 export function groupTickets<T extends ListTicket>(
   tickets: readonly T[],
-  opts: { groupBy: GroupBy; sortBy: SortBy; statuses: StatusOption[]; members: Array<{ id: string; name: string }>; today: string; t?: Pick<Messages, "list" | "priority"> },
+  opts: {
+    groupBy: GroupBy;
+    sortBy: SortBy;
+    statuses: StatusOption[];
+    members: Array<{ id: string; name: string }>;
+    /** Needed for groupBy "label" (workspace labels, ADR 010). */
+    labels?: Array<{ id: string; name: string; color: string }>;
+    today: string;
+    t?: Pick<Messages, "list" | "priority">;
+  },
 ): Group<T>[] {
   const t = opts.t ?? { list: deList, priority: dePriority };
   const sorted = sortTickets(tickets, opts.sortBy);
@@ -101,6 +111,18 @@ export function groupTickets<T extends ListTicket>(
         ],
         false,
       );
+    case "label": {
+      // A ticket with several labels shows up in each of their groups (like ClickUp).
+      const labels = opts.labels ?? [];
+      const known = new Set(labels.map((l) => l.id));
+      return make(
+        [
+          ...labels.map((l) => ({ key: l.id, label: l.name, color: l.color, match: (t: T) => (t.labelIds ?? []).includes(l.id) })),
+          { key: "none", label: t.list.noLabel, match: (t: T) => !(t.labelIds ?? []).some((id) => known.has(id)) },
+        ],
+        false,
+      );
+    }
     case "due":
       return make(
         (["overdue", "today", "week", "later", "none"] as const).map((b) => ({

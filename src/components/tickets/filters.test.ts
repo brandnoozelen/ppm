@@ -15,8 +15,9 @@ const ids = (f: Parameters<typeof applyFilters>[1]) => applyFilters(list, f, ctx
 
 describe("readFilters", () => {
   it("parses valid params and ignores junk", () => {
-    expect(readFilters(new URLSearchParams("assignee=me&priority=4&due=today&label=bug&q=%20banner%20"))).toEqual({ assignee: "me", priority: 4, due: "today", label: "bug", q: "banner" });
+    expect(readFilters(new URLSearchParams("assignee=me&priority=4&due=today&label=bug&q=%20banner%20"))).toEqual({ assignee: "me", priority: 4, due: "today", labels: ["bug"], q: "banner" });
     expect(readFilters(new URLSearchParams("priority=9&due=gestern"))).toEqual({});
+    expect(readFilters(new URLSearchParams("label=a,b,,a"))).toEqual({ labels: ["a", "b"] });
   });
 });
 
@@ -25,6 +26,10 @@ describe("applyFilters", () => {
     expect(ids({ assignee: "me" })).toEqual([1, 4]);
     expect(ids({ assignee: "none" })).toEqual([3]);
     expect(ids({ assignee: "other" })).toEqual([2]);
+  });
+  it("several labels match tickets carrying any of them", () => {
+    const tagged = [t(8, { labelIds: ["a"] }), t(9, { labelIds: ["b", "c"] }), t(10, { labelIds: ["c"] }), t(11)];
+    expect(applyFilters(tagged, { labels: ["a", "b"] }, ctx).map((x) => x.number)).toEqual([8, 9]);
   });
   it("a person filter also matches further people (ADR 009)", () => {
     const shared = [t(5, { assigneeId: "other", extraAssigneeIds: ["me-id"] }), t(6, { extraAssigneeIds: ["other"] }), t(7)];
@@ -35,7 +40,7 @@ describe("applyFilters", () => {
   });
   it("filters by priority, label and due bucket (done tickets are never overdue)", () => {
     expect(ids({ priority: 4 })).toEqual([1, 3]);
-    expect(ids({ label: "bug" })).toEqual([2]);
+    expect(ids({ labels: ["bug"] })).toEqual([2]);
     expect(ids({ due: "overdue" })).toEqual([1]);
     expect(ids({ due: "today" })).toEqual([3]);
   });

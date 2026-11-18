@@ -2,7 +2,7 @@
 // and the ticket fields of one task. Pure (no database, no framework) – the setup wizard shows the
 // suggestions, the engine applies the confirmed mapping.
 
-import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS, MAX_TITLE } from "../limits";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_SUBTASKS, MAX_TITLE } from "../limits";
 import { guessCategory, mapCategoryWord, type Category } from "../import/source";
 import { targetStatus, type DefaultStatusName } from "../import/plan";
 import type { ExternalPerson, ExternalStatus, ExternalTask } from "./types";
@@ -86,14 +86,13 @@ export function nameResolver(members: Array<Pick<LocalMember, "id" | "name">>, s
   };
 }
 
-const MAX_LABEL = 50;
 export const MILESTONE_LABEL = "Meilenstein";
 
 /** Labels of a task: tags, folder and list name (the place in ClickUp), "Meilenstein". Unique, ≤ 50 chars. */
 export function taskLabels(task: ExternalTask): string[] {
   const out: string[] = [];
   const add = (raw: string | null) => {
-    const name = (raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL).trim();
+    const name = (raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_LABEL_NAME).trim();
     if (name && !out.some((l) => l.toLowerCase() === name.toLowerCase())) out.push(name);
   };
   task.tags.forEach(add);

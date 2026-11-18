@@ -75,9 +75,9 @@ describe("runImport", () => {
 
     const subs = await db.select().from(schema.subtask).where(eq(schema.subtask.ticketId, tickets[0]!.id));
     expect(subs).toHaveLength(5);
-    const labels = await db.select({ name: schema.label.name }).from(schema.label).where(eq(schema.label.projectId, p!.id));
+    const labels = await db.select({ name: schema.label.name }).from(schema.label).where(eq(schema.label.workspaceId, p!.workspaceId));
     expect(labels.map((l) => l.name)).toEqual(["ux"]);
-    const links = await db.select().from(schema.ticketLabel).where(eq(schema.ticketLabel.projectId, p!.id));
+    const links = await db.select().from(schema.ticketLabel).innerJoin(schema.ticket, eq(schema.ticket.id, schema.ticketLabel.ticketId)).where(eq(schema.ticket.projectId, p!.id));
     expect(links).toHaveLength(2);
     const [c] = await db.select().from(schema.comment).where(eq(schema.comment.ticketId, tickets[0]!.id));
     expect(c).toMatchObject({ authorId: a.userId, body: "_Aus Jira übernommen_\n\nPasst so" });

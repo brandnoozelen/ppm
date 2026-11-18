@@ -10,4 +10,7 @@ export default {
   addPersonTo: (ticket: string) => `Weitere Person zu ${ticket} hinzufügen`,
   removePerson: (name: string) => `${name} entfernen`,
   morePeople: (n: number) => `${n} weitere`,
+  panelWidth: "Breite der Seitenleiste",
+  openAsPanel: "Als Seitenleiste anzeigen",
+  openAsWindow: "Als großes Fenster anzeigen",
 } as const;

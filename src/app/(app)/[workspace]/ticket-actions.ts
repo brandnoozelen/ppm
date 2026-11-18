@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { convertChecklistItem, createLabel, TicketError, type LabelRow, type TicketRow } from "@/db/queries/tickets";
+import { createLabel, type LabelRow } from "@/db/queries/labels";
+import { convertChecklistItem, TicketError, type TicketRow } from "@/db/queries/tickets";
 import {
   createComment,
   createSubtask,
@@ -33,14 +34,15 @@ async function issue(error: z.ZodError): Promise<{ ok: false; error: string }> {
   return { ok: false, error: t.validation(error.issues[0]?.message ?? t.common.invalidInput) };
 }
 
-export async function createLabelAction(input: { workspaceId: string; projectId: string; name: string; color: string }): Promise<ActionResult<LabelRow>> {
-  const ids = z.object({ workspaceId: z.uuid(), projectId: z.uuid() }).safeParse(input);
+/** Labels belong to the whole workspace (ADR 010); a name that exists returns that label. */
+export async function createLabelAction(input: { workspaceId: string; name: string; color: string }): Promise<ActionResult<LabelRow>> {
+  const ids = z.object({ workspaceId: z.uuid() }).safeParse(input);
   if (!ids.success) return issue(ids.error);
   const data = labelSchema.safeParse(input);
   if (!data.success) return issue(data.error);
   const ctx = await requireMember({ workspaceId: ids.data.workspaceId });
   try {
-    return { ok: true, data: await createLabel(ctx.workspace.id, ids.data.projectId, data.data) };
+    return { ok: true, data: await createLabel(ctx.workspace.id, data.data) };
   } catch (e) {
     return fail(e);
   }

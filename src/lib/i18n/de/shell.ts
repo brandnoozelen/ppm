@@ -23,5 +23,6 @@ export default {
     dataNav: "Daten",
     import: "Projekte importieren",
     integrations: "Integrationen",
+    labels: "Labels",
   },
 } as const;

@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { LabelRow, MemberOption, TicketRow } from "@/db/queries/tickets";
+import type { LabelRow } from "@/db/queries/labels";
+import type { MemberOption, TicketRow } from "@/db/queries/tickets";
 import type { SavedViewRow } from "@/db/queries/views";
 import { trackEvent } from "@/lib/analytics";
 import { announceOpenCount } from "@/lib/explorer-events";
@@ -13,8 +14,8 @@ import { cleanViewQuery } from "@/lib/view-query";
 import { FilterBar } from "./filter-bar";
 import { applyFilters, hasFilters, readFilters } from "./filters";
 import { Button } from "@/components/ui/button";
-import { Filter as FilterIcon, KanbanIcon, ListIcon, Person, Plus, Settings } from "@/components/ui/icons";
-import { SlideOver } from "@/components/ui/dialog";
+import { DockRight, Filter as FilterIcon, KanbanIcon, ListIcon, Maximize, Person, Plus, Settings } from "@/components/ui/icons";
+import { Dialog } from "@/components/ui/dialog";
 import { useT } from "@/lib/i18n/client";
 import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
@@ -26,6 +27,7 @@ import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
+import { TicketPanel } from "./ticket-panel";
 import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deDetail from "@/lib/i18n/de/detail";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -34,9 +36,10 @@ import deList from "@/lib/i18n/de/list";
 import dePriority from "@/lib/i18n/de/priority";
 import deView from "@/lib/i18n/de/view";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
+import deTicket from "@/lib/i18n/de/ticket";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 
-const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, priority: dePriority, view: deView };
+const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, priority: dePriority, ticket: deTicket, view: deView };
 
 /** Types offered for new top-level tickets (a subtask is created from its story or task). */
 const NEW_TYPES = ["task", "story", "epic"] as const satisfies readonly TicketType[];
@@ -53,7 +56,7 @@ const TicketDetail = dynamic(() => import("./ticket-detail").then((m) => m.Ticke
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
 
-const GROUPS: GroupBy[] = ["status", "priority", "assignee", "due", "none"];
+const GROUPS: GroupBy[] = ["status", "priority", "assignee", "label", "due", "none"];
 const SORTS: SortBy[] = ["manual", "priority", "due", "created", "number"];
 
 type Props = {
@@ -125,7 +128,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   // List additions (docs/ONBOARDING.md §4): done tickets hidden unless switched on, subtasks unfolded on demand.
   const showDone = params.get("done") === "1";
   const showSubtasks = params.get("subtasks") === "1";
-  const { confetti, hiddenColumns, setHiddenColumns } = usePrefs();
+  const { confetti, hiddenColumns, setHiddenColumns, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth } = usePrefs();
   const { canAdmin } = useShell();
 
   const [labels, setLabels] = useState(initialLabels);
@@ -165,7 +168,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   );
   const listed = useMemo(() => (showDone ? filtered : filtered.filter((x) => !doneStatusIds.has(x.statusId))), [filtered, showDone, doneStatusIds]);
   const hiddenDone = filtered.length - listed.length;
-  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, statuses, members, today, t }), [listed, groupBy, sortBy, statuses, members, today, t]);
+  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, statuses, members, labels, today, t }), [listed, groupBy, sortBy, statuses, members, labels, today, t]);
   const visibleOrder = groups.flatMap((g) => g.tickets).filter((t) => !t.id.startsWith("temp-"));
   const openTicket = openKey ? tickets.find((t) => `${project.key}-${t.number}` === openKey) ?? null : null;
 
@@ -221,6 +224,37 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   };
 
   const providerValue: ProjectInfo = { ...info, statuses, members, labels };
+
+  // How the ticket opens is each person's choice (big window by default, docked panel optional).
+  // No screen-width check in JS: a store read right after hydration re-renders the still hydrating
+  // page and resets its state (e.g. the type chosen for a new ticket). Narrow screens are handled in
+  // CSS – the panel then covers the page.
+  const docked = ticketView === "panel";
+  const viewSwitch = (
+    <button
+      type="button"
+      onClick={() => setTicketView(docked ? "modal" : "panel")}
+      aria-label={docked ? t.ticket.openAsWindow : t.ticket.openAsPanel}
+      title={docked ? t.ticket.openAsWindow : t.ticket.openAsPanel}
+      className="rounded-[var(--radius-badge)] p-1 text-muted hover:bg-hover hover:text-text"
+    >
+      {docked ? <Maximize /> : <DockRight />}
+    </button>
+  );
+  const detail = openTicket ? (
+    <TicketDetail
+      key={openTicket.id}
+      ticket={openTicket}
+      tickets={tickets}
+      wide={!docked}
+      scopedShortcuts={docked}
+      onOpen={open}
+      onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
+      onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
+      onNavigate={navigate}
+      onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
+    />
+  ) : null;
   const mine = filters.assignee === "me";
   // The panel starts open while filters (other than "Nur meine") or saved views exist – they stay one click away.
   const { assignee, ...others } = filters;
@@ -427,20 +461,28 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         />
       </div>
 
-      <SlideOver open={Boolean(openTicket)} onClose={close} title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close} hideTitle>
-        {openTicket ? (
-          <TicketDetail
-            key={openTicket.id}
-            ticket={openTicket}
-            tickets={tickets}
-            onOpen={open}
-            onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
-            onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
-            onNavigate={navigate}
-            onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
-          />
-        ) : null}
-      </SlideOver>
+      {docked && openTicket ? (
+        <TicketPanel
+          title={`${project.key}-${openTicket.number}`}
+          width={ticketPanelWidth}
+          onWidthChange={setTicketPanelWidth}
+          onClose={close}
+          actions={viewSwitch}
+        >
+          {detail}
+        </TicketPanel>
+      ) : (
+        <Dialog
+          placement="wide"
+          open={Boolean(openTicket)}
+          onClose={close}
+          title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close}
+          hideTitle
+          actions={viewSwitch}
+        >
+          {detail}
+        </Dialog>
+      )}
     </ProjectInfoProvider>
   );
 }

@@ -7,7 +7,8 @@ export type Filters = {
   assignee?: string; // "me" | "none" | userId
   priority?: number; // exact 0–4
   due?: Exclude<DueBucket, "later"> | "later";
-  label?: string;
+  /** Label ids; a ticket matches when it carries any of them. URL: label=a,b */
+  labels?: string[];
   type?: TicketType;
   q?: string;
 };
@@ -22,8 +23,8 @@ export function readFilters(params: URLSearchParams): Filters {
   if (p !== null && /^[0-4]$/.test(p)) f.priority = Number(p);
   const d = params.get("due");
   if (d && ["overdue", "today", "week", "later", "none"].includes(d)) f.due = d as Filters["due"];
-  const l = params.get("label");
-  if (l) f.label = l;
+  const l = [...new Set((params.get("label") ?? "").split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+  if (l.length) f.labels = l;
   const type = params.get("type");
   if (isTicketType(type)) f.type = type;
   const q = params.get("q")?.trim();
@@ -47,7 +48,7 @@ export function applyFilters<T extends Filterable>(tickets: readonly T[], f: Fil
     }
     if (f.priority !== undefined && t.priority !== f.priority) return false;
     if (f.due && dueBucket(t.dueDate, ctx.today, ctx.doneStatusIds.has(t.statusId)) !== f.due) return false;
-    if (f.label && !t.labelIds.includes(f.label)) return false;
+    if (f.labels && !f.labels.some((id) => t.labelIds.includes(id))) return false;
     if (f.type && (t.type ?? "task") !== f.type) return false;
     if (words.length) {
       const hay = `${ctx.projectKey}-${t.number} ${t.title} ${t.description ?? ""}`.toLowerCase();

@@ -68,6 +68,14 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
     }
     if (groupBy === "priority") return <PriorityValue value={Number(g.key.slice(1))} showNone />;
     if (groupBy === "assignee") return <PersonValue person={members.find((m) => m.id === g.key) ?? null} />;
+    if (groupBy === "label" && g.color) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+          <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: g.color }} />
+          {g.label}
+        </span>
+      );
+    }
     return <span className="text-sm font-semibold">{g.label}</span>;
   };
 
