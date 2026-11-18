@@ -4,7 +4,7 @@
 // bar, the list stays visible and usable. The left edge is a resize handle (mouse/touch and arrow
 // keys); the width is saved per person. Not modal: no focus trap, Esc inside closes it.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Close } from "@/components/ui/icons";
 import { useT } from "@/lib/i18n/client";
 import { clampPanelWidth, PANEL_MAX, PANEL_MIN, PANEL_STEP } from "@/lib/ticket-view";
@@ -12,18 +12,6 @@ import deCommon from "@/lib/i18n/de/common";
 import deTicket from "@/lib/i18n/de/ticket";
 
 const MESSAGES = { common: deCommon, ticket: deTicket };
-
-const WIDE = "(min-width: 768px)";
-const subscribeWide = (cb: () => void) => {
-  const mq = window.matchMedia(WIDE);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-};
-
-/** md and up: room for a docked panel next to the list (server render: no). */
-export function useWideScreen(): boolean {
-  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
-}
 
 type Props = {
   title: string;
@@ -55,9 +43,10 @@ export function TicketPanel({ title, width, onWidthChange, onClose, actions, chi
   useEffect(() => {
     const main = document.getElementById("main");
     if (!main) return;
-    main.style.paddingRight = `${live}px`;
+    // Used as md:pr-[var(--ticket-panel)] on <main>: on narrow screens the panel covers the page.
+    main.style.setProperty("--ticket-panel", `${live}px`);
     return () => {
-      main.style.paddingRight = "";
+      main.style.removeProperty("--ticket-panel");
     };
   }, [live]);
   // Focus moves into the panel when a ticket opens (like the dialog), so the keys work right away.
@@ -114,7 +103,7 @@ export function TicketPanel({ title, width, onWidthChange, onClose, actions, chi
         }
       }}
       style={{ width: live, top }}
-      className="fixed right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface text-text shadow-float outline-none"
+      className="fixed right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface text-text shadow-float outline-none max-md:left-0 max-md:w-full!"
     >
       <div
         role="separator"
@@ -126,7 +115,7 @@ export function TicketPanel({ title, width, onWidthChange, onClose, actions, chi
         tabIndex={0}
         onPointerDown={startDrag}
         onKeyDown={onHandleKey}
-        className="absolute top-0 bottom-0 -left-1.5 w-3 cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-accent after:absolute after:inset-y-0 after:left-1.5 after:w-px after:bg-transparent hover:after:bg-accent focus-visible:after:bg-accent"
+        className="absolute top-0 bottom-0 -left-1.5 w-3 cursor-col-resize max-md:hidden touch-none focus-visible:outline-2 focus-visible:outline-accent after:absolute after:inset-y-0 after:left-1.5 after:w-px after:bg-transparent hover:after:bg-accent focus-visible:after:bg-accent"
       />
       <div className="flex items-center justify-end gap-1 px-4 pt-3">
         {actions}

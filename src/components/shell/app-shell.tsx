@@ -178,7 +178,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
               confetti={confetti}
               onToggleConfetti={() => setConfetti(!confetti)}
             />
-            <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-content">
+            <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-content md:pr-[var(--ticket-panel,0px)]">
               {children}
             </main>
           </div>

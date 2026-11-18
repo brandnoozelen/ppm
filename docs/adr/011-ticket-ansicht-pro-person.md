@@ -18,7 +18,9 @@ will die Liste daneben sehen und die Breite selbst bestimmen.
   bedienbar, der Inhalt bekommt rechts Platz (`padding-right` am `<main>`). Breite per Ziehgriff (Maus,
   Touch) und Tastatur (`role="separator"`, ←/→ je 40 px, Pos1/Ende), gespeichert pro Person. Esc im Panel
   schließt. Die Ticket-Tastenkürzel (1–4, A, D, ↑/↓) gelten dort nur, solange der Fokus im Panel ist.
-- Umschalten über ein Symbol oben im Ticket. Unter 768 px Breite immer das Fenster.
+- Umschalten über ein Symbol oben im Ticket. Unter 768 px Breite deckt die Seitenleiste die Seite ganz ab
+  (reines CSS). Bewusst **keine** Breitenabfrage per JavaScript (`matchMedia` über `useSyncExternalStore`):
+  deren Neuzeichnen direkt nach dem Hydrieren setzte die Projektansicht zurück (e2e `ticket-hierarchy`).
 
 ## Verworfen
 - **Breite nur im Browser (`localStorage`):** ginge verloren beim Gerätewechsel; die übrigen Ansichts-

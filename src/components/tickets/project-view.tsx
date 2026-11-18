@@ -27,7 +27,7 @@ import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
-import { TicketPanel, useWideScreen } from "./ticket-panel";
+import { TicketPanel } from "./ticket-panel";
 import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deDetail from "@/lib/i18n/de/detail";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -225,10 +225,11 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
 
   const providerValue: ProjectInfo = { ...info, statuses, members, labels };
 
-  // How the ticket opens is each person's choice (big window by default, docked panel optional);
-  // narrow screens always get the window.
-  const canDock = useWideScreen();
-  const docked = canDock && ticketView === "panel";
+  // How the ticket opens is each person's choice (big window by default, docked panel optional).
+  // No screen-width check in JS: a store read right after hydration re-renders the still hydrating
+  // page and resets its state (e.g. the type chosen for a new ticket). Narrow screens are handled in
+  // CSS – the panel then covers the page.
+  const docked = ticketView === "panel";
   const viewSwitch = (
     <button
       type="button"
@@ -477,7 +478,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
           onClose={close}
           title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close}
           hideTitle
-          actions={canDock ? viewSwitch : undefined}
+          actions={viewSwitch}
         >
           {detail}
         </Dialog>

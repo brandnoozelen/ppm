@@ -26,7 +26,11 @@ test("further people and start date in the big ticket window", async ({ page }) 
   const detail = page.getByRole("dialog");
   await expect(detail.getByRole("textbox", { name: "Titel" })).toBeVisible();
 
-  // Further person: the main assignee is never offered, here nobody is assigned yet.
+  // MKT-1 of the template belongs to Lea – the main assignee is never offered as a further person,
+  // so she is the main assignee first, then moves to the further people.
+  await expect(detail.getByRole("button", { name: "Weitere Person zu MKT-1 hinzufügen" })).toHaveCount(0);
+  await detail.getByRole("button", { name: /^Zuständig für MKT-1/ }).click();
+  await Promise.all([ticketSaved(page), page.getByRole("menuitem", { name: "Nicht zugewiesen" }).click()]);
   await detail.getByRole("button", { name: "Weitere Person zu MKT-1 hinzufügen" }).click();
   await Promise.all([ticketSaved(page), page.getByRole("menuitem", { name: /\(du\)$/ }).click()]);
   await expect(detail.getByRole("list", { name: "Weitere Personen" }).getByRole("button", { name: /entfernen$/ })).toBeVisible();
@@ -84,7 +88,7 @@ test("docked panel: list stays usable, width by keyboard, choice is remembered",
 test("workspace labels: filter by several, group by label, manage in settings", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const path = await openList(page, "labels");
-  for (const [key, name] of [["MKT-1", "Content"], ["MKT-2", "Social"]] as const) {
+  for (const [key, name] of [["MKT-1", "Herbstaktion"], ["MKT-2", "Messe"]] as const) {
     await row(page, key).getByRole("button").first().click();
     const input = page.getByRole("dialog").getByRole("combobox", { name: "Label hinzufügen" });
     await input.fill(name);
@@ -96,7 +100,8 @@ test("workspace labels: filter by several, group by label, manage in settings", 
 
   // Group by label.
   await page.getByRole("combobox", { name: /Gruppieren/ }).selectOption("label");
-  await expect(table(page).getByText("Ohne Label")).toBeVisible();
+  await expect(table(page).getByRole("checkbox", { name: "Alle in „Herbstaktion“ auswählen" })).toBeVisible();
+  await expect(table(page).getByRole("checkbox", { name: "Alle in „Messe“ auswählen" })).toBeVisible();
   await shot(page, "group-by-label");
 
   // Filter: both labels → both tickets, nothing else.
@@ -104,7 +109,7 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
   const filterButton = page.getByRole("button", { name: /^Filter/ }).first();
   if ((await filterButton.getAttribute("aria-expanded")) === "false") await filterButton.click();
-  for (const name of ["Content", "Social"]) {
+  for (const name of ["Herbstaktion", "Messe"]) {
     await page.getByRole("button", { name: /^Label/ }).click();
     await page.getByRole("menuitem", { name }).click();
   }
@@ -114,10 +119,10 @@ test("workspace labels: filter by several, group by label, manage in settings", 
 
   // Settings → Labels: rename for every project.
   await page.goto(`${path}/settings/labels`);
-  await page.getByRole("textbox", { name: "Name von Content" }).fill("Inhalt");
-  await page.getByRole("button", { name: "Speichern" }).first().click();
+  await page.getByRole("textbox", { name: "Name von Herbstaktion" }).fill("Herbst 2026");
+  await page.getByRole("listitem").filter({ has: page.getByRole("textbox", { name: "Name von Herbstaktion" }) }).getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Gespeichert.")).toBeVisible();
   await shot(page, "labels-settings");
   await page.goto(`${path}/p/MKT?view=list&group=label`);
-  await expect(table(page).getByText("Inhalt", { exact: true })).toBeVisible();
+  await expect(table(page).getByRole("checkbox", { name: "Alle in „Herbst 2026“ auswählen" })).toBeVisible();
 });
