@@ -1,22 +1,18 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { AttachmentRow, CommentRow } from "@/db/queries/ticket-parts";
+import type { CommentRow } from "@/db/queries/ticket-parts";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Close, OpenOut, Plus } from "@/components/ui/icons";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { shrinkImage } from "@/lib/compress-image";
 import { relativeTime } from "@/lib/relative-time";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "@/lib/limits";
+import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "@/lib/limits";
 import { useProjectInfo } from "./context";
-import { partsKey, type usePartActions } from "./use-parts";
-import { ticketsKey } from "./use-tickets";
+import type { usePartActions } from "./use-parts";
 import { sectionHeading } from "./hierarchy-parts";
 import deCommon from "@/lib/i18n/de/common";
 import deDetail from "@/lib/i18n/de/detail";
@@ -27,7 +23,6 @@ const MESSAGES = { common: deCommon, detail: deDetail, explorer: deExplorer, hie
 
 type Actions = ReturnType<typeof usePartActions>;
 
-const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
 
 // ---------------------------------------------------------------------------
 // Description: rendered Markdown, click to edit
@@ -201,120 +196,6 @@ function SubtaskItem({ subtask, actions, canConvert }: { subtask: Parts["subtask
         <Close size={12} />
       </button>
     </li>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Attachments
-// ---------------------------------------------------------------------------
-
-export function Attachments({ workspaceId, ticketId, attachments, manageAll, actions }: { workspaceId: string; ticketId: string; attachments: AttachmentRow[]; manageAll: boolean; actions: Actions }) {
-  const t = useT(MESSAGES);
-  const { currentUserId } = useProjectInfo();
-  const { project } = useProjectInfo();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
-  const [preview, setPreview] = useState<AttachmentRow | null>(null);
-  const full = attachments.length >= MAX_ATTACHMENTS_PER_TICKET;
-
-  async function upload(files: File[]) {
-    for (const original of files) {
-      if (attachments.length >= MAX_ATTACHMENTS_PER_TICKET) break;
-      setBusy(original.size > MAX_ATTACHMENT_BYTES ? t.detail.shrinking(original.name) : t.detail.uploading(original.name));
-      const file = await shrinkImage(original, MAX_ATTACHMENT_BYTES);
-      if (!file) {
-        toast({ message: t.detail.cannotShrink(original.name), tone: "error" });
-        continue;
-      }
-      setBusy(t.detail.uploading(file.name));
-      const body = new FormData();
-      body.set("file", file);
-      const res = await fetch(`/api/w/${workspaceId}/tickets/${ticketId}/attachments`, { method: "POST", body });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-        toast({ message: err?.error?.message ?? t.explorer.saveFailed, tone: "error" });
-      }
-    }
-    setBusy(null);
-    void qc.invalidateQueries({ queryKey: partsKey(ticketId) });
-    void qc.invalidateQueries({ queryKey: ticketsKey(project.id) });
-  }
-
-  return (
-    <section
-      aria-labelledby="attachments-heading"
-      className={cn("flex flex-col gap-2 rounded-[var(--radius-badge)]", dragOver && "ring-2 ring-accent")}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) {
-          e.preventDefault();
-          setDragOver(true);
-        }
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        void upload([...e.dataTransfer.files]);
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <h3 id="attachments-heading" className={sectionHeading}>{t.detail.attachments}</h3>
-        <span className="text-xs text-muted tabular-nums">{attachments.length}/{MAX_ATTACHMENTS_PER_TICKET}</span>
-      </div>
-      {attachments.length > 0 ? (
-        <ul className="grid grid-cols-3 gap-2">
-          {attachments.map((a) => (
-            <li key={a.id} className="group relative">
-              <button type="button" onClick={() => setPreview(a)} aria-label={t.detail.openImage(a.fileName)} className="block w-full overflow-hidden rounded-[var(--radius-field)] border border-border-subtle bg-hover">
-                {/* eslint-disable-next-line @next/next/no-img-element -- member-only API route, no optimizer */}
-                <img src={`/api/w/${workspaceId}/attachments/${a.key}`} alt={a.fileName} loading="lazy" width={a.width} height={a.height} className="aspect-square w-full object-cover" />
-              </button>
-              {manageAll || a.uploadedBy === currentUserId ? (
-              <button
-                type="button"
-                onClick={() => actions.removeAttachment.mutate(a.id)}
-                aria-label={t.detail.removeAttachment(a.fileName)}
-                className="absolute top-1 right-1 rounded-full bg-surface/90 p-1 text-muted opacity-0 shadow-float group-hover:opacity-100 hover:text-text focus-visible:opacity-100"
-              >
-                <Close size={12} />
-              </button>
-              ) : null}
-              <p className="mt-0.5 truncate text-[11px] text-muted" title={a.fileName}>{a.fileName} · {kb(a.bytes)}</p>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex items-center gap-2">
-        <input
-          ref={input}
-          type="file"
-          accept="image/webp,image/jpeg,image/png"
-          multiple
-          className="sr-only"
-          id={`upload-${ticketId}`}
-          onChange={(e) => {
-            void upload([...(e.target.files ?? [])]);
-            e.target.value = "";
-          }}
-        />
-        <Button size="sm" disabled={full || Boolean(busy)} onClick={() => input.current?.click()}>
-          <Plus size={14} /> {t.detail.addImage}
-        </Button>
-        <span className="text-xs text-muted" aria-live="polite">{busy ?? t.detail.imageHint}</span>
-      </div>
-      <Dialog open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.fileName ?? ""} className="w-[min(64rem,calc(100vw-2rem))]">
-        {preview ? (
-          <figure className="flex flex-col items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- member-only API route */}
-            <img src={`/api/w/${workspaceId}/attachments/${preview.key}`} alt={preview.fileName} className="max-h-[70vh] w-auto rounded-[var(--radius-badge)]" />
-            <figcaption className="text-xs text-muted">{preview.width}×{preview.height} · {kb(preview.bytes)}</figcaption>
-          </figure>
-        ) : null}
-      </Dialog>
-    </section>
   );
 }
 

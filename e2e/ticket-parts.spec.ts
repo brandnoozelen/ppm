@@ -39,7 +39,7 @@ test("subtasks: max 5, progress in list and board, activity", async ({ page }) =
   await expect(page.locator("[data-card]").filter({ hasText: "MKT-1" }).getByText("2/5")).toBeVisible();
 });
 
-test("attachments: upload, auto-shrink, preview, reject fakes, remove", async ({ page }) => {
+test("attachments: images as preview, documents as download, fakes and programs refused, remove", async ({ page }) => {
   await openTicket(page, "attach");
   await detail(page).getByRole("tab", { name: /^Dateien/ }).click();
   const fileInput = detail(page).locator('input[type="file"]');
@@ -47,18 +47,36 @@ test("attachments: upload, auto-shrink, preview, reject fakes, remove", async ({
   await fileInput.setInputFiles({ name: "verlauf.png", mimeType: "image/png", buffer: png(40, 30) });
   await expect(detail(page).getByRole("button", { name: "verlauf.png groß anzeigen" })).toBeVisible();
 
-  // 400×300 noise PNG ≈ 360 KB → the browser re-encodes it below 100 KB.
+  // Big images stay as they are (no shrinking since ADR 012).
   const big = png(400, 300, true);
-  expect(big.length).toBeGreaterThan(300_000);
   await fileInput.setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: big });
-  const shrunk = page.getByRole("button", { name: /^foto\.(webp|jpg) groß anzeigen$/ });
-  await expect(shrunk).toBeVisible({ timeout: 20_000 });
-  const caption = await detail(page).locator("li", { has: shrunk }).locator("p").innerText();
-  expect(Number(caption.match(/(\d+) KB/)![1])).toBeLessThanOrEqual(100);
+  await expect(detail(page).getByRole("button", { name: "foto.png groß anzeigen" })).toBeVisible();
 
-  // A text file disguised as PNG is refused by the server's magic-byte check.
+  // A PDF becomes a download tile; the server sends it as attachment, never inline.
+  const pdf = Buffer.from("%PDF-1.7\n" + "x".repeat(200_000));
+  await fileInput.setInputFiles({ name: "Briefing.pdf", mimeType: "application/pdf", buffer: pdf });
+  const download = detail(page).getByRole("link", { name: /^Briefing\.pdf herunterladen/ });
+  await expect(download).toBeVisible();
+  const res = await page.request.get(new URL((await download.getAttribute("href"))!, page.url()).toString());
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-disposition"]).toMatch(/^attachment;/);
+  expect(res.headers()["content-type"]).toBe("application/pdf");
+  expect((await res.body()).byteLength).toBe(pdf.byteLength);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/attachments.png` });
+
+  // Bigger than the proxy's 10 MB body buffer: the upload API must stream it unchanged.
+  const uploadUrl = new URL((await fileInput.getAttribute("data-upload-url"))!, page.url()).toString();
+  const zip = Buffer.alloc(12 * 1024 * 1024, 7);
+  zip.write("PK\x03\x04", 0, "latin1");
+  const up = await page.request.post(uploadUrl, { data: zip, headers: { "content-type": "application/octet-stream", "x-file-name": "gross.zip", origin: new URL(page.url()).origin } });
+  expect(up.status()).toBe(200);
+  expect((await up.json()).bytes).toBe(zip.byteLength);
+
+  // A text file disguised as PNG and a Windows program are refused by the server.
   await fileInput.setInputFiles({ name: "boese.png", mimeType: "image/png", buffer: Buffer.from("<svg><script>alert(1)</script></svg>") });
-  await expect(page.getByRole("alert").filter({ hasText: "Nur Bilder im Format WebP, JPEG oder PNG." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Die Datei heißt wie ein Bild, ist aber keins." })).toBeVisible();
+  await fileInput.setInputFiles({ name: "rechnung.pdf", mimeType: "application/pdf", buffer: Buffer.from([0x4d, 0x5a, 0x90, 0x00]) });
+  await expect(page.getByRole("alert").filter({ hasText: "Dieser Dateityp ist nicht erlaubt" })).toBeVisible();
 
   await detail(page).getByRole("button", { name: "verlauf.png groß anzeigen" }).click();
   await expect(page.getByRole("dialog", { name: "verlauf.png" }).getByRole("img", { name: "verlauf.png" })).toBeVisible();

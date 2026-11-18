@@ -2,7 +2,7 @@
 // rolled back, so the database stays clean.
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MAX_SUBTASKS, MAX_TITLE, MAX_USERS_PER_WORKSPACE } from "@/lib/limits";
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MAX_SUBTASKS, MAX_TITLE, MAX_USERS_PER_WORKSPACE, MAX_FILE_BYTES } from "@/lib/limits";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
@@ -161,16 +161,21 @@ describe("field limits", () => {
     });
   });
 
-  it("rejects oversized attachments and disallowed types", async () => {
+  it("rejects oversized attachments (in the database and as files)", async () => {
     await inRollback(async (tx) => {
       const s = await seed(tx);
       const insert = (sp: Tx, key: string, mime: string, bytes: number, dataBytes = bytes) => sp`
         INSERT INTO attachment (workspace_id, ticket_id, key, file_name, data, mime, bytes, width, height, uploaded_by)
         VALUES (${s.wsId}, ${s.ticketId}, ${key}, 'bild.webp', decode(repeat('ab', ${dataBytes}::int), 'hex'), ${mime}, ${bytes}, 10, 10, ${s.userId})`;
+      // A file in the file store (ADR 012): no bytes in the row.
+      const file = (sp: Tx, key: string, bytes: number) => sp`
+        INSERT INTO attachment (workspace_id, ticket_id, key, file_name, mime, bytes, uploaded_by)
+        VALUES (${s.wsId}, ${s.ticketId}, ${key}, 'film.mp4', 'video/mp4', ${bytes}, ${s.userId})`;
       await insert(tx, "ok", "image/webp", MAX_ATTACHMENT_BYTES);
-      await expectDbError(tx, (sp) => insert(sp, "big", "image/png", MAX_ATTACHMENT_BYTES + 1), /attachment_bytes_limit/);
-      await expectDbError(tx, (sp) => insert(sp, "gif", "image/gif", 1000), /attachment_mime_allowed/);
+      await expectDbError(tx, (sp) => insert(sp, "big", "image/png", MAX_ATTACHMENT_BYTES + 1), /attachment_db_bytes_limit/);
       await expectDbError(tx, (sp) => insert(sp, "lie", "image/png", 10, 5000), /attachment_data_matches_bytes/);
+      await file(tx, "film", MAX_FILE_BYTES);
+      await expectDbError(tx, (sp) => file(sp, "huge", MAX_FILE_BYTES + 1), /attachment_bytes_limit/);
     });
   });
 

@@ -6,14 +6,17 @@ import { activity, attachment, comment, membership, notification, subtask, ticke
 import type { Actor } from "@/db/queries/tickets";
 import { asLimitError, type Tx } from "@/db/queries/workspaces";
 import { keyBetween } from "@/lib/fractional";
-import { sniffImage } from "@/lib/image-sniff";
-import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_TICKET, MAX_SUBTASKS } from "@/lib/limits";
+import { classifyFile } from "@/lib/file-types";
+import { discard, freeDiskBytes, openFile, place, receive, removeFile, sweepOrphans } from "@/lib/file-store";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_FILE_BYTES, MIN_FREE_DISK_BYTES, MAX_SUBTASKS } from "@/lib/limits";
 import { mentionedUserIds } from "@/lib/markdown";
 
 // Subtasks, attachments and comments – always scoped to the actor's workspace.
 
 export class PartError extends Error {
-  constructor(public readonly code: "not_found" | "max_subtasks" | "max_attachments" | "too_large" | "invalid_image" | "forbidden") {
+  constructor(
+    public readonly code: "not_found" | "max_subtasks" | "max_attachments" | "too_large" | "invalid_image" | "type_not_allowed" | "disk_full" | "forbidden",
+  ) {
     super(code);
   }
 }
@@ -99,7 +102,7 @@ export async function deleteSubtask(actor: Actor, subtaskId: string) {
 // Attachments
 // ---------------------------------------------------------------------------
 
-export type AttachmentRow = { id: string; key: string; fileName: string; mime: string; bytes: number; width: number; height: number; createdAt: string; uploadedBy: string };
+export type AttachmentRow = { id: string; key: string; fileName: string; mime: string; bytes: number; width: number | null; height: number | null; createdAt: string; uploadedBy: string };
 
 export async function listAttachments(workspaceId: string, ticketId: string, executor: Tx | typeof db = db): Promise<AttachmentRow[]> {
   const rows = await executor
@@ -120,49 +123,88 @@ export async function listAttachments(workspaceId: string, ticketId: string, exe
   return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
 }
 
-/** Validates by magic bytes (never by declared MIME) and stores the image. */
-export async function createAttachment(actor: Actor, ticketId: string, file: { bytes: Uint8Array; fileName: string }): Promise<AttachmentRow> {
-  if (file.bytes.byteLength === 0 || file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new PartError("too_large");
-  const image = sniffImage(file.bytes);
-  if (!image) throw new PartError("invalid_image");
-  const fileName = file.fileName.replace(/[\u0000-\u001f\u007f/\\]/g, "").slice(0, 255).trim() || "bild";
+/**
+ * Stores one file (ADR 012): streamed to disk with the size limit, type decided by its bytes and
+ * extension (src/lib/file-types.ts, never the declared MIME), then the row; the file only moves into
+ * place inside the transaction. `source` may be a request body stream.
+ */
+export async function createAttachment(
+  actor: Actor,
+  ticketId: string,
+  file: { bytes?: Uint8Array; stream?: ReadableStream<Uint8Array>; fileName: string },
+): Promise<AttachmentRow> {
+  const fileName = file.fileName.replace(/[\u0000-\u001f\u007f/\\]/g, "").slice(0, 255).trim() || "datei";
+  // Cheap checks before receiving anything.
+  await ticketInWorkspace(db, actor.workspaceId, ticketId);
+  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(attachment).where(and(eq(attachment.ticketId, ticketId), eq(attachment.workspaceId, actor.workspaceId)));
+  if (n >= MAX_ATTACHMENTS_PER_TICKET) throw new PartError("max_attachments");
+  if ((await freeDiskBytes()) < MIN_FREE_DISK_BYTES) throw new PartError("disk_full");
+
+  const received = await receive(file.stream ?? file.bytes ?? new Uint8Array(), MAX_FILE_BYTES);
+  if (received === "too_large") throw new PartError("too_large");
+  if (received === "empty") throw new PartError("type_not_allowed");
+  const type = classifyFile(fileName, received.head);
+  if (!type.ok) {
+    await discard(received);
+    throw new PartError(type.code);
+  }
+  const key = randomUUID();
   try {
     return await db.transaction(async (tx) => {
       await ticketInWorkspace(tx, actor.workspaceId, ticketId);
-      const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(attachment).where(eq(attachment.ticketId, ticketId));
-      if (n >= MAX_ATTACHMENTS_PER_TICKET) throw new PartError("max_attachments");
       const [row] = await tx
         .insert(attachment)
         .values({
           workspaceId: actor.workspaceId,
           ticketId,
-          key: randomUUID(),
+          key,
           fileName,
-          data: Buffer.from(file.bytes),
-          mime: image.mime,
-          bytes: file.bytes.byteLength,
-          width: image.width,
-          height: image.height,
+          data: null,
+          mime: type.mime,
+          bytes: received.bytes,
+          width: type.image?.width ?? null,
+          height: type.image?.height ?? null,
           uploadedBy: actor.userId,
         })
         .returning({ id: attachment.id });
       await log(tx, actor, ticketId, "attachment_added", { fileName });
       await touch(tx, ticketId);
+      // Last step before the commit: a failed commit leaves an orphan the sweep removes.
+      await place(received, actor.workspaceId, key);
       return (await listAttachments(actor.workspaceId, ticketId, tx)).find((a) => a.id === row!.id)!;
     });
   } catch (e) {
+    await discard(received);
+    await removeFile(actor.workspaceId, key).catch(() => {});
     if (e instanceof Error && String(e.cause ?? e.message).includes("max_attachments")) throw new PartError("max_attachments");
     throw e;
   }
 }
 
-export async function getAttachmentFile(workspaceId: string, key: string) {
+export type AttachmentFile = { mime: string; fileName: string } & ({ data: Buffer; stream?: undefined; size?: undefined } | { data?: undefined; stream: ReadableStream<Uint8Array>; size: number });
+
+/** The bytes of an attachment: old images from Postgres, everything else from the file store. */
+export async function getAttachmentFile(workspaceId: string, key: string): Promise<AttachmentFile | null> {
   const [row] = await db
     .select({ data: attachment.data, mime: attachment.mime, fileName: attachment.fileName })
     .from(attachment)
     .where(and(eq(attachment.workspaceId, workspaceId), eq(attachment.key, key)))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  if (row.data) return { data: row.data, mime: row.mime, fileName: row.fileName };
+  const file = await openFile(workspaceId, key);
+  return file ? { stream: file.stream, size: file.size, mime: row.mime, fileName: row.fileName } : null;
+}
+
+/** Deletes files whose row is gone (deleted tickets/projects/workspaces cascade only in the database). */
+export async function sweepAttachmentFiles(): Promise<number> {
+  return sweepOrphans(async (workspaceId, keys) => {
+    const rows = await db
+      .select({ key: attachment.key })
+      .from(attachment)
+      .where(and(eq(attachment.workspaceId, workspaceId), inArray(attachment.key, keys)));
+    return new Set(rows.map((r) => r.key));
+  });
 }
 
 /** Who may delete a ticket's attachments besides the uploader: the ticket's author and admins. */
@@ -178,9 +220,9 @@ export async function canManageAttachments(workspaceId: string, ticketId: string
 
 /** Allowed for the uploader, the ticket's author and admins (Len, 2026-10-05). */
 export async function deleteAttachment(actor: Actor, attachmentId: string, isAdmin: boolean) {
-  await db.transaction(async (tx) => {
+  const key = await db.transaction(async (tx) => {
     const [current] = await tx
-      .select({ ticketId: attachment.ticketId, fileName: attachment.fileName, uploadedBy: attachment.uploadedBy, ticketAuthor: ticket.createdBy })
+      .select({ key: attachment.key, ticketId: attachment.ticketId, fileName: attachment.fileName, uploadedBy: attachment.uploadedBy, ticketAuthor: ticket.createdBy })
       .from(attachment)
       .innerJoin(ticket, and(eq(ticket.id, attachment.ticketId), eq(ticket.workspaceId, attachment.workspaceId)))
       .where(and(eq(attachment.id, attachmentId), eq(attachment.workspaceId, actor.workspaceId)))
@@ -190,7 +232,10 @@ export async function deleteAttachment(actor: Actor, attachmentId: string, isAdm
     await tx.delete(attachment).where(eq(attachment.id, attachmentId));
     await log(tx, actor, current.ticketId, "attachment_removed", { fileName: current.fileName });
     await touch(tx, current.ticketId);
+    return current.key;
   });
+  // After the commit; a failure here leaves an orphan for the sweep, never a row without file.
+  await removeFile(actor.workspaceId, key).catch((e: unknown) => console.error("attachments: remove failed", e instanceof Error ? e.message : e));
 }
 
 // ---------------------------------------------------------------------------

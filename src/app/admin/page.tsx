@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/legal-links";
 import { ADMIN_PAGE_SIZE, listWorkspacesForAdmin, platformTotals } from "@/db/queries/admin";
+import { formatBytes } from "@/lib/file-types";
 import { intlLocale } from "@/lib/i18n/locale";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { OTHER_REFERRER } from "@/lib/pageview-path";
@@ -26,7 +27,7 @@ export default async function AdminPage({ searchParams }: Props) {
   const lc = intlLocale(locale);
   const dateFmt = new Intl.DateTimeFormat(lc, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
   const fmt = (iso: string | null) => (iso ? dateFmt.format(new Date(iso)) : t.admin.never);
-  const kb = (bytes: number) => `${Math.round(bytes / 1024).toLocaleString(lc)} KB`;
+  const kb = (bytes: number) => formatBytes(Number(bytes), lc);
   await requireSuperadmin();
   const { deleted, mismatch, q: rawQ, page: rawPage } = await searchParams;
   const q = (rawQ ?? "").trim().slice(0, 100);

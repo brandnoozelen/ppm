@@ -26,7 +26,7 @@ Internet ──443/80──▶ Caddy (Zertifikat von Let's Encrypt, automatisch 
 ```
 
 - Ein Server, drei Container, gestartet per `docker compose` aus `/opt/inhouseticket`.
-- Alles liegt in der Datenbank – auch Anhänge. Eine Datenbank-Sicherung ist eine vollständige Sicherung.
+- Zustand: die Datenbank und die Anhänge als Dateien (Volume `files`, ADR 012). `backup.sh` sichert beides: Datenbank-Dump plus Spiegel der Dateien unter `/var/backups/inhouseticket/files`.
 - Die Instanz läuft im **Firmenmodus** (`SELF_HOSTED=true`): `https://tickets.firma.de/` führt direkt zur
   Anmeldung, es gibt keine Landingpage, Suchmaschinen bleiben draußen, statt unserer AGB/AVV/Rechtstexte
   verlinkt die App Impressum und Datenschutz der Firma.
@@ -541,7 +541,7 @@ Zwei Ebenen:
 
 | Ebene | Was | Wann | Aufbewahrung |
 |---|---|---|---|
-| `backup.sh` (systemd-Timer) | Datenbank-Dump (`pg_dump -Fc`) nach `/var/backups/inhouseticket` | täglich 03:30 | 14 Tage |
+| `backup.sh` (systemd-Timer) | Datenbank-Dump (`pg_dump -Fc`) nach `/var/backups/inhouseticket`, Anhänge als Spiegel nach `…/files` (Hardlinks, braucht `rsync`) | täglich 03:30 | Dumps 14 Tage; gelöschte Anhänge 14 Tage nach dem Löschen |
 | Hetzner-Backups | Abbild des ganzen Servers (inkl. der Dumps) | täglich, Zeitfenster bei Hetzner | 7 Abbilder |
 
 Timer einrichten (einmalig, schon in Schritt 7 erledigt) und prüfen:

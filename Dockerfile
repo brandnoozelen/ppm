@@ -31,7 +31,10 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     APP_VERSION=$APP_VERSION
-RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs
+RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs nextjs \
+ && mkdir -p /data/files && chown nextjs:nodejs /data/files
+# Attachment files (ADR 012) – a volume in selfhost/docker-compose.yml; the folder's owner carries over.
+ENV FILES_DIR=/data/files
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public

@@ -9,6 +9,8 @@ const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, listTickets } = await import("@/db/queries/tickets");
 const parts = await import("@/db/queries/ticket-parts");
+const { openFile, sweepOrphans } = await import("@/lib/file-store");
+const { MAX_FILE_BYTES } = await import("@/lib/limits");
 
 const run = `p${Date.now().toString(36)}`;
 const cleanup = { users: [] as string[], workspaces: [] as string[] };
@@ -61,17 +63,58 @@ describe("subtasks", () => {
 });
 
 describe("attachments", () => {
-  it("stores a real PNG with its sniffed size and serves it only inside the workspace", async () => {
+  const read = async (f: Awaited<ReturnType<typeof parts.getAttachmentFile>>) =>
+    f?.data ? Buffer.from(f.data) : f?.stream ? Buffer.from(await new Response(f.stream).arrayBuffer()) : null;
+
+  it("stores a real PNG in the file store with its sniffed size, only inside the workspace", async () => {
     const row = await parts.createAttachment(a.actor, a.ticketId, { bytes: PNG, fileName: "../../etc/passwd.png" });
     expect(row).toMatchObject({ mime: "image/png", width: 3, height: 2, bytes: PNG.byteLength, fileName: "....etcpasswd.png" });
-    expect((await parts.getAttachmentFile(a.actor.workspaceId, row.key))?.data.equals(Buffer.from(PNG))).toBe(true);
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key)))?.equals(Buffer.from(PNG))).toBe(true);
     expect(await parts.getAttachmentFile(b.actor.workspaceId, row.key)).toBeNull();
+    const [stored] = await db.select({ data: schema.attachment.data }).from(schema.attachment).where(eq(schema.attachment.id, row.id));
+    expect(stored!.data).toBeNull();
   });
 
-  it("rejects non-images regardless of the file name", async () => {
+  it("stores documents by extension and streams them", async () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7\n" + "x".repeat(300_000));
+    const stream = new Blob([pdf]).stream();
+    const row = await parts.createAttachment(a.actor, a.ticketId, { stream, fileName: "Briefing Q4.pdf" });
+    expect(row).toMatchObject({ mime: "application/pdf", width: null, height: null, bytes: pdf.byteLength });
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key)))?.byteLength).toBe(pdf.byteLength);
+  });
+
+  it("rejects fake images, programs, unknown types and files over the limit", async () => {
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
     await expect(parts.createAttachment(a.actor, a.ticketId, { bytes: svg, fileName: "bild.png" })).rejects.toMatchObject({ code: "invalid_image" });
-    await expect(parts.createAttachment(a.actor, a.ticketId, { bytes: new Uint8Array(102_401), fileName: "x.png" })).rejects.toMatchObject({ code: "too_large" });
+    await expect(parts.createAttachment(a.actor, a.ticketId, { bytes: new Uint8Array([0x4d, 0x5a, 0x90, 0]), fileName: "rechnung.pdf" })).rejects.toMatchObject({ code: "type_not_allowed" });
+    await expect(parts.createAttachment(a.actor, a.ticketId, { bytes: new Uint8Array([1, 2, 3]), fileName: "tool.exe" })).rejects.toMatchObject({ code: "type_not_allowed" });
+    await expect(parts.createAttachment(a.actor, a.ticketId, { bytes: new Uint8Array(MAX_FILE_BYTES + 1), fileName: "gross.zip" })).rejects.toMatchObject({ code: "too_large" });
+  });
+
+  it("serves old images kept in Postgres (ADR 002)", async () => {
+    const [row] = await db
+      .insert(schema.attachment)
+      .values({ workspaceId: a.actor.workspaceId, ticketId: a.ticketId, key: crypto.randomUUID(), fileName: "alt.png", data: Buffer.from(PNG), mime: "image/png", bytes: PNG.byteLength, width: 3, height: 2, uploadedBy: a.actor.userId })
+      .returning();
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row!.key)))?.equals(Buffer.from(PNG))).toBe(true);
+  });
+
+  it("deleting removes the file; the sweep removes files whose ticket is gone", async () => {
+    const one = await parts.createAttachment(a.actor, a.ticketId, { bytes: PNG, fileName: "weg.png" });
+    await parts.deleteAttachment(a.actor, one.id, true);
+    expect(await openFile(a.actor.workspaceId, one.key)).toBeNull();
+
+    const t = await createTicket(a.actor, { projectId: a.projectId, title: "Wird gelöscht" });
+    const two = await parts.createAttachment(a.actor, t.id, { bytes: PNG, fileName: "verwaist.png" });
+    await db.delete(schema.ticket).where(eq(schema.ticket.id, t.id));
+    expect(await openFile(a.actor.workspaceId, two.key)).not.toBeNull();
+    await sweepOrphans(async (ws, keys) => {
+      const rows = await db.select({ key: schema.attachment.key }).from(schema.attachment).where(and(eq(schema.attachment.workspaceId, ws), inArray(schema.attachment.key, keys)));
+      return new Set(rows.map((r) => r.key));
+    }, 0);
+    expect(await openFile(a.actor.workspaceId, two.key)).toBeNull();
+    const kept = (await parts.listAttachments(a.actor.workspaceId, a.ticketId)).find((x) => x.fileName === "Briefing Q4.pdf")!;
+    expect(await openFile(a.actor.workspaceId, kept.key)).not.toBeNull();
   });
 
   it("cannot attach to a ticket of another workspace", async () => {

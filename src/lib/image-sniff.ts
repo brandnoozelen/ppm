@@ -1,6 +1,6 @@
 import type { AllowedMime } from "@/lib/limits";
 
-// Detects WebP/JPEG/PNG from the file's magic bytes and reads the pixel size from its header.
+// Detects WebP/JPEG/PNG/GIF from the file's magic bytes and reads the pixel size from its header.
 // Never trusts the declared MIME type or file extension (CLAUDE.md rule 2).
 
 export type SniffedImage = { mime: AllowedMime; width: number; height: number };
@@ -42,6 +42,11 @@ function jpeg(b: Uint8Array): SniffedImage | null {
   return null;
 }
 
+function gif(b: Uint8Array): SniffedImage | null {
+  if (b.length < 10 || (ascii(b, 0, 6) !== "GIF87a" && ascii(b, 0, 6) !== "GIF89a")) return null;
+  return { mime: "image/gif", width: b[6]! | (b[7]! << 8), height: b[8]! | (b[9]! << 8) };
+}
+
 function webp(b: Uint8Array): SniffedImage | null {
   if (b.length < 30 || ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 4) !== "WEBP") return null;
   const chunk = ascii(b, 12, 4);
@@ -66,7 +71,7 @@ function webp(b: Uint8Array): SniffedImage | null {
 }
 
 export function sniffImage(bytes: Uint8Array): SniffedImage | null {
-  const result = png(bytes) ?? jpeg(bytes) ?? webp(bytes);
+  const result = png(bytes) ?? jpeg(bytes) ?? webp(bytes) ?? gif(bytes);
   if (!result) return null;
   const ok = (n: number) => Number.isInteger(n) && n > 0 && n <= MAX_DIMENSION;
   return ok(result.width) && ok(result.height) ? result : null;

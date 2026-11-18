@@ -14,3 +14,4 @@ next-env.d.ts
 .pnpm-debug.log*
 /drizzle/meta/_journal.json.bak
 /playwright/.cache/
+.data/

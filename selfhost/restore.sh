@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stellt die Datenbank aus einer Sicherung von backup.sh wieder her (docs/selbst-hosten.md, Schritt 12).
+# Stellt die Datenbank (und fehlende Anhänge) aus einer Sicherung von backup.sh wieder her (docs/selbst-hosten.md, Schritt 12).
 #   ./restore.sh /var/backups/inhouseticket/inhouseticket_2026-11-14_033000.dump
 #
 # Ersetzt den kompletten Datenbestand durch den Stand der Sicherung. Vorher sichert das Skript den
@@ -30,6 +30,13 @@ docker compose exec -T postgres psql -U inhouseticket -d postgres -v ON_ERROR_ST
   -c "DROP DATABASE IF EXISTS inhouseticket WITH (FORCE);" \
   -c "CREATE DATABASE inhouseticket OWNER inhouseticket;" > /dev/null
 docker compose exec -T postgres pg_restore -U inhouseticket -d inhouseticket --no-owner --exit-on-error < "$file"
+
+# Anhänge (ADR 012): fehlende Dateien aus dem Spiegel von backup.sh zurückholen – vorhandene bleiben.
+files_dst="$(docker volume inspect -f '{{.Mountpoint}}' inhouseticket_files 2>/dev/null || true)"
+if [[ -n "$files_dst" && -d "${BACKUP_DIR:-/var/backups/inhouseticket}/files" ]]; then
+  echo "Hole fehlende Anhänge aus der Sicherung …"
+  rsync -a --ignore-existing --chown=1001:1001 "${BACKUP_DIR:-/var/backups/inhouseticket}/files/" "$files_dst/"
+fi
 
 echo "Starte die App …"
 docker compose start app
