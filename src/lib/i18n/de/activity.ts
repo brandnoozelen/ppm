@@ -21,7 +21,7 @@ export default {
   imported: (source: string, ref: string) => `hat das Ticket aus ${source} importiert${ref ? ` (${ref})` : ""}`,
   attachment_removed: (f: string) => `hat ${f} entfernt`,
   labels: (added: string[], removed: string[]) =>
-    [added.length ? `Labels hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+    [added.length ? `Tags hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
   type: (from: string, to: string) => `hat den Typ von ${from} auf ${to} geändert`,
   parent: (to: string) => `hat das Ticket ${to} untergeordnet`,
   parentRemoved: "hat das übergeordnete Ticket entfernt",

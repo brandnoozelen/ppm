@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { deleteLabel, LabelError, updateLabel } from "@/db/queries/labels";
-import { requireRole } from "@/lib/authz";
+import { createLabel, deleteLabel, LabelError, updateLabel } from "@/db/queries/labels";
+import { requireMember, requireRole } from "@/lib/authz";
 import { getT } from "@/lib/i18n/server";
 import { labelSchema } from "@/lib/validation/ticket";
 
@@ -46,4 +46,17 @@ export async function deleteLabelAction(_: LabelActionState, formData: FormData)
   }
   revalidatePath(`/${ctx.workspace.slug}`, "layout");
   return {};
+}
+
+/** New tag – every member (as in the ticket); an existing name returns that tag. */
+export async function createTagAction(_: LabelActionState, formData: FormData): Promise<LabelActionState> {
+  const t = await getT();
+  const ids = z.object({ workspaceId: z.uuid() }).safeParse({ workspaceId: formData.get("workspaceId") });
+  if (!ids.success) return { error: t.common.invalidInput };
+  const ctx = await requireMember({ workspaceId: ids.data.workspaceId });
+  const data = labelSchema.safeParse({ name: formData.get("name") ?? "", color: String(formData.get("color") ?? "").toUpperCase() });
+  if (!data.success) return { error: t.validation(data.error.issues[0]?.message ?? t.common.invalidInput) };
+  const tag = await createLabel(ctx.workspace.id, data.data);
+  revalidatePath(`/${ctx.workspace.slug}`, "layout");
+  return { success: t.labels.created(tag.name) };
 }

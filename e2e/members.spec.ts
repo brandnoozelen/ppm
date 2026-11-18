@@ -14,7 +14,9 @@ test("owner manages members: invite, role change, removal", async ({ browser }) 
   const owner = await browser.newPage();
   const path = await createWorkspace(owner, `owner@${domain}`, "Members GmbH");
 
-  await owner.getByRole("link", { name: "Mitglieder" }).click();
+  // Members live under Einstellungen (tab "Mitglieder") since 2026-11-18.
+  await owner.goto(`${path}/settings/preferences`);
+  await owner.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Mitglieder" }).click();
   await expect(owner.getByText("1 von 100 Plätzen belegt.")).toBeVisible();
 
   const since = new Date(Date.now() - 1000);
@@ -40,8 +42,8 @@ test("owner manages members: invite, role change, removal", async ({ browser }) 
   await owner.getByRole("combobox", { name: "Rolle von Mia" }).selectOption("admin");
   await owner.getByRole("button", { name: "Speichern" }).click();
   await expect(owner.getByText("Rolle geändert.")).toBeVisible();
-  await mia.goto(path);
-  await expect(mia.getByRole("link", { name: "Mitglieder" })).toBeVisible();
+  await mia.goto(`${path}/settings/preferences`);
+  await expect(mia.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Mitglieder" })).toBeVisible();
 
   // Owner removes Mia – she loses access immediately.
   await owner.getByRole("button", { name: "Mia entfernen" }).click();

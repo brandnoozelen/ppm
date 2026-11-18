@@ -23,7 +23,7 @@ export default {
     dataNav: "Daten",
     import: "Projekte importieren",
     integrations: "Integrationen",
-    labels: "Labels",
+    labels: "Tags",
     profile: "Profil",
     preferences: "Einstellungen",
   },

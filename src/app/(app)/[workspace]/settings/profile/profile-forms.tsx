@@ -62,6 +62,7 @@ export function AvatarForm({ workspaceId, user }: { workspaceId: string; user: {
             accept="image/png,image/jpeg,image/webp,image/gif"
             className="sr-only"
             id="avatar-upload"
+            aria-label={t.profile.upload}
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) upload(file);

@@ -50,11 +50,11 @@ describe("groupTickets", () => {
     expect(g.map((x) => [x.label, x.tickets.length])).toEqual([["Offen", 2], ["In Arbeit", 1], ["Erledigt", 0]]);
   });
 
-  it("by label lists a ticket under each of its labels, the rest under 'Ohne Label'", () => {
+  it("by label lists a ticket under each of its labels, the rest under 'Ohne Tag'", () => {
     const labels = [{ id: "a", name: "Content", color: "#111111" }, { id: "b", name: "Social", color: "#222222" }];
     const tagged = [t("t1", { labelIds: ["a", "b"] }), t("t2", { labelIds: ["b"] }), t("t3", { labelIds: ["deleted"] }), t("t4")];
     const g = groupTickets(tagged, { ...base, labels, groupBy: "label" });
-    expect(g.map((x) => [x.label, x.tickets.map((y) => y.id)])).toEqual([["Content", ["t1"]], ["Social", ["t1", "t2"]], ["Ohne Label", ["t3", "t4"]]]);
+    expect(g.map((x) => [x.label, x.tickets.map((y) => y.id)])).toEqual([["Content", ["t1"]], ["Social", ["t1", "t2"]], ["Ohne Tag", ["t3", "t4"]]]);
   });
 
   it("by assignee puts former members under 'Nicht zugewiesen'", () => {

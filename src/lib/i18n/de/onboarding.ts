@@ -37,7 +37,7 @@ export default {
   },
   team: {
     title: "Wofür nutzt ihr inhouseticket?",
-    text: "Danach legen wir dein erstes Projekt passend an – mit Status, Labels und ein paar Tutorial-Tickets.",
+    text: "Danach legen wir dein erstes Projekt passend an – mit Status, Tags und ein paar Tutorial-Tickets.",
     label: "Team-Bereich",
     types: {
       marketing: "Marketing",

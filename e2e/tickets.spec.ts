@@ -118,16 +118,16 @@ test("detail: edit title and description, labels, activity, keyboard navigation"
   await expect(detail(page).getByText("Themen: Herbstaktion, Messe.")).toBeVisible();
 
   // Labels: create on Enter, shown in the list.
-  const labelInput = detail(page).getByRole("combobox", { name: "Label hinzufügen" });
+  const labelInput = detail(page).getByRole("combobox", { name: "Tag hinzufügen" });
   await labelInput.fill("Newsletter");
   await labelInput.press("Enter");
-  await expect(detail(page).getByRole("button", { name: "Label Newsletter entfernen" })).toBeVisible();
+  await expect(detail(page).getByRole("button", { name: "Tag Newsletter entfernen" })).toBeVisible();
 
   // Activity shows what happened.
   await detail(page).getByRole("tab", { name: "Aktivität" }).click();
   await expect(detail(page).getByText(/hat den Titel geändert in „Newsletter Oktober planen“/)).toBeVisible();
   await expect(detail(page).getByText("hat die Beschreibung geändert")).toBeVisible();
-  await expect(detail(page).getByText(/Labels hinzugefügt: Newsletter/)).toBeVisible();
+  await expect(detail(page).getByText(/Tags hinzugefügt: Newsletter/)).toBeVisible();
 
   // ↓ goes to the next ticket in list order, ↑ back.
   await detail(page).getByRole("heading", { name: "Checkliste" }).click();

@@ -52,19 +52,24 @@ export default async function WorkspacePage({ params }: Props) {
       ) : null}
       {projects.map((p) => (
         <section key={p.id} className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface">
-          <h2 className="flex items-center gap-2 border-b border-border px-4 py-2 font-semibold">
-            <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />
-            {p.icon ? <span aria-hidden>{p.icon}</span> : null}
-            {p.name}
+          <h2 className="border-b border-border font-semibold">
+            <Link href={`/${slug}/p/${p.key}`} className="flex items-center gap-2 px-4 py-2 hover:bg-hover">
+              <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />
+              {p.icon ? <span aria-hidden>{p.icon}</span> : null}
+              {p.name}
+            </Link>
           </h2>
           <ul>
             {p.tickets.map((t) => (
-                <li key={t.id} className="flex gap-3 border-b border-border px-4 py-2 last:border-0">
+              <li key={t.id} className="border-b border-border last:border-0">
+                {/* Opens the ticket in its project (the same big window or side panel as there). */}
+                <Link href={`/${slug}/p/${p.key}?t=${p.key}-${t.number}`} className="flex gap-3 px-4 py-2 hover:bg-hover">
                   <span className="font-mono text-[13px] text-muted">
                     {p.key}-{t.number}
                   </span>
                   {t.title}
-                </li>
+                </Link>
+              </li>
             ))}
           </ul>
         </section>

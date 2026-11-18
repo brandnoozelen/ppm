@@ -44,7 +44,7 @@ export default {
     accountHelp: "Der Token erreicht mehrere Workspaces. Welcher soll abgeglichen werden?",
     accountSubmit: "Weiter",
     containersTitle: "Spaces und Listen auswählen",
-    containersHelp: "Ein ganzer Space nimmt auch Listen mit, die später dazukommen. Jeder Space wird ein Projekt; Ordner und Liste stehen als Labels am Ticket.",
+    containersHelp: "Ein ganzer Space nimmt auch Listen mit, die später dazukommen. Jeder Space wird ein Projekt; Ordner und Liste stehen als Tags am Ticket.",
     wholeSpace: (name: string) => `Ganzer Space „${name}“`,
     folder: (name: string) => `Ordner „${name}“`,
     noLists: "Keine Listen in diesem Space.",

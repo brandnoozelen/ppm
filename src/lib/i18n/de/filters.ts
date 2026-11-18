@@ -3,7 +3,7 @@ export default {
   person: "Person",
   priority: "Priorität",
   due: "Fällig",
-  labelFilter: "Label",
+  labelFilter: "Tag",
   labelsChosen: (first: string, more: number) => `${first} +${more}`,
   labelOn: (name: string) => `${name} (gewählt)`,
   all: "Alle",
