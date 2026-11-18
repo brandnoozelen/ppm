@@ -33,8 +33,11 @@ describe("sniffImage", () => {
     expect(sniffImage(WEBP_EXTENDED)).toEqual({ mime: "image/webp", width: 1200, height: 628 });
   });
 
+  it("reads GIF size (shown as a preview since ADR 012)", () => {
+    expect(sniffImage(bytes("GIF89a", [1, 0, 1, 0, 0, 0, 0]))).toEqual({ mime: "image/gif", width: 1, height: 1 });
+  });
+
   it.each([
-    ["GIF", bytes("GIF89a", [1, 0, 1, 0, 0, 0, 0])],
     ["SVG disguised as PNG name", bytes('<svg xmlns="http://www.w3.org/2000/svg"></svg>')],
     ["HTML", bytes("<!doctype html><script>alert(1)</script>")],
     ["PDF", bytes("%PDF-1.7\n")],

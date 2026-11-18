@@ -57,6 +57,14 @@ const envSchema = z.object({
    * Without it the integrations page explains that the feature is not set up. Changing it makes
    * stored tokens unreadable – the integration then asks for a new token.
    */
+  /**
+   * Attachment files (ADR 012). Docker: /data/files on its own volume (selfhost/docker-compose.yml);
+   * locally a folder in the project (git-ignored).
+   */
+  FILES_DIR: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || ".data/files"),
   INTEGRATION_SECRET: z
     .string()
     .optional()
@@ -123,6 +131,7 @@ export const env: Env = parsed.success
       MATOMO_SITE_ID: undefined,
       MATOMO_TOKEN: undefined,
       INTEGRATION_SECRET: undefined,
+      FILES_DIR: ".data/files",
       CLICKUP_API_URL: undefined,
       SELF_HOSTED: false,
       INSTANCE_NAME: undefined,

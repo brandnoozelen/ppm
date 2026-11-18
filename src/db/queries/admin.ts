@@ -50,7 +50,7 @@ export async function listWorkspacesForAdmin(q: string, page: number): Promise<{
       (select count(*)::int from ticket t where t.workspace_id = w.id) as tickets,
       (select count(*)::int from ticket t join status s on s.id = t.status_id
         where t.workspace_id = w.id and s.category <> 'done') as open_tickets,
-      (select coalesce(sum(a.bytes), 0)::int from attachment a where a.workspace_id = w.id) as attachment_bytes,
+      (select coalesce(sum(a.bytes), 0)::float8 from attachment a where a.workspace_id = w.id) as attachment_bytes,
       (select count(*)::int from api_token k where k.workspace_id = w.id and k.revoked_at is null) as api_tokens,
       (select max(a.created_at) from activity a where a.workspace_id = w.id) as last_activity
     from workspace w

@@ -1,6 +1,6 @@
 # ADR 002 – Bild-Anhänge in Postgres statt S3
 
-**Datum:** 2026-10-04 · **Status:** angenommen (Len: „gerne weiter“ auf den Vorschlag) · **Sprint:** 5
+**Datum:** 2026-10-04 · **Status:** angenommen (Len: „gerne weiter“ auf den Vorschlag) · **Sprint:** 5 · für neue Anhänge abgelöst durch ADR 012
 
 ## Kontext
 KONZEPT sah S3-kompatiblen Speicher vor. Anhänge sind aber auf WebP/JPEG/PNG mit höchstens 100 KB

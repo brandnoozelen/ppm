@@ -21,10 +21,16 @@ export const MAX_SUBTASKS = 5;
  */
 export const MAX_EXTRA_ASSIGNEES = 9;
 
+/** Old in-database images (ADR 002) – still readable; new uploads go to the file store (ADR 012). */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024;
-/** Protects storage of the free service; not part of KONZEPT, set 2026-10-04. */
-export const MAX_ATTACHMENTS_PER_TICKET = 20;
-export const ALLOWED_MIME = ["image/webp", "image/jpeg", "image/png"] as const;
+/** One uploaded file (ADR 012, set 2026-11-18 for the ClickUp move: PDFs, Office files, videos). */
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Per ticket (trigger in migration 0023). ClickUp tasks at brandnooz carry up to 67. */
+export const MAX_ATTACHMENTS_PER_TICKET = 100;
+/** Uploads stop below this much free disk space, so a full disk never takes the database down. */
+export const MIN_FREE_DISK_BYTES = 2 * 1024 * 1024 * 1024;
+/** Images recognised by their bytes (src/lib/image-sniff.ts) and shown as a preview. */
+export const ALLOWED_MIME = ["image/webp", "image/jpeg", "image/png", "image/gif"] as const;
 export type AllowedMime = (typeof ALLOWED_MIME)[number];
 
 export const MAX_PROJECT_KEY = 10;

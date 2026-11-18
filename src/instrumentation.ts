@@ -2,15 +2,25 @@
 // runs the daily digest (single container; the digest itself is idempotent per day), deletes
 // expired registrations (retention promised in the privacy policy, ADR 005) and polls the
 // integrations every 5 minutes – every 30 while their webhook is healthy (ADR 008; a lease per
-// integration keeps runs single even if more containers ever run).
+// integration keeps runs single even if more containers ever run) and removes attachment files
+// whose rows are gone (ADR 012).
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
   const { runDailyDigest } = await import("@/lib/digest");
   const { deleteExpiredRegistrations } = await import("@/db/queries/registrations");
   const { startIntegrationPolling } = await import("@/lib/integrations/poller");
+  const { sweepAttachmentFiles } = await import("@/db/queries/ticket-parts");
+  let lastSweep = 0;
   const tick = () => {
     runDailyDigest().catch((e: unknown) => console.error("digest: run failed", e instanceof Error ? e.message : e));
     deleteExpiredRegistrations().catch((e: unknown) => console.error("registrations: cleanup failed", e instanceof Error ? e.message : e));
+    // Files of deleted tickets/projects/workspaces (the rows go by cascade), every 6 hours (ADR 012).
+    if (Date.now() - lastSweep > 6 * 60 * 60_000) {
+      lastSweep = Date.now();
+      sweepAttachmentFiles()
+        .then((n) => n > 0 && console.info(`attachments: removed ${n} orphaned files`))
+        .catch((e: unknown) => console.error("attachments: sweep failed", e instanceof Error ? e.message : e));
+    }
   };
   setTimeout(tick, 60_000);
   setInterval(tick, 15 * 60_000);

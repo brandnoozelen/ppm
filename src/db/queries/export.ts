@@ -42,8 +42,9 @@ export async function exportWorkspace(workspaceId: string) {
     rows(sql`select ticket_id, title, done from subtask where workspace_id = ${workspaceId} order by sort collate "C"`),
     rows(sql`select c.ticket_id, u.email as author, c.body, c.created_at, c.edited_at from comment c
       left join "user" u on u.id = c.author_id where c.workspace_id = ${workspaceId} order by c.created_at`),
-    // Version 2: the image bytes (at most MAX_ATTACHMENT_BYTES each) so a move to emuchat keeps them.
-    rows(sql`select a.ticket_id, a.file_name, a.mime, a.bytes, a.width, a.height, a.created_at, u.email as uploaded_by,
+    // Version 2: bytes of old in-database images (≤ MAX_ATTACHMENT_BYTES). Files in the file store
+    // (ADR 012) can be gigabytes: only their key – they are fetched one by one from the API.
+    rows(sql`select a.ticket_id, a.key, a.file_name, a.mime, a.bytes, a.width, a.height, a.created_at, u.email as uploaded_by,
         encode(a.data, 'base64') as data_base64
       from attachment a left join "user" u on u.id = a.uploaded_by where a.workspace_id = ${workspaceId} order by a.created_at`),
     rows(sql`select a.ticket_id, a.type, a.payload, a.via, u.email as actor, a.created_at from activity a
@@ -66,7 +67,7 @@ export async function exportWorkspace(workspaceId: string) {
   const labelsOf = byTicket(ticketLabels, (r) => r.name as string);
   const subtasksOf = byTicket(subtasks, (r) => ({ title: r.title, done: r.done }));
   const commentsOf = byTicket(comments, (r) => ({ author: r.author, body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at) }));
-  const attachmentsOf = byTicket(attachments, (r) => ({ file_name: r.file_name, mime: r.mime, bytes: r.bytes, width: r.width, height: r.height, uploaded_by: r.uploaded_by, created_at: iso(r.created_at), data_base64: r.data_base64 as string }));
+  const attachmentsOf = byTicket(attachments, (r) => ({ file_name: r.file_name, mime: r.mime, bytes: r.bytes, width: r.width, height: r.height, uploaded_by: r.uploaded_by, created_at: iso(r.created_at), data_base64: (r.data_base64 as string | null) ?? null, ...(r.data_base64 ? {} : { download: `/api/w/${workspaceId}/attachments/${String(r.key)}` }) }));
   const activityOf = byTicket(activity, (r) => ({ type: r.type as string, payload: (r.payload ?? {}) as Record<string, unknown>, via: r.via as string, actor: (r.actor as string | null) ?? null, created_at: iso(r.created_at) }));
   const projectKey = new Map(projects.map((p) => [p.id as string, p.key as string]));
   const withoutProjectId = (t: (typeof ticketRows)[number]) => {

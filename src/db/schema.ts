@@ -26,6 +26,7 @@ import {
 import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_FILE_BYTES,
   MAX_COMMENT,
   MAX_DESCRIPTION,
   MAX_NAME,
@@ -458,15 +459,20 @@ export const attachment = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     workspaceId: uuid().notNull(),
     ticketId: uuid().notNull(),
-    /** Stable public id for URLs (attachments live in Postgres, see ADR 002). */
+    /** Stable public id for URLs; also the file name in the file store (ADR 012). */
     key: text().notNull().unique(),
     fileName: varchar({ length: 255 }).notNull(),
-    /** Image bytes (≤ MAX_ATTACHMENT_BYTES). Never selected in list queries. */
-    data: bytea().notNull(),
-    mime: varchar({ length: 32 }).notNull(),
+    /**
+     * Old small images kept in Postgres (ADR 002, ≤ MAX_ATTACHMENT_BYTES). New uploads: null, the
+     * bytes are in the file store (src/lib/file-store.ts). Never selected in list queries.
+     */
+    data: bytea(),
+    /** Content-Type to serve – from the file's bytes (images) or its extension (src/lib/file-types.ts). */
+    mime: varchar({ length: 255 }).notNull(),
     bytes: integer().notNull(),
-    width: integer().notNull(),
-    height: integer().notNull(),
+    /** Pixel size of previewable images, null for other files. */
+    width: integer(),
+    height: integer(),
     uploadedBy: text()
       .notNull()
       .references(() => user.id),
@@ -477,11 +483,8 @@ export const attachment = pgTable(
       columns: [t.ticketId, t.workspaceId],
       foreignColumns: [ticket.id, ticket.workspaceId],
     }).onDelete("cascade"),
-    check(
-      "attachment_bytes_limit",
-      sql`${t.bytes} > 0 AND ${t.bytes} <= ${sql.raw(String(MAX_ATTACHMENT_BYTES))}`,
-    ),
-    check("attachment_mime_allowed", sql`${t.mime} IN ('image/webp', 'image/jpeg', 'image/png')`),
+    check("attachment_bytes_limit", sql`${t.bytes} > 0 AND ${t.bytes} <= ${sql.raw(String(MAX_FILE_BYTES))}`),
+    check("attachment_db_bytes_limit", sql`${t.data} IS NULL OR ${t.bytes} <= ${sql.raw(String(MAX_ATTACHMENT_BYTES))}`),
     index().on(t.ticketId),
   ],
 );

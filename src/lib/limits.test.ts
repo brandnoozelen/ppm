@@ -8,7 +8,9 @@ describe("limits", () => {
     expect(limits.MAX_DESCRIPTION).toBe(5000);
     expect(limits.MAX_SUBTASKS).toBe(5);
     expect(limits.MAX_ATTACHMENT_BYTES).toBe(102_400);
-    expect(limits.ALLOWED_MIME).toEqual(["image/webp", "image/jpeg", "image/png"]);
+    expect(limits.ALLOWED_MIME).toEqual(["image/webp", "image/jpeg", "image/png", "image/gif"]);
+    expect(limits.MAX_FILE_BYTES).toBe(50 * 1024 * 1024);
+    expect(limits.MAX_ATTACHMENTS_PER_TICKET).toBe(100);
   });
 
   it("passwords: at least 10, at most 128 characters", () => {

@@ -1,5 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
-import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -832,11 +832,12 @@ export const en: Messages = {
     subtaskTitle: "Checklist item text",
     removeSubtask: (title: string) => `Remove checklist item ${title}`,
     attachments: "Attachments",
-    addImage: "Image",
-    imageHint: "WebP, JPEG, PNG · larger images are resized automatically · drag & drop works too",
-    shrinking: (name: string) => `Resizing ${name} …`,
+    addFile: "File",
+    fileHint: (max: string) => `Up to ${max} · PDF, Office, images, videos … · drag & drop works too`,
     uploading: (name: string) => `Uploading ${name} …`,
-    cannotShrink: (name: string) => `${name} couldn't be brought below 100 KB.`,
+    fileTooLarge: (name: string, max: string) => `${name} is larger than ${max}.`,
+    downloadFile: (name: string, size: string) => `Download ${name} (${size})`,
+    download: "Download",
     openImage: (name: string) => `Show ${name} full size`,
     removeAttachment: (name: string) => `Remove attachment ${name}`,
     tabs: "Comments, activity and files",
@@ -938,9 +939,11 @@ export const en: Messages = {
     errors: {
       not_found: "That doesn't exist (anymore).",
       max_subtasks: "At most 5 items per checklist.",
-      max_attachments: "At most 20 attachments per ticket.",
-      too_large: "The image is larger than 100 KB.",
-      invalid_image: "Only images in WebP, JPEG or PNG format.",
+      max_attachments: `At most ${MAX_ATTACHMENTS_PER_TICKET} attachments per ticket.`,
+      too_large: `The file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB.`,
+      invalid_image: "The file is named like an image but isn't one.",
+      type_not_allowed: "This file type isn't allowed (e.g. programs and scripts).",
+      disk_full: "The server's storage is almost full. Please tell the operator.",
       forbidden: "Only you or an admin may do that.",
     },
   },
