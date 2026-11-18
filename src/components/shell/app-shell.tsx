@@ -9,7 +9,7 @@ import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
-import { Archive, Chart, CheckSquare, Home, InboxIcon, Menu, Puzzle, Search, Sidebar as SidebarIcon, Sparkle, Tag, Users } from "@/components/ui/icons";
+import { Chart, CheckSquare, Home, InboxIcon, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -207,26 +207,17 @@ function SidebarContent({ collapsed, explorer, unread, onToggle }: { collapsed: 
   const shell = useShell();
   const pathname = usePathname();
   const home = `/${shell.slug}`;
-  const members = `${home}/settings/members`;
   const shortcut = useShortcutLabel();
 
   const me = `${home}/me`;
   const inbox = `${home}/inbox`;
   const dashboard = `${home}/dashboard`;
-  const claude = `${home}/settings/claude`;
-  const data = `${home}/settings/data`;
-  const integrations = `${home}/settings/integrations`;
-  const labelsPage = `${home}/settings/labels`;
+  // Order wished by the owner (2026-11-18); everything else lives under Einstellungen.
   const nav: Array<{ href: string; label: string; icon: ReactNode; active: boolean; badge?: number; aria?: string }> = [
+    { href: home, label: t.shell.overview, icon: <Home />, active: pathname === home },
+    { href: dashboard, label: t.shell.pages.dashboard, icon: <Chart />, active: pathname === dashboard },
     { href: me, label: t.me.title, icon: <CheckSquare />, active: pathname === me },
     { href: inbox, label: t.inbox.title, icon: <InboxIcon />, active: pathname === inbox, badge: unread, aria: t.inbox.navLabel(unread) },
-    { href: dashboard, label: t.shell.pages.dashboard, icon: <Chart />, active: pathname === dashboard },
-    { href: home, label: t.shell.overview, icon: <Home />, active: pathname === home },
-    ...(shell.canAdmin ? [{ href: members, label: t.shell.pages.members, icon: <Users />, active: pathname.startsWith(members) }] : []),
-    { href: claude, label: t.shell.pages.claudeNav, icon: <Sparkle />, active: pathname === claude },
-    ...(shell.canAdmin ? [{ href: data, label: t.shell.pages.dataNav, icon: <Archive />, active: pathname.startsWith(data) }] : []),
-    ...(shell.canAdmin ? [{ href: integrations, label: t.shell.pages.integrations, icon: <Puzzle />, active: pathname.startsWith(integrations) }] : []),
-    ...(shell.canAdmin ? [{ href: labelsPage, label: t.shell.pages.labels, icon: <Tag />, active: pathname.startsWith(labelsPage) }] : []),
   ];
 
   return (
@@ -429,7 +420,13 @@ function useBreadcrumb(explorer: ExplorerData): Crumb[] {
     crumbs.push({ label: t.shell.pages.profile });
   } else if (rest[0] === "settings" && rest[1] === "preferences") {
     crumbs.push({ label: t.shell.pages.preferences });
-  } else if (rest[0] === "settings" && rest[1] === "labels") {
+  } else if (rest[0] === "settings" && rest[1] === "claude") {
+    crumbs.push({ label: t.shell.pages.claude });
+  } else if (rest[0] === "settings" && rest[1] === "data") {
+    crumbs.push({ label: t.shell.pages.data });
+  } else if (rest[0] === "settings" && rest[1] === "integrations") {
+    crumbs.push({ label: t.shell.pages.integrations });
+  } else if (rest[0] === "settings" && rest[1] === "tags") {
     crumbs.push({ label: t.shell.pages.labels });
   } else if (rest.length === 0) {
     crumbs.push({ label: t.shell.overview });

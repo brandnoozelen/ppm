@@ -96,3 +96,29 @@ test("notifications: quiet time and desktop switch are saved", async ({ page }) 
   await expect(section.getByLabel("Von", { exact: true })).toHaveValue("21:00");
   await expect(section.getByRole("checkbox", { name: /^Desktop-Benachrichtigungen/ })).toBeChecked();
 });
+
+test("sidebar order, settings tabs, tags for members, clickable overview", async ({ page }) => {
+  const path = await start(page, "hub");
+  const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await expect(nav.getByRole("link")).toHaveText(["Übersicht", "Dashboard", "Meine Aufgaben", /^Inbox/]);
+
+  // Overview: a ticket opens in its project.
+  await page.getByRole("link", { name: /MKT-2/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${path}/p/MKT\\?t=MKT-2$`));
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Titel" })).toBeVisible();
+
+  // Settings: all former sidebar pages as tabs; a new tag from the settings.
+  await page.goto(`${path}/settings/preferences`);
+  const tabs = page.getByRole("navigation", { name: "Einstellungen" });
+  for (const tab of ["Profil", "Darstellung & Benachrichtigungen", "Sicherheit", "Claude", "Mitglieder", "Tags", "Daten", "Integrationen"]) {
+    await expect(tabs.getByRole("link", { name: tab, exact: true })).toBeVisible();
+  }
+  await tabs.getByRole("link", { name: "Tags", exact: true }).click();
+  await page.getByRole("textbox", { name: "Name des neuen Tags" }).fill("Messe 2027");
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(page.getByText("„Messe 2027“ ist angelegt.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name von Messe 2027" })).toBeVisible();
+  await shot(page, "settings-tags");
+  await page.goto(`${path}/settings/labels`);
+  await expect(page).toHaveURL(`${path}/settings/tags`);
+});

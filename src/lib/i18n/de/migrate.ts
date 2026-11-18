@@ -12,7 +12,7 @@ export default {
   toolTitle: (tool: string) => `Export aus ${tool}`,
   carriedTitle: "Was übernommen wird",
   carried: [
-    "Titel, Beschreibung, Status, Priorität, Fälligkeit und Labels",
+    "Titel, Beschreibung, Status, Priorität, Fälligkeit und Tags",
     "Zuständige Personen, wenn sie schon Mitglied sind – zugeordnet über Name oder E-Mail. Lade dein Team also am besten vorher ein.",
     "Unteraufgaben und Kommentare, mit dem ursprünglichen Datum",
     "Jedes Ticket bekommt im Verlauf den Hinweis, aus welchem Tool es kommt",
@@ -31,7 +31,7 @@ export default {
     "Enthält eine Datei mehrere Projekte, kommen sie zusammen in ein Projekt.",
   ],
   clickupLimits: (mb: number, rows: string) =>
-    `ClickUp: der Export eines ganzen Workspace, höchstens ${mb} MB und ${rows} Zeilen. Jeder Space wird ein Projekt, Ordner und Liste werden Labels, Unteraufgaben bleiben Unteraufgaben, Anhänge kommen als Links mit. Der Import läuft im Hintergrund; dieselbe Datei noch einmal legt nichts doppelt an.`,
+    `ClickUp: der Export eines ganzen Workspace, höchstens ${mb} MB und ${rows} Zeilen. Jeder Space wird ein Projekt, Ordner und Liste werden Tags, Unteraufgaben bleiben Unteraufgaben, Anhänge kommen als Links mit. Der Import läuft im Hintergrund; dieselbe Datei noch einmal legt nichts doppelt an.`,
   outro: "Und wenn du wieder gehen willst: Unter Daten & Workspace exportierst du alles als CSV oder JSON.",
   cta: "Kostenlos starten",
 } as const;

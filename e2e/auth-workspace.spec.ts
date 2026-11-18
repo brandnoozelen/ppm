@@ -116,7 +116,9 @@ test("an invited colleague joins via the invitation link", async ({ browser }) =
   await expect(colleague).toHaveURL(new RegExp(`${path}/me$`));
   await colleague.goto(path);
   await expect(colleague.getByRole("heading", { name: "Willkommen bei Invite AG" })).toBeVisible();
-  // Members cannot see the admin-only members page link.
+  // Members cannot see the admin-only members tab in the settings.
+  await colleague.goto(`${path}/settings/preferences`);
+  await expect(colleague.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Tags" })).toBeVisible();
   await expect(colleague.getByRole("link", { name: "Mitglieder" })).toHaveCount(0);
 });
 

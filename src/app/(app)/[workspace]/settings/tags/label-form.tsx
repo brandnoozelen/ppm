@@ -7,7 +7,8 @@ import { Close } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import { MAX_LABEL_NAME } from "@/lib/limits";
-import { deleteLabelAction, updateLabelAction, type LabelActionState } from "./actions";
+import { PALETTE } from "@/lib/palette";
+import { createTagAction, deleteLabelAction, updateLabelAction, type LabelActionState } from "./actions";
 import deLabels from "@/lib/i18n/de/labels";
 
 const MESSAGES = { labels: deLabels };
@@ -54,5 +55,38 @@ export function LabelRowForm({ workspaceId, label }: { workspaceId: string; labe
         {error ?? state.success ?? ""}
       </span>
     </div>
+  );
+}
+
+/** Read-only row for members (renaming and deleting change every project: admins only). */
+export function LabelView({ label }: { label: LabelWithCount }) {
+  const t = useT(MESSAGES);
+  return (
+    <div className="flex items-center gap-3 py-1 text-sm">
+      <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
+      <span className="flex-1">{label.name}</span>
+      <span className="text-xs text-muted tabular-nums">{t.labels.tickets(label.tickets)}</span>
+    </div>
+  );
+}
+
+const COLORS = Object.values(PALETTE);
+
+/** `index`: number of existing tags – the color suggestion walks through the palette. */
+export function NewTagForm({ workspaceId, index }: { workspaceId: string; index: number }) {
+  const t = useT(MESSAGES);
+  const [state, action, pending] = useActionState<LabelActionState, FormData>(createTagAction, {});
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2" key={state.success ?? "new"}>
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <label htmlFor="new-tag-color" className="sr-only">{t.labels.newColor}</label>
+      <input id="new-tag-color" name="color" type="color" defaultValue={COLORS[index % COLORS.length]!.toLowerCase()} className="size-8 shrink-0 cursor-pointer rounded-[var(--radius-badge)] border border-border bg-transparent p-0.5" />
+      <label htmlFor="new-tag-name" className="sr-only">{t.labels.newName}</label>
+      <input id="new-tag-name" name="name" required maxLength={MAX_LABEL_NAME} placeholder={t.labels.newName} className="h-8 min-w-0 flex-1 rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm" />
+      <Button type="submit" size="sm" variant="primary" disabled={pending}>{t.labels.add}</Button>
+      <span role={state.error ? "alert" : "status"} className={cn("basis-full text-xs empty:hidden", state.error ? "text-prio-urgent-ink" : "text-status-done-ink")}>
+        {state.error ?? state.success ?? ""}
+      </span>
+    </form>
   );
 }

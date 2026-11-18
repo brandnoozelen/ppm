@@ -27,7 +27,7 @@ test("import a Jira CSV: preview, then a new project with the tickets", async ({
   await file.setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv(`ina@${domain}`)) });
   await page.getByRole("button", { name: "Vorschau anzeigen" }).click();
   const preview = page.getByRole("region", { name: "Vorschau" });
-  await expect(preview).toContainText("2 Tickets, 1 Unteraufgaben, 1 Kommentare, 1 Labels");
+  await expect(preview).toContainText("2 Tickets, 1 Unteraufgaben, 1 Kommentare, 1 Tags");
   await expect(preview).toContainText("kein Mitglied – bleibt unzugewiesen");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Website");
   // MKT is the onboarding project's key; WEB from the file is free.
@@ -128,7 +128,7 @@ test("import Notion and monday.com CSVs; the preview lists the detected columns"
   const monday = ["Kampagnen-Board,,,", "Diese Woche,,,", "Name,Person,Status,Date", "Anzeige buchen,Ina,Working on it,2026-10-20"].join("\n");
   await page.getByLabel("Export-Datei (CSV)").setInputFiles({ name: "board.csv", mimeType: "text/csv", buffer: Buffer.from(monday) });
   await page.getByRole("button", { name: "Vorschau anzeigen" }).click();
-  await expect(page.getByRole("region", { name: "Vorschau" })).toContainText("1 Tickets, 0 Unteraufgaben, 0 Kommentare, 1 Labels");
+  await expect(page.getByRole("region", { name: "Vorschau" })).toContainText("1 Tickets, 0 Unteraufgaben, 0 Kommentare, 1 Tags");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kampagnen-Board");
   await page.getByRole("button", { name: "1 Tickets importieren" }).click();
   await expect(page.getByText(/1 Tickets in \w+ importiert\./)).toBeVisible();

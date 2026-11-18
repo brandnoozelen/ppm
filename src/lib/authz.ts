@@ -24,8 +24,9 @@ export const requireMember = cache(async (ref: { slug: string } | { workspaceId:
   if (!limit.ok) throw new RateLimitedError(limit.retryAfterSec);
   const row = "slug" in ref ? await findMembershipBySlug(ref.slug, user.id) : await findMembershipById(ref.workspaceId, user.id);
   if (!row) notFound();
-  // onboardedAt comes fresh from the database (the session's user is cached for minutes).
-  return { user, workspace: row.workspace, membership: row.membership, onboardedAt: row.onboardedAt };
+  // onboardedAt, name and picture come fresh from the database (the session's user is cached for
+  // minutes – a changed name or picture would otherwise show late).
+  return { user: { ...user, ...row.profile }, workspace: row.workspace, membership: row.membership, onboardedAt: row.onboardedAt };
 });
 
 export type MemberContext = Awaited<ReturnType<typeof requireMember>>;

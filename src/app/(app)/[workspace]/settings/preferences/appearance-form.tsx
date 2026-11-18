@@ -151,7 +151,7 @@ export function AppearanceForm({ workspaceId, mode: initialMode, colors: initial
                 <span className="rounded px-2 py-1 font-medium" style={{ backgroundColor: v["--accent"], color: v["--accent-contrast"] }}>{t.preferences.previewTicket}</span>
               </div>
               <span className="w-fit rounded bg-status-progress px-1 text-[10px] font-bold text-status-fg">IN ARBEIT</span>
-              <span className="flex justify-between border-b pb-1" style={{ borderColor: v["--border-subtle"] }}>Newsletter <span className="text-prio-urgent-ink">Heute</span></span>
+              <span className="flex justify-between border-b pb-1" style={{ borderColor: v["--border-subtle"] }}>Newsletter <span style={{ color: dark ? "#f2867e" : "#b3261e" }}>Heute</span></span>
               <span className="flex justify-between rounded px-1" style={{ backgroundColor: v["--accent-soft"] }}>Kampagne <span style={{ color: v["--muted"] }}>18. Nov.</span></span>
             </div>
           </div>

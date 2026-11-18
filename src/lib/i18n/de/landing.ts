@@ -37,7 +37,7 @@ export default {
       title: "Tickets",
       items: [
         "Titel und Beschreibung mit leichtem Markdown",
-        "Status, Priorität, Person, Fälligkeit und Labels",
+        "Status, Priorität, Person, Fälligkeit und Tags",
         "Bis zu 5 Unteraufgaben mit Fortschritt",
         "Bilder anhängen – werden automatisch verkleinert",
         "Kommentare mit @Erwähnung",
@@ -100,7 +100,7 @@ export default {
   migrateItems: [
     "Titel, Beschreibung, Status, Priorität und Fälligkeit",
     "Zuständige – über Name oder E-Mail den Kollegen zugeordnet",
-    "Labels, Unteraufgaben und Kommentare",
+    "Tags, Unteraufgaben und Kommentare",
     "Erst eine Vorschau, dann wird importiert – ganz oder gar nicht",
   ],
   faqTitle: "Häufige Fragen",

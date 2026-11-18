@@ -26,7 +26,7 @@ async function run(fn: () => Promise<Result>): Promise<Result> {
   } catch (e) {
     const message =
       e instanceof ToolInputError ? e.message
-      : e instanceof TicketError ? (({ not_found: "Nicht gefunden.", invalid_status: "Ungültiger Status.", invalid_assignee: "Diese Person ist kein aktives Mitglied.", invalid_label: "Ungültiges Label.", project_archived: "Das Projekt ist archiviert." } as Partial<Record<string, string>>)[e.code] ?? deTickets.errors[e.code])
+      : e instanceof TicketError ? (({ not_found: "Nicht gefunden.", invalid_status: "Ungültiger Status.", invalid_assignee: "Diese Person ist kein aktives Mitglied.", invalid_label: "Ungültiges Tag.", project_archived: "Das Projekt ist archiviert." } as Partial<Record<string, string>>)[e.code] ?? deTickets.errors[e.code])
       : e instanceof PartError ? ({ not_found: "Nicht gefunden.", max_subtasks: `Höchstens ${MAX_SUBTASKS} Punkte pro Checkliste.`, max_attachments: "Zu viele Anhänge.", too_large: "Zu groß.", invalid_image: "Kein gültiges Bild.", type_not_allowed: "Dateityp nicht erlaubt.", disk_full: "Speicher voll.", forbidden: "Keine Berechtigung." } as const)[e.code]
       : null;
     if (message) return { content: [{ type: "text", text: `Fehler: ${message}` }], isError: true };
@@ -121,7 +121,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     "inhouseticket_get_ticket",
     {
       title: "Ticket lesen",
-      description: "Liefert ein Ticket mit Typ, übergeordnetem Ticket, untergeordneten Tickets, Beschreibung, Status, Priorität, Person, Fälligkeit, Labels, Checkliste und den letzten 20 Kommentaren.",
+      description: "Liefert ein Ticket mit Typ, übergeordnetem Ticket, untergeordneten Tickets, Beschreibung, Status, Priorität, Person, Fälligkeit, Tags, Checkliste und den letzten 20 Kommentaren.",
       inputSchema: { key: keyInput },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -133,7 +133,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
           `# ${t.key}: ${t.title}`,
           `Typ: ${typeName(t.type)}${t.parent ? ` · Übergeordnet: ${t.parent.key} ${t.parent.title}` : ""}`,
           `Projekt: ${t.project} · Status: ${t.status} · Priorität: ${t.priority} · Person: ${t.assignee ?? "nicht zugewiesen"}${t.further_people.length ? ` · Weitere Personen: ${t.further_people.join(", ")}` : ""}${t.start_date ? ` · Start: ${t.start_date}` : ""} · Fällig: ${t.due_date ?? "–"}`,
-          t.labels.length ? `Labels: ${t.labels.join(", ")}` : "",
+          t.labels.length ? `Tags: ${t.labels.join(", ")}` : "",
           "",
           t.description ? t.description : "_Keine Beschreibung._",
           t.children.length

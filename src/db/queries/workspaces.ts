@@ -11,7 +11,7 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** Active membership of a user in the workspace with this slug, or null. */
 export async function findMembershipBySlug(slug: string, userId: string) {
   const [row] = await db
-    .select({ workspace, membership, onboardedAt: user.onboardedAt })
+    .select({ workspace, membership, onboardedAt: user.onboardedAt, profile: { name: user.name, image: user.image } })
     .from(membership)
     .innerJoin(workspace, eq(workspace.id, membership.workspaceId))
     .innerJoin(user, eq(user.id, membership.userId))
@@ -22,7 +22,7 @@ export async function findMembershipBySlug(slug: string, userId: string) {
 
 export async function findMembershipById(workspaceId: string, userId: string) {
   const [row] = await db
-    .select({ workspace, membership, onboardedAt: user.onboardedAt })
+    .select({ workspace, membership, onboardedAt: user.onboardedAt, profile: { name: user.name, image: user.image } })
     .from(membership)
     .innerJoin(workspace, eq(workspace.id, membership.workspaceId))
     .innerJoin(user, eq(user.id, membership.userId))

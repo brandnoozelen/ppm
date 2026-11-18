@@ -90,10 +90,10 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   const path = await openList(page, "labels");
   for (const [key, name] of [["MKT-1", "Herbstaktion"], ["MKT-2", "Messe"]] as const) {
     await row(page, key).getByRole("button").first().click();
-    const input = page.getByRole("dialog").getByRole("combobox", { name: "Label hinzufügen" });
+    const input = page.getByRole("dialog").getByRole("combobox", { name: "Tag hinzufügen" });
     await input.fill(name);
     await Promise.all([ticketSaved(page), input.press("Enter")]);
-    await expect(page.getByRole("dialog").getByRole("button", { name: `Label ${name} entfernen` })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: `Tag ${name} entfernen` })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
   }
@@ -110,7 +110,7 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   const filterButton = page.getByRole("button", { name: /^Filter/ }).first();
   if ((await filterButton.getAttribute("aria-expanded")) === "false") await filterButton.click();
   for (const name of ["Herbstaktion", "Messe"]) {
-    await page.getByRole("button", { name: /^Label/ }).click();
+    await page.getByRole("button", { name: /^Tag/ }).click();
     await page.getByRole("menuitem", { name }).click();
   }
   await expect(row(page, "MKT-1")).toBeVisible();
@@ -118,7 +118,7 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   await expect(row(page, "MKT-3")).toHaveCount(0);
 
   // Settings → Labels: rename for every project.
-  await page.goto(`${path}/settings/labels`);
+  await page.goto(`${path}/settings/tags`);
   await page.getByRole("textbox", { name: "Name von Herbstaktion" }).fill("Herbst 2026");
   await page.getByRole("listitem").filter({ has: page.getByRole("textbox", { name: "Name von Herbstaktion" }) }).getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Gespeichert.")).toBeVisible();

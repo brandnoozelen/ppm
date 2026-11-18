@@ -4,7 +4,7 @@ export default {
     not_found: "Dieses Ticket oder Projekt gibt es nicht (mehr).",
     invalid_status: "Dieser Status gehört nicht zum Projekt.",
     invalid_assignee: "Diese Person ist kein aktives Mitglied.",
-    invalid_label: "Dieses Label gehört nicht zum Projekt.",
+    invalid_label: "Dieses Tag gibt es in diesem Workspace nicht.",
     project_archived: "Das Projekt ist archiviert.",
     invalid_parent: "Das übergeordnete Ticket gibt es in diesem Projekt nicht.",
     epic_no_parent: "Ein Epic kann keinem anderen Ticket untergeordnet werden.",
