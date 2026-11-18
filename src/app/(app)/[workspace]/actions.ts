@@ -9,7 +9,7 @@ import { db } from "@/db/client";
 import { getPrefs, lastFolderSort, lastProjectSort, updatePrefs } from "@/db/queries/explorer";
 import { createFolder, deleteFolder, folderExists, moveFolder, renameFolder } from "@/db/queries/folders";
 import { createSavedView, deleteSavedView, type SavedViewRow } from "@/db/queries/views";
-import { markRead, setEmailDigest } from "@/db/queries/notifications";
+import { markRead } from "@/db/queries/notifications";
 import {
   createProjectWithDefaults,
   createStatus,
@@ -303,10 +303,4 @@ export async function markNotificationsReadAction(input: { workspaceId: string; 
   await markRead(ctx.workspace.id, ctx.user.id, parsed.data.ids);
   refresh(ctx.workspace.slug);
   return { ok: true };
-}
-
-export async function setEmailDigestAction(formData: FormData) {
-  const ctx = await requireMember({ workspaceId: id.parse(formData.get("workspaceId")) });
-  await setEmailDigest(ctx.workspace.id, ctx.user.id, formData.get("on") === "true");
-  refresh(ctx.workspace.slug);
 }

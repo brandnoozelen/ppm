@@ -47,6 +47,8 @@ describe("messages", () => {
       import: m.import.title,
       integrations: m.integrations.title,
       labels: m.labels.title,
+      profile: m.profile.title,
+      preferences: m.preferences.title,
     });
   });
 

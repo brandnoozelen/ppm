@@ -18,13 +18,15 @@ export type DropdownProps = {
   triggerLabel?: string;
   items: DropdownItem[];
   align?: "start" | "end";
+  /** "below" (default) or "beside": next to the trigger, growing upwards (menus at the bottom of the rail). */
+  placement?: "below" | "beside";
   className?: string;
   /** Replaces the default bordered trigger style (e.g. for icon-only triggers). */
   triggerClassName?: string;
 };
 
 /** Menu button (WAI-ARIA APG): Enter/Space/↓ open, ↑/↓/Home/End move, Esc closes, typeahead. */
-export function Dropdown({ trigger, triggerLabel, items, align = "start", className, triggerClassName }: DropdownProps) {
+export function Dropdown({ trigger, triggerLabel, items, align = "start", placement = "below", className, triggerClassName }: DropdownProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -137,8 +139,8 @@ export function Dropdown({ trigger, triggerLabel, items, align = "start", classN
           aria-labelledby={`${id}-trigger`}
           onKeyDown={onMenuKeyDown}
           className={cn(
-            "absolute z-50 mt-1 min-w-44 rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-float",
-            align === "end" ? "right-0" : "left-0",
+            "absolute z-50 min-w-44 rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-float",
+            placement === "beside" ? "bottom-0 left-full ml-2" : cn("mt-1", align === "end" ? "right-0" : "left-0"),
           )}
         >
           {items.map((item, i) => (

@@ -2,10 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { savePrefsAction } from "@/app/(app)/[workspace]/actions";
-import { signOut } from "@/app/actions/sign-out";
 import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
@@ -18,6 +17,8 @@ import { cn } from "@/lib/cn";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { PrefsProvider } from "./prefs-context";
+import { Rail, usePersonalMenu, type PersonalMenuOptions } from "./rail";
+import { DesktopNotifier } from "./desktop-notifier";
 import type { ListColumn } from "@/components/tickets/list-columns";
 import { QueryProvider } from "./query-provider";
 import { projectHref, ShellProvider, useShell, type ShellInfo } from "./shell-context";
@@ -41,6 +42,8 @@ type Props = {
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
   unread: number;
+  /** Browser notifications switched on (ADR 015). */
+  desktopNotifications: boolean;
   children: ReactNode;
 };
 
@@ -59,7 +62,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -119,6 +122,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const menuOptions = { confetti, onToggleConfetti: () => setConfetti(!confetti), onShowHelp: () => setHelpOpen(true) };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -156,7 +160,9 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-2">
           {t.common.skipToContent}
         </a>
+        <DesktopNotifier workspaceId={shell.workspaceId} workspaceName={shell.workspaceName} enabled={desktopNotifications} />
         <div className="flex h-dvh">
+          <Rail user={user} menuOptions={menuOptions} />
           <aside
             aria-label={t.shell.sidebar}
             data-collapsed={collapsed}
@@ -174,9 +180,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
               explorer={explorer}
               onOpenDrawer={() => setDrawer(true)}
               onOpenPalette={() => setPaletteOpen(true)}
-              onShowHelp={() => setHelpOpen(true)}
-              confetti={confetti}
-              onToggleConfetti={() => setConfetti(!confetti)}
+              menuOptions={menuOptions}
             />
             <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-content md:pr-[var(--ticket-panel,0px)]">
               {children}
@@ -329,22 +333,17 @@ function Topbar({
   explorer,
   onOpenDrawer,
   onOpenPalette,
-  onShowHelp,
-  confetti,
-  onToggleConfetti,
+  menuOptions,
 }: {
   user: Props["user"];
   explorer: ExplorerData;
   onOpenDrawer: () => void;
   onOpenPalette: () => void;
-  onShowHelp: () => void;
-  confetti: boolean;
-  onToggleConfetti: () => void;
+  menuOptions: PersonalMenuOptions;
 }) {
   const t = useT(MESSAGES);
+  const menu = usePersonalMenu(menuOptions);
   const locale = useLocale();
-  const shell = useShell();
-  const router = useRouter();
   const crumbs = useBreadcrumb(explorer);
   const shortcutK = useShortcutLabel().replace("B", "K");
 
@@ -387,26 +386,14 @@ function Topbar({
         <kbd className="ml-auto hidden rounded border border-border-subtle px-1 font-mono text-[11px] sm:inline">{shortcutK}</kbd>
       </button>
       <LanguageToggle locale={locale} label={t.common.language} />
+      {/* On phones the rail is hidden: the same personal menu sits behind the avatar here. */}
       <Dropdown
         align="end"
+        className="md:hidden"
         trigger={<Avatar user={user} size="sm" />}
         triggerLabel={t.shell.userMenu(user.name)}
         triggerClassName="flex size-8 items-center justify-center rounded-full hover:ring-2 hover:ring-border"
-        items={[
-          ...(shell.canAdmin ? [{ label: t.shell.pages.members, onSelect: () => router.push(`/${shell.slug}/settings/members`) }] : []),
-          ...(shell.isSuperadmin ? [{ label: t.shell.pages.admin, onSelect: () => router.push("/admin") }] : []),
-          { label: t.shell.pages.account, onSelect: () => router.push(`/${shell.slug}/settings/account`) },
-          { label: t.shell.pages.claude, onSelect: () => router.push(`/${shell.slug}/settings/claude`) },
-          { label: t.shell.switchWorkspace, onSelect: () => router.push("/start") },
-          { label: confetti ? t.shell.confettiOff : t.shell.confettiOn, onSelect: onToggleConfetti },
-          { label: t.command.shortcuts, onSelect: onShowHelp },
-          { label: t.common.signOut, onSelect: () => void signOut() },
-          // Ours, or the company instance's own pages (opened in a new tab).
-          ...shell.legalLinks.map((l) => ({
-            label: t.legal[l.key],
-            onSelect: () => (l.external ? window.open(l.href, "_blank", "noopener,noreferrer") : router.push(l.href)),
-          })),
-        ]}
+        items={menu}
       />
     </header>
   );
@@ -438,6 +425,12 @@ function useBreadcrumb(explorer: ExplorerData): Crumb[] {
     crumbs.push({ label: t.shell.pages.members });
   } else if (rest[0] === "settings" && rest[1] === "account") {
     crumbs.push({ label: t.shell.pages.account });
+  } else if (rest[0] === "settings" && rest[1] === "profile") {
+    crumbs.push({ label: t.shell.pages.profile });
+  } else if (rest[0] === "settings" && rest[1] === "preferences") {
+    crumbs.push({ label: t.shell.pages.preferences });
+  } else if (rest[0] === "settings" && rest[1] === "labels") {
+    crumbs.push({ label: t.shell.pages.labels });
   } else if (rest.length === 0) {
     crumbs.push({ label: t.shell.overview });
   }

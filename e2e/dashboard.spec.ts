@@ -53,7 +53,7 @@ test("dashboard: workload, health, due heatmap, threshold and drill-down", async
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard – Marketing" })).toBeVisible();
 });
 
-test("inbox: assignment notifies the colleague, badge, mark read, digest switch", async ({ browser }) => {
+test("inbox: assignment notifies the colleague, badge, mark read, e-mail settings", async ({ browser }) => {
   const domain = uniqueDomain("inbox");
   const owner = await browser.newPage();
   const since = new Date(Date.now() - 1000);
@@ -78,10 +78,13 @@ test("inbox: assignment notifies the colleague, badge, mark read, digest switch"
   await expect(kim).toHaveURL(/\?t=MKT-2$/);
   await expect(kim.getByRole("link", { name: "Inbox", exact: true })).toBeVisible();
 
+  // E-mail settings moved from the inbox to Settings → Notifications (ADR 015).
   await kim.goto(`${path}/inbox`);
-  await expect(kim.getByText("Digest ist an")).toBeVisible();
-  await kim.getByRole("button", { name: "Ausschalten" }).click();
-  await expect(kim.getByText("Digest ist aus")).toBeVisible();
+  await kim.getByRole("link", { name: "Benachrichtigungen einstellen" }).click();
+  await expect(kim.getByRole("radio", { name: /^Einmal täglich/ })).toBeChecked();
+  await kim.getByRole("radio", { name: /^Keine E-Mails/ }).check();
+  await kim.locator("#notifications").getByRole("button", { name: "Speichern" }).click();
+  await expect(kim.locator("#notifications").getByText("Gespeichert.")).toBeVisible();
   await kim.reload();
-  await expect(kim.getByText("Digest ist aus")).toBeVisible();
+  await expect(kim.getByRole("radio", { name: /^Keine E-Mails/ })).toBeChecked();
 });

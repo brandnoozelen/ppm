@@ -17,7 +17,7 @@ const fills: Record<PaletteColor, string> = {
   slate: "bg-p-slate text-p-slate-on",
 };
 
-const sizes = { sm: "size-5 text-[10px]", md: "size-7 text-xs", lg: "size-9 text-sm" } as const;
+const sizes = { sm: "size-5 text-[10px]", md: "size-7 text-xs", lg: "size-9 text-sm", xl: "size-16 text-lg" } as const;
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

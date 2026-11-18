@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PANEL_DEFAULT } from "@/lib/ticket-view";
+import { DEFAULT_COLORS, isThemeColors, sameColors, themeCss } from "@/lib/theme";
 import { redirect } from "next/navigation";
 import { SetupBanner } from "@/components/onboarding/setup-banner";
 import { AppShell } from "@/components/shell/app-shell";
@@ -7,7 +8,7 @@ import { cleanHiddenColumns } from "@/components/tickets/list-columns";
 import { isSuperadminEmail } from "@/lib/superadmin";
 import { LEGAL_LINKS } from "@/lib/site";
 import { getExplorer } from "@/db/queries/explorer";
-import { unreadCount } from "@/db/queries/notifications";
+import { getNotificationPrefs, unreadCount } from "@/db/queries/notifications";
 import { hasRole, requireMember } from "@/lib/authz";
 import { NOINDEX_ROBOTS } from "@/lib/indexing";
 
@@ -21,9 +22,19 @@ export default async function WorkspaceLayout({ children, params }: Props) {
   const ctx = await requireMember({ slug });
   // Not onboarded yet (new owner, invited or auto-joined person): the wizard comes first (ADR 006).
   if (!ctx.onboardedAt) redirect("/onboarding");
-  const [{ folders, projects, prefs }, unread] = await Promise.all([getExplorer(ctx.workspace.id, ctx.user.id), unreadCount(ctx.workspace.id, ctx.user.id)]);
+  const [{ folders, projects, prefs }, unread, notifyPrefs] = await Promise.all([
+    getExplorer(ctx.workspace.id, ctx.user.id),
+    unreadCount(ctx.workspace.id, ctx.user.id),
+    getNotificationPrefs(ctx.workspace.id, ctx.user.id),
+  ]);
+
+  // Own colors, else the workspace default; nothing extra for the built-in theme (ADR 014).
+  const colors = prefs.themeColors ?? (isThemeColors(ctx.workspace.themeColors) ? ctx.workspace.themeColors : null);
+  const css = colors && !sameColors(colors, DEFAULT_COLORS) ? themeCss(colors) : "";
 
   return (
+    <>
+    {css ? <style>{css}</style> : null}
     <AppShell
       shell={{
         workspaceId: ctx.workspace.id,
@@ -49,9 +60,11 @@ export default async function WorkspaceLayout({ children, params }: Props) {
       initialTicketView={prefs.ticketView}
       initialTicketPanelWidth={prefs.ticketPanelWidth ?? PANEL_DEFAULT}
       unread={unread}
+      desktopNotifications={notifyPrefs.desktop}
     >
       {ctx.membership.role === "owner" && !ctx.workspace.onboardingCompletedAt ? <SetupBanner /> : null}
       {children}
     </AppShell>
+    </>
   );
 }

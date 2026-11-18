@@ -184,8 +184,8 @@ test("change password in the settings ends other sessions", async ({ page, brows
   await expect(laptop).toHaveURL(new RegExp(`${path}$`));
 
   await page.getByRole("button", { name: /Konto von/ }).click();
-  await page.getByRole("menuitem", { name: "Konto" }).click();
-  await expect(page.getByRole("heading", { name: "Konto", level: 1 })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Sicherheit" }).click();
+  await expect(page.getByRole("heading", { name: "Sicherheit", level: 1 })).toBeVisible();
   await expect(page.getByLabel("Aktuelles Passwort")).toHaveAttribute("autocomplete", "current-password");
 
   await page.getByLabel("Aktuelles Passwort").fill("nicht-das-richtige");

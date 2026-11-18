@@ -53,6 +53,8 @@ import deData from "./de/data";
 import deImport from "./de/import";
 import deIntegrations from "./de/integrations";
 import deLabels from "./de/labels";
+import deProfile from "./de/profile";
+import dePreferences from "./de/preferences";
 
 export const de = {
   common: deCommon,
@@ -109,6 +111,8 @@ export const de = {
   import: deImport,
   integrations: deIntegrations,
   labels: deLabels,
+  profile: deProfile,
+  preferences: dePreferences,
 } as const;
 
 /** Literal types widened to string, so other locales can follow the same shape. */

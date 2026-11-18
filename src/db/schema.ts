@@ -24,6 +24,8 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
+import type { ThemeColors } from "../lib/theme";
+import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_FILE_BYTES,
@@ -191,6 +193,8 @@ export const workspace = pgTable("workspace", {
   teamType: text(),
   /** Set when the owner finished the wizard (template project created); null → banner. */
   onboardingCompletedAt: timestamp({ withTimezone: true }),
+  /** Default colors for everybody without own colors (ADR 014, src/lib/theme.ts); null = theme Emu. */
+  themeColors: jsonb().$type<ThemeColors>(),
   createdAt: createdAt(),
 }, (t) => [
   check("workspace_slug_format", sql`${t.slug} ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'`),
@@ -550,6 +554,8 @@ export const notification = pgTable(
     type: varchar({ length: 50 }).notNull(),
     payload: jsonb().notNull().default({}),
     readAt: timestamp({ withTimezone: true }),
+    /** Sent in an "instant" e-mail (ADR 015) – never twice. */
+    emailedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId, t.workspaceId, t.readAt)],
@@ -590,8 +596,13 @@ export const userPref = pgTable(
     favorites: jsonb().$type<string[]>().notNull().default([]),
     theme: theme().notNull().default("system"),
     confetti: boolean().notNull().default(true),
-    /** Daily e-mail digest (KONZEPT §2.8), on by default, can be switched off. */
-    emailDigest: boolean().notNull().default(true),
+    /** E-mails about notifications (ADR 015): "instant" (a few minutes later), "daily" (digest, default), "off". */
+    emailNotifications: text().notNull().default("daily"),
+    /** Browser notifications while PPM is open in a tab (the browser asks for permission once). */
+    desktopNotifications: boolean().notNull().default(false),
+    /** Daily quiet time "HH:MM"–"HH:MM" in the person's timezone (may wrap past midnight); null = none. */
+    quietStart: varchar({ length: 5 }),
+    quietEnd: varchar({ length: 5 }),
     /** Berlin date of the last digest sent – makes the daily job idempotent. */
     lastDigestOn: varchar({ length: 10 }),
     /** Start view chosen in the onboarding wizard; project links open it. */
@@ -604,10 +615,14 @@ export const userPref = pgTable(
     ticketView: text().notNull().default(DEFAULT_TICKET_VIEW),
     /** Width of the docked panel in px; null = default. */
     ticketPanelWidth: smallint(),
+    /** Own colors (ADR 014); null = the workspace default. Light/dark mode is per device (cookie). */
+    themeColors: jsonb().$type<ThemeColors>(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.workspaceId] }),
     check("user_pref_ticket_view", sql`${t.ticketView} in (${oneOf(TICKET_VIEWS)})`),
+    check("user_pref_email_notifications", sql`${t.emailNotifications} in (${oneOf(EMAIL_MODES)})`),
+    check("user_pref_quiet_time", sql`(${t.quietStart} IS NULL) = (${t.quietEnd} IS NULL) AND (${t.quietStart} IS NULL OR (${t.quietStart} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.quietEnd} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'))`),
     check("user_pref_ticket_panel_width", sql`${t.ticketPanelWidth} is null or ${t.ticketPanelWidth} between ${sql.raw(String(PANEL_MIN))} and ${sql.raw(String(PANEL_MAX))}`),
     check("user_pref_default_view", sql`${t.defaultView} in (${oneOf(VIEWS)})`),
     check("user_pref_onboarding_step", sql`${t.onboardingStep} is null or ${t.onboardingStep} between 1 and 6`),
