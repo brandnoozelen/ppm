@@ -54,10 +54,15 @@ jobs:
         run: node scripts/check-bundle-budget.mjs
 
   e2e:
+    # Pull requests only: main is only reached through green pull requests, so a merge goes straight
+    # to the image (check runs again). Four shards in parallel: ~10 min instead of ~40 (2026-11-18).
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # The suite needed 27–29 min before the onboarding wizard; every new workspace now clicks
-    # through six steps. 30 min cut off a green run (2026-10-18).
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16-alpine
@@ -86,19 +91,19 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - name: Migrations
         run: node ./node_modules/drizzle-kit/bin.cjs migrate
-      - run: pnpm test:e2e
+      - run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
   image:
-    # Production image for every green main commit: ghcr.io/brandnoozelen/ppm:sha-<sha>.
-    # Deploying stays a deliberate step (scripts/deploy.sh).
+    # Production image for every green main commit: ghcr.io/brandnoozelen/ppm:sha-<sha>. The e2e suite
+    # already passed on the pull request; deploying stays a deliberate step (update.sh on the server).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, e2e]
+    needs: [check]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
