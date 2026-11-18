@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     # The suite needed 27–29 min before the onboarding wizard; every new workspace now clicks
     # through six steps. 30 min cut off a green run (2026-10-18).
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
