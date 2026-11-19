@@ -246,5 +246,5 @@ export async function findTicketSource(workspaceId: string, ticketId: string): P
 
 /** Workspace-level audit entry (no ticket): connected, disconnected, sync requested. */
 export async function logIntegrationEvent(workspaceId: string, actorId: string, type: "integration_connected" | "integration_disconnected" | "integration_sync_requested", payload: Record<string, unknown>) {
-  await db.insert(activity).values({ workspaceId, ticketId: null, actorId, type, payload });
+  await db.insert(activity).values({ workspaceId, ticketId: null, entity: "integration", actorId, type, payload });
 }

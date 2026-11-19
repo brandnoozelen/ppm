@@ -1,5 +1,6 @@
 "use server";
 
+import { logChange, personName } from "@/db/queries/change-log";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
@@ -33,12 +34,14 @@ export async function inviteAction(_: ActionState, formData: FormData): Promise<
     createInvitations(tx, { workspaceId, inviterId: ctx.user.id, emails: parsed.data.emails, role: parsed.data.role }),
   );
   await sendInvitationMails(mails, ctx.user.name, ctx.workspace.name);
+  if (result.invited.length) await logChange({ workspaceId, actorId: ctx.user.id, entity: "member", subject: result.invited.join(", "), type: "invited", payload: { role: parsed.data.role } });
   revalidatePath(path(ctx.workspace.slug));
 
   const notes = [
     result.invited.length ? t.members.invited(result.invited.length) : null,
     result.alreadyMember.length ? t.members.alreadyMember(result.alreadyMember.join(", ")) : null,
     result.overLimit.length ? t.members.overLimit(result.overLimit.join(", ")) : null,
+    result.notAllowed.length ? t.members.notAllowed(result.notAllowed.join(", ")) : null,
   ].filter(Boolean);
   return result.invited.length ? { success: notes.join(" "), invited: result.invited.length } : { error: notes.join(" ") };
 }
@@ -52,6 +55,7 @@ export async function changeRoleAction(_: ActionState, formData: FormData): Prom
   const target = await findMemberInWorkspace(workspaceId, input.data.membershipId);
   if (!target || !canChangeRole({ role: ctx.membership.role, userId: ctx.user.id }, target)) return { error: t.members.noPermission };
   await setMemberRole(workspaceId, input.data.membershipId, input.data.role);
+  if (target.role !== input.data.role) await logChange({ workspaceId, actorId: ctx.user.id, entity: "member", subject: (await personName(target.userId)) ?? "?", type: "role", payload: { from: target.role, to: input.data.role } });
   revalidatePath(path(ctx.workspace.slug));
   return { success: t.members.roleChanged };
 }
@@ -63,6 +67,7 @@ export async function removeMemberAction(formData: FormData) {
   const target = await findMemberInWorkspace(workspaceId, membershipId);
   if (!target || !canRemove({ role: ctx.membership.role, userId: ctx.user.id }, target)) return;
   await disableMember(workspaceId, membershipId);
+  await logChange({ workspaceId, actorId: ctx.user.id, entity: "member", subject: (await personName(target.userId)) ?? "?", type: "removed" });
   revalidatePath(path(ctx.workspace.slug));
 }
 

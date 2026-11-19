@@ -55,6 +55,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM fehlt in .env}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
       BETA_ALLOWED_DOMAINS: ${BETA_ALLOWED_DOMAINS:-}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
       SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
       TESTER_EMAILS: ${TESTER_EMAILS:-}
       # Heap unter dem Container-Limit halten (großer ClickUp-Abgleich).

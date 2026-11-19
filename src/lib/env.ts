@@ -24,6 +24,15 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean)),
+  /**
+   * Company instance: comma-separated e-mail domains that may use it at all (e.g. "brandnooz.de,niceria.de").
+   * Set = strict: sign-up, sign-in, existing sessions and invitations only for these domains, no
+   * exceptions (not for testers or operators either). Empty = the normal rules (freemail block, beta).
+   */
+  ALLOWED_EMAIL_DOMAINS: z
+    .string()
+    .optional()
+    .transform((v) => (v ?? "").split(",").map((d) => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean)),
   /** Launch switch: "true" lets search engines index the public pages (robots, sitemap). Default off. */
   SITE_INDEXABLE: z
     .string()
@@ -124,6 +133,7 @@ export const env: Env = parsed.success
       SMTP_PORT: 25,
       MAIL_FROM: "build@localhost",
       BETA_ALLOWED_DOMAINS: [],
+      ALLOWED_EMAIL_DOMAINS: [],
       SUPERADMIN_EMAILS: [],
       TESTER_EMAILS: [],
       SITE_INDEXABLE: false,

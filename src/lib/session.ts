@@ -3,11 +3,18 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { userHasPassword } from "@/db/queries/credentials";
+import { domainAllowed } from "@/lib/allowed-email";
 import { auth } from "@/lib/auth";
 import { setPasswordUrl } from "@/lib/password-gate";
 
-/** Current session or null; deduplicated per request. */
-export const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+/**
+ * Current session or null; deduplicated per request. A session of an address outside the domain list
+ * (ALLOWED_EMAIL_DOMAINS, set after it began) counts as signed out.
+ */
+export const getSession = cache(async () => {
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session && domainAllowed(session.user.email) ? session : null;
+});
 
 /** Whether the person has set a password; deduplicated per request. */
 export const hasPassword = cache(async (userId: string) => userHasPassword(userId));

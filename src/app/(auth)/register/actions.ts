@@ -7,7 +7,7 @@ import { deleteExpiredRegistrations, upsertPendingRegistration } from "@/db/quer
 import { auth } from "@/lib/auth";
 import { closedMessage, mayEnterBeta } from "@/lib/beta";
 import { env } from "@/lib/env";
-import { isCompanyEmail } from "@/lib/freemail";
+import { emailAllowed, refusal } from "@/lib/allowed-email";
 import type { Messages } from "@/lib/i18n/de";
 import { getT } from "@/lib/i18n/server";
 import { MAX_NEXT_PATH } from "@/lib/limits";
@@ -15,7 +15,6 @@ import { buttonMail, sendMail } from "@/lib/mail";
 import { translatedErrors } from "@/lib/password-actions";
 import { clientIp, confirmRegistrationUrl, registrationExpiresAt, takeAccountExistsMail, takeRegistrationRequest } from "@/lib/registration";
 import { safeNext } from "@/lib/safe-next";
-import { isExemptEmail } from "@/lib/superadmin";
 import { hashToken, newToken } from "@/lib/tokens";
 import { registerSchema } from "@/lib/validation/registration";
 
@@ -41,7 +40,7 @@ export async function registerAction(_: RegisterState, formData: FormData): Prom
   const { name, email, password } = parsed.data;
 
   // Same rules and messages as the sign-in link (CLAUDE.md rule 3).
-  if (!isCompanyEmail(email) && !isExemptEmail(email)) return { errors: { email: t.auth.freemail }, values };
+  if (!emailAllowed(email)) return { errors: { email: refusal(t) }, values };
   // Production only, like the other per-address limits (local and E2E runs share one IP).
   if (env.NODE_ENV === "production" && !takeRegistrationRequest(clientIp(await headers()), email)) {
     return { errors: { form: t.login.tooMany }, values };

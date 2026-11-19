@@ -9,10 +9,9 @@ import {
   deleteLockedRegistration,
 } from "@/db/queries/registrations";
 import { mayEnterBeta } from "@/lib/beta";
-import { isCompanyEmail } from "@/lib/freemail";
+import { emailAllowed } from "@/lib/allowed-email";
 import { MAX_PASSWORD, MAX_REGISTRATION_ATTEMPTS } from "@/lib/limits";
 import { safeNext } from "@/lib/safe-next";
-import { isExemptEmail } from "@/lib/superadmin";
 import { hashToken } from "@/lib/tokens";
 
 /** Source of users created by the confirm endpoint – the only one `user.validateUserInfo` admits. */
@@ -60,7 +59,7 @@ export const registrationPlugin = () =>
           if (!pending) throw fail("BAD_REQUEST", "INVALID_TOKEN");
           if (await ctx.context.internalAdapter.findUserByEmail(pending.email)) throw fail("CONFLICT", "ACCOUNT_EXISTS");
           // Checked at registration; again here, the beta may have closed in the meantime.
-          if (!isCompanyEmail(pending.email) && !isExemptEmail(pending.email)) throw fail("FORBIDDEN", "FREEMAIL_NOT_ALLOWED");
+          if (!emailAllowed(pending.email)) throw fail("FORBIDDEN", "FREEMAIL_NOT_ALLOWED");
           if (!(await mayEnterBeta(pending.email))) throw fail("FORBIDDEN", "BETA_CLOSED");
 
           // The inbox is verified by the link. The only path that creates users (validateUserInfo

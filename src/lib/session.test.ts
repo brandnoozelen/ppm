@@ -5,6 +5,8 @@ const getSessionMock = vi.fn();
 const hasPasswordMock = vi.fn();
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: (...a: unknown[]) => getSessionMock(...a) } } }));
 vi.mock("@/db/queries/credentials", () => ({ userHasPassword: (id: string) => hasPasswordMock(id) }));
+// Domain list of a company instance (ALLOWED_EMAIL_DOMAINS): here "firma.de" only.
+vi.mock("@/lib/allowed-email", () => ({ domainAllowed: (email: string) => email.endsWith("@firma.de") }));
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
 // redirect() throws in Next.js; the test records the target the same way.
 vi.mock("next/navigation", () => ({
@@ -79,6 +81,12 @@ describe("requireUser – every account has a password", () => {
     hasPasswordMock.mockResolvedValue(false);
     await expect(requireUser("/set-password", { allowWithoutPassword: true })).resolves.toEqual(user);
     expect(hasPasswordMock).not.toHaveBeenCalled();
+  });
+
+  it("treats a session of an address outside the domain list as signed out", async () => {
+    getSessionMock.mockResolvedValue({ user: { ...user, email: "a@andere.de" } });
+    hasPasswordMock.mockResolvedValue(true);
+    await expect(requireUser("/firma")).rejects.toThrow("REDIRECT /login?next=%2Ffirma");
   });
 
   it("returns the user once a password is set", async () => {

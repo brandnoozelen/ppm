@@ -4,14 +4,13 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createLabelAction } from "@/app/(app)/[workspace]/ticket-actions";
 import type { TicketSource } from "@/db/queries/integrations";
 import type { LabelRow } from "@/db/queries/labels";
-import type { ActivityRow, TicketRow } from "@/db/queries/tickets";
+import type { TicketRow } from "@/db/queries/tickets";
 import { Calendar, OpenOut } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/relative-time";
 import { useLocale, useT } from "@/lib/i18n/client";
-import type { Messages } from "@/lib/i18n/de";
-import { intlLocale, type Locale } from "@/lib/i18n/locale";
+import { describeTaskActivity } from "@/lib/activity-text";
 import { PROVIDER_NAMES } from "@/lib/integrations/providers";
 import { MAX_TITLE } from "@/lib/limits";
 import { PALETTE } from "@/lib/palette";
@@ -36,7 +35,7 @@ import dePriority from "@/lib/i18n/de/priority";
 import deProject from "@/lib/i18n/de/project";
 import deTicket from "@/lib/i18n/de/ticket";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
-import { isTicketType, type TicketType } from "@/lib/ticket-hierarchy";
+import type { TicketType } from "@/lib/ticket-hierarchy";
 
 const MESSAGES = { activity: deActivity, detail: deDetail, hierarchy: deHierarchy, list: deList, priority: dePriority, project: deProject, ticket: deTicket };
 
@@ -389,39 +388,6 @@ function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId
   );
 }
 
-function describe(a: ActivityRow, t: Pick<Messages, "activity" | "priority" | "hierarchy">, locale: Locale): string {
-  const p = a.payload as Record<string, unknown>;
-  const str = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : String(v));
-  switch (a.type) {
-    case "created": return t.activity.created;
-    case "title": return t.activity.title(str(p.to));
-    case "description": return t.activity.description;
-    case "status": return t.activity.status(str(p.from), str(p.to));
-    case "priority": return t.activity.priority(t.priority[(["none", "low", "medium", "high", "urgent"] as const)[Number(p.to)] ?? "none"]);
-    case "assignee": return p.to ? t.activity.assignee(str(p.to)) : t.activity.unassigned;
-    case "due": return p.to ? t.activity.due(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.dueRemoved;
-    case "start": return p.to ? t.activity.start(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.startRemoved;
-    case "field": {
-      const to = p.to === null || p.to === undefined ? null : p.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(p.to)) ? new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`)) : String(p.to);
-      return to === null ? t.activity.fieldCleared(str(p.field)) : t.activity.field(str(p.field), to);
-    }
-    case "list": return p.to ? t.activity.list(str(p.to)) : t.activity.listRemoved;
-    case "assignees": return t.activity.assignees((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
-    case "labels": return t.activity.labels((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
-    case "subtask_added": return t.activity.subtask_added(str(p.title));
-    case "subtask_done": return t.activity.subtask_done(str(p.title));
-    case "subtask_reopened": return t.activity.subtask_reopened(str(p.title));
-    case "subtask_removed": return t.activity.subtask_removed(str(p.title));
-    case "attachment_added": return t.activity.attachment_added(str(p.fileName));
-    case "attachment_removed": return t.activity.attachment_removed(str(p.fileName));
-    case "imported": return t.activity.imported(str(p.source), p.ref ? String(p.ref) : "");
-    case "type": return t.activity.type(isTicketType(p.from) ? t.hierarchy.types[p.from] : str(p.from), isTicketType(p.to) ? t.hierarchy.types[p.to] : str(p.to));
-    case "parent": return p.to ? t.activity.parent(str(p.to)) : t.activity.parentRemoved;
-    case "checklist_converted": return t.activity.checklist_converted(str(p.title), str(p.key));
-    default: return a.type;
-  }
-}
-
 function Activity({ workspaceId, ticketId }: { workspaceId: string; ticketId: string }) {
   const t = useT(MESSAGES);
   const locale = useLocale();
@@ -432,7 +398,7 @@ function Activity({ workspaceId, ticketId }: { workspaceId: string; ticketId: st
       <ol className="flex flex-col gap-1.5 border-l border-border pl-3 text-xs">
         {(data ?? []).map((a) => (
           <li key={a.id}>
-            <span className="font-medium">{a.actorName ?? t.activity.someone}</span> {describe(a, t, locale)}
+            <span className="font-medium">{a.actorName ?? t.activity.someone}</span> {describeTaskActivity(a, t, locale)}
             {a.via === "mcp" ? <span className="text-muted"> {t.activity.viaClaude}</span> : null}
             <span className="text-muted"> · <time dateTime={a.createdAt}>{relativeTime(a.createdAt, undefined, locale)}</time></span>
           </li>

@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { invitation, membership, user, workspace } from "@/db/schema";
 import { countSeats, type Role, type Tx } from "@/db/queries/workspaces";
+import { domainAllowed } from "@/lib/allowed-email";
 import { env } from "@/lib/env";
 import { getTOrDefault } from "@/lib/i18n/server";
 import { buttonMail, sendMail } from "@/lib/mail";
@@ -10,7 +11,8 @@ import { hashToken, newToken } from "@/lib/tokens";
 
 const INVITATION_TTL_DAYS = 7;
 
-export type InviteResult = { invited: string[]; alreadyMember: string[]; overLimit: string[] };
+/** `notAllowed`: outside the instance's domain list (ALLOWED_EMAIL_DOMAINS) – never invited. */
+export type InviteResult = { invited: string[]; alreadyMember: string[]; overLimit: string[]; notAllowed: string[] };
 export type InvitationMail = { email: string; token: string };
 
 /**
@@ -23,7 +25,7 @@ export async function createInvitations(
   input: { workspaceId: string; inviterId: string; emails: string[]; role: Exclude<Role, "owner"> },
 ): Promise<{ result: InviteResult; mails: InvitationMail[] }> {
   const emails = [...new Set(input.emails.map((e) => e.trim().toLowerCase()))];
-  const result: InviteResult = { invited: [], alreadyMember: [], overLimit: [] };
+  const result: InviteResult = { invited: [], alreadyMember: [], overLimit: [], notAllowed: [] };
   if (emails.length === 0) return { result, mails: [] };
 
   const members = await tx
@@ -44,6 +46,10 @@ export async function createInvitations(
   const mails: InvitationMail[] = [];
 
   for (const email of emails) {
+    if (!domainAllowed(email)) {
+      result.notAllowed.push(email);
+      continue;
+    }
     if (memberEmails.has(email)) {
       result.alreadyMember.push(email);
       continue;

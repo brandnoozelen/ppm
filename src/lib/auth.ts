@@ -11,11 +11,11 @@ import { revokeAllConnections } from "@/db/queries/connections";
 import { passwordStateByEmail, userHasPassword } from "@/db/queries/credentials";
 import { deletePendingForEmail } from "@/db/queries/registrations";
 import * as schema from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { env } from "@/lib/env";
 import { magicLinkConfirmUrl } from "@/lib/magic-link-url";
 import { closedMessage, mayEnterBeta } from "@/lib/beta";
-import { isCompanyEmail } from "@/lib/freemail";
-import { isExemptEmail } from "@/lib/superadmin";
+import { domainAllowed, emailAllowed, refusal } from "@/lib/allowed-email";
 import { MAX_NAME, MAX_PASSWORD, MIN_PASSWORD } from "@/lib/limits";
 import { setPasswordUrl } from "@/lib/password-gate";
 import { hashPassword, needsRehash, verifyPassword } from "@/lib/password-hash";
@@ -197,12 +197,18 @@ export const auth = betterAuth({
     // Friendly, early rejection before a mail is sent (CLAUDE.md rule 3).
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/sign-in/email") {
+        // Company instance with a domain list: other addresses never get in (ALLOWED_EMAIL_DOMAINS).
+        if (typeof ctx.body?.email === "string" && !domainAllowed(ctx.body.email)) {
+          throw new APIError("FORBIDDEN", { code: "DOMAIN_NOT_ALLOWED", message: refusal(await getTOrDefault()) });
+        }
         if (tooManyForEmail("sign-in", ctx.body?.email, SIGN_INS_PER_EMAIL)) {
           throw new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_ATTEMPTS", message: (await getTOrDefault()).login.tooMany });
         }
         return;
       }
       if (ctx.path === "/request-password-reset") {
+        // No reset mails for addresses outside the domain list (same answer as a sent mail).
+        if (typeof ctx.body?.email === "string" && !domainAllowed(ctx.body.email)) return ctx.json({ status: true });
         // Same answer as a sent mail: the response never reveals whether the address exists.
         if (tooManyForEmail("reset", ctx.body?.email, RESETS_PER_EMAIL)) return ctx.json({ status: true });
         return;
@@ -228,8 +234,8 @@ export const auth = betterAuth({
       if (ctx.path !== "/sign-in/magic-link") return;
       const t = await getTOrDefault();
       const email: unknown = ctx.body?.email;
-      if (typeof email !== "string" || !(isCompanyEmail(email) || isExemptEmail(email))) {
-        throw new APIError("BAD_REQUEST", { code: "FREEMAIL_NOT_ALLOWED", message: t.auth.freemail });
+      if (typeof email !== "string" || !emailAllowed(email)) {
+        throw new APIError("BAD_REQUEST", { code: "FREEMAIL_NOT_ALLOWED", message: refusal(t) });
       }
       if (!(await mayEnterBeta(email))) {
         throw new APIError("FORBIDDEN", { code: "BETA_CLOSED", message: closedMessage(t) });
@@ -257,11 +263,22 @@ export const auth = betterAuth({
     }),
   },
   databaseHooks: {
+    session: {
+      create: {
+        // Hard guard for every sign-in path (password, link, connector): no session for an address
+        // outside the domain list – also for accounts created before the list was set.
+        before: async (session) => {
+          if (!env.ALLOWED_EMAIL_DOMAINS.length) return;
+          const [row] = await db.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, session.userId)).limit(1);
+          if (!row || !domainAllowed(row.email)) return false;
+        },
+      },
+    },
     user: {
       create: {
         // Hard guard for every sign-up path.
         before: async (user) => {
-          if (!isCompanyEmail(user.email) && !isExemptEmail(user.email)) return false;
+          if (!emailAllowed(user.email)) return false;
           const name = (user.name || nameFromEmail(user.email)).trim().slice(0, MAX_NAME);
           return { data: { ...user, email: user.email.toLowerCase(), name } };
         },

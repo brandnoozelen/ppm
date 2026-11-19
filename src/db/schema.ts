@@ -643,14 +643,23 @@ export const activity = pgTable(
     workspaceId: uuid()
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
-    ticketId: uuid().references(() => ticket.id, { onDelete: "cascade" }),
+    // Change log (ADR 019): entries outlive their task – SET NULL instead of cascade.
+    ticketId: uuid().references(() => ticket.id, { onDelete: "set null" }),
     actorId: text().references(() => user.id, { onDelete: "set null" }),
+    /** Snapshot of the person's name (still shown after the account is gone). Filled by trigger. */
+    actorName: varchar({ length: 200 }),
+    /** What changed: "task" (ticket_id set) or space, status, group, folder, list, field, tag, member. */
+    entity: varchar({ length: 20 }).notNull().default("task"),
+    /** Space the change belongs to (no FK: the log outlives the space). Tasks: filled by trigger. */
+    projectId: uuid(),
+    /** Readable snapshot of what changed, e.g. "MKT-12 · Banner gestalten" or a space name. */
+    subject: varchar({ length: 600 }),
     type: varchar({ length: 50 }).notNull(),
     payload: jsonb().notNull().default({}),
     via: activityVia().notNull().default("web"),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.ticketId, t.createdAt), index().on(t.workspaceId, t.createdAt)],
+  (t) => [index().on(t.ticketId, t.createdAt), index().on(t.workspaceId, t.createdAt), index().on(t.workspaceId, t.projectId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------

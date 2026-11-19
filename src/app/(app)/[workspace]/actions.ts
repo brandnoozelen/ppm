@@ -7,7 +7,8 @@ import { z } from "zod";
 import { PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "@/lib/ticket-view";
 import { db } from "@/db/client";
 import { getPrefs, lastFolderSort, lastProjectSort, updatePrefs } from "@/db/queries/explorer";
-import { createFolder, deleteFolder, folderExists, moveFolder, renameFolder } from "@/db/queries/folders";
+import { createFolder, deleteFolder, folderExists, folderName as getExplorerFolderName, moveFolder, renameFolder } from "@/db/queries/folders";
+import { diff, logChange, spaceSnapshot } from "@/db/queries/change-log";
 import { createSavedView, deleteSavedView, type SavedViewRow } from "@/db/queries/views";
 import { markRead } from "@/db/queries/notifications";
 import {
@@ -61,7 +62,7 @@ export async function createProjectAction(_: FormState, formData: FormData): Pro
 
   const sort = keyBetween(await lastProjectSort(wsId, input.folderId), null);
   await db.transaction(async (tx) => {
-    await createProjectWithDefaults(tx, {
+    const { project: created } = await createProjectWithDefaults(tx, {
       workspaceId: wsId,
       name: input.name,
       key: input.key,
@@ -70,6 +71,7 @@ export async function createProjectAction(_: FormState, formData: FormData): Pro
       folderId: input.folderId,
       sort,
     }, await getLocale());
+    await logChange({ workspaceId: wsId, actorId: ctx.user.id, entity: "space", projectId: created.id, subject: input.name, type: "created", payload: { key: input.key } }, tx);
   });
   refresh(ctx.workspace.slug);
   redirect(`/${ctx.workspace.slug}/p/${input.key}`);
@@ -80,7 +82,10 @@ export async function updateProjectAction(_: FormState, formData: FormData): Pro
   const projectId = id.parse(formData.get("projectId"));
   const parsed = updateProjectSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: await fieldErrors(parsed.error) };
+  const before = await spaceSnapshot(ctx.workspace.id, projectId);
   await updateProject(ctx.workspace.id, projectId, parsed.data);
+  const changed = before ? diff(before, { ...parsed.data, icon: parsed.data.icon || null }, ["name", "color", "icon"]) : {};
+  if (before && Object.keys(changed).length) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "space", projectId, subject: parsed.data.name, type: "updated", payload: { changes: changed } });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -89,7 +94,9 @@ export async function setProjectArchivedAction(formData: FormData) {
   const ctx = await requireRole({ workspaceId: id.parse(formData.get("workspaceId")) }, "admin");
   const projectId = id.parse(formData.get("projectId"));
   const archived = formData.get("archived") === "true";
+  const before = await spaceSnapshot(ctx.workspace.id, projectId);
   await updateProject(ctx.workspace.id, projectId, { archivedAt: archived ? new Date() : null });
+  if (before) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "space", projectId, subject: before.name, type: archived ? "archived" : "restored" });
   refresh(ctx.workspace.slug);
   // Only the settings page form asks for a redirect; the sidebar shows an undo toast instead.
   if (archived && formData.get("redirect") === "true") redirect(`/${ctx.workspace.slug}`);
@@ -104,7 +111,13 @@ export async function moveProjectAction(input: z.input<typeof moveProjectInput>)
   if (!data.success) return { ok: false, error: t.common.invalidInput };
   const ctx = await requireMember({ workspaceId: data.data.workspaceId });
   if (data.data.folderId && !(await folderExists(ctx.workspace.id, data.data.folderId))) return { ok: false, error: t.explorer.folderGone };
+  const before = await spaceSnapshot(ctx.workspace.id, data.data.projectId);
   await updateProject(ctx.workspace.id, data.data.projectId, { folderId: data.data.folderId, sort: data.data.sort });
+  const after = await spaceSnapshot(ctx.workspace.id, data.data.projectId);
+  // Reordering alone is no change worth logging; another group is.
+  if (before && after && before.folder !== after.folder) {
+    await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "space", projectId: data.data.projectId, subject: before.name, type: "moved", payload: { from: before.folder, to: after.folder } });
+  }
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -119,6 +132,7 @@ export async function createFolderAction(_: FormState, formData: FormData): Prom
   if (!name.success) return { fieldErrors: { name: (await getT()).validation(name.error.issues[0]!.message) } };
   const sort = keyBetween(await lastFolderSort(ctx.workspace.id), null);
   const folder = await createFolder(ctx.workspace.id, name.data, sort);
+  await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "group", subject: name.data, type: "created" });
   const prefs = await getPrefs(ctx.workspace.id, ctx.user.id);
   await updatePrefs(ctx.workspace.id, ctx.user.id, { expandedFolders: [...prefs.expandedFolders, folder.id] });
   refresh(ctx.workspace.slug);
@@ -129,7 +143,10 @@ export async function renameFolderAction(_: FormState, formData: FormData): Prom
   const ctx = await requireMember({ workspaceId: id.parse(formData.get("workspaceId")) });
   const name = folderNameSchema.safeParse(formData.get("name"));
   if (!name.success) return { fieldErrors: { name: (await getT()).validation(name.error.issues[0]!.message) } };
-  await renameFolder(ctx.workspace.id, id.parse(formData.get("folderId")), name.data);
+  const folderId = id.parse(formData.get("folderId"));
+  const old = (await getExplorerFolderName(ctx.workspace.id, folderId)) ?? "";
+  await renameFolder(ctx.workspace.id, folderId, name.data);
+  if (old !== name.data) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "group", subject: name.data, type: "renamed", payload: { from: old, to: name.data } });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -138,7 +155,10 @@ export async function deleteFolderAction(input: { workspaceId: string; folderId:
   const t = await getT();
   const ctx = await requireMember({ workspaceId: id.parse(input.workspaceId) });
   if (!hasRole(ctx, "admin")) return { ok: false, error: t.members.noPermission };
-  await deleteFolder(ctx.workspace.id, id.parse(input.folderId));
+  const folderId = id.parse(input.folderId);
+  const old = await getExplorerFolderName(ctx.workspace.id, folderId);
+  await deleteFolder(ctx.workspace.id, folderId);
+  if (old !== null) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "group", subject: old, type: "deleted" });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -199,6 +219,7 @@ export async function createStatusAction(_: FormState, formData: FormData): Prom
   const before = firstDone > 0 ? statuses[firstDone - 1]!.sort : firstDone === 0 ? null : (statuses.at(-1)?.sort ?? null);
   const after = firstDone >= 0 ? statuses[firstDone]!.sort : null;
   await createStatus(ctx.workspace.id, project.id, { ...parsed.data, sort: keyBetween(before, after) });
+  await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "status", projectId: project.id, subject: parsed.data.name, type: "created", payload: { category: parsed.data.category } });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -216,6 +237,8 @@ export async function updateStatusAction(_: FormState, formData: FormData): Prom
     return { error: t.projectSettings.needsDone };
   }
   await updateStatus(ctx.workspace.id, statusId, parsed.data);
+  const changed = diff(target, parsed.data, ["name", "color", "category", "wipLimit"]);
+  if (Object.keys(changed).length) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "status", projectId: project.id, subject: parsed.data.name, type: "updated", payload: { changes: changed } });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
@@ -248,6 +271,7 @@ export async function deleteStatusAction(_: FormState, formData: FormData): Prom
   const moveTo = targetRaw && statuses.some((s) => s.id === targetRaw && s.id !== statusId) ? targetRaw : null;
   if (target.ticketCount > 0 && !moveTo) return { error: t.projectSettings.chooseTarget };
   await deleteStatus(ctx.workspace.id, project.id, statusId, moveTo);
+  await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "status", projectId: project.id, subject: target.name, type: "deleted", payload: { movedTo: statuses.find((s) => s.id === moveTo)?.name ?? null, tasks: target.ticketCount } });
   refresh(ctx.workspace.slug);
   return { ok: true };
 }
