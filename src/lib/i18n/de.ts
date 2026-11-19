@@ -58,6 +58,7 @@ import dePreferences from "./de/preferences";
 import deSettingsNav from "./de/settingsNav";
 import deFields from "./de/fields";
 import deLists from "./de/lists";
+import deChanges from "./de/changes";
 import deListForms from "./de/listForms";
 
 export const de = {
@@ -120,6 +121,7 @@ export const de = {
   settingsNav: deSettingsNav,
   fields: deFields,
   lists: deLists,
+  changes: deChanges,
   listForms: deListForms,
 } as const;
 

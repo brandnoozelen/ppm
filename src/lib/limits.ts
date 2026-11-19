@@ -33,6 +33,12 @@ export const MAX_FOLDERS_PER_SPACE = 200;
 export const MAX_LISTS_PER_SPACE = 500;
 export const MAX_LIST_NAME = 100;
 
+/** Change log (ADR 019): entries older than this are deleted (decided 19.11.2026: 2 years). */
+export const CHANGE_LOG_RETENTION_DAYS = 730;
+/** Rows per page of the change log; the CSV export has its own cap. */
+export const CHANGE_LOG_PAGE = 100;
+export const CHANGE_LOG_EXPORT_MAX = 50_000;
+
 /** Old in-database images (ADR 002) – still readable; new uploads go to the file store (ADR 012). */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024;
 /** One uploaded file (ADR 012, set 2026-11-18 for the ClickUp move: PDFs, Office files, videos). */

@@ -193,3 +193,12 @@ export async function listProjectTickets(workspaceId: string, projectId: string)
     .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.projectId, projectId)))
     .orderBy(asc(status.sort), asc(ticket.sort));
 }
+
+/** Every space of the workspace incl. archived ones, by name (change log filter and names). */
+export async function listProjectsBasic(workspaceId: string) {
+  return db
+    .select({ id: project.id, name: project.name, key: project.key, archived: sql<boolean>`${project.archivedAt} is not null` })
+    .from(project)
+    .where(eq(project.workspaceId, workspaceId))
+    .orderBy(asc(project.name));
+}

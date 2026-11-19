@@ -662,6 +662,13 @@ Caddy läuft, die App antwortet nicht.
 Die Adresse gehört zu keiner Domain in `BETA_ALLOWED_DOMAINS` und hat keine offene Einladung. Person
 einladen (Mitglieder) oder die Domain in `.env` ergänzen → `docker compose up -d`.
 
+### Nur eigene Domains zulassen (streng)
+
+`ALLOWED_EMAIL_DOMAINS=firma.de,tochter.de` in `.env` (danach `docker compose up -d`): Registrieren, Anmelden
+(auch per Link und über Claude/Connectoren), Passwort-Mails und Einladungen nur für diese Domains – ohne Ausnahme,
+auch nicht für Eingeladene, Tester oder Betreiber. Laufende Sitzungen anderer Adressen enden beim nächsten Aufruf.
+Meldung für alle anderen: „Hier können sich nur Adressen mit @firma.de, @tochter.de anmelden.“ (ADR 019)
+
 ### ClickUp-Abgleich hängt oder meldet Fehler
 
 - Integrationen → ClickUp: Status und **Protokoll** ansehen.

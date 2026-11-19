@@ -29,3 +29,9 @@ export async function folderExists(workspaceId: string, folderId: string) {
     .limit(1);
   return Boolean(row);
 }
+
+/** Name of a sidebar group, or null (change log). */
+export async function folderName(workspaceId: string, folderId: string): Promise<string | null> {
+  const [row] = await db.select({ name: folder.name }).from(folder).where(and(eq(folder.id, folderId), eq(folder.workspaceId, workspaceId))).limit(1);
+  return row?.name ?? null;
+}

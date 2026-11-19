@@ -69,4 +69,18 @@ test("folders and lists: create in the sidebar, add a task to a list, move it, d
   await expect(sidebar.getByRole("link", { name: /März/ })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("table", { name: /Aufgaben in/ }).getByText("Box März planen")).toBeVisible();
+
+  // The change log (ADR 019) shows who did it: folder, list, task – filterable, as CSV.
+  await page.goto(`${path}/settings/changes`);
+  await expect(page.getByRole("heading", { level: 1, name: "Änderungsprotokoll" })).toBeVisible();
+  const log = page.getByRole("table", { name: "Änderungsprotokoll" });
+  await expect(log.getByRole("row").filter({ hasText: "Boxen 2026 / März" }).filter({ hasText: "hat gelöscht" })).toBeVisible();
+  await expect(log.getByRole("row").filter({ hasText: "Box März planen" }).filter({ hasText: "hat die Aufgabe in die Liste „März“ verschoben" })).toBeVisible();
+  await expect(log.getByRole("row").filter({ hasText: "Boxen 2026" }).filter({ hasText: "hat angelegt" }).first()).toBeVisible();
+  await page.getByRole("combobox", { name: "Space" }).selectOption({ label: "Marketing" });
+  await page.getByRole("button", { name: "Anzeigen" }).click();
+  await expect(page).toHaveURL(/space=/);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Als CSV herunterladen" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^aenderungsprotokoll-.*\.csv$/);
+  await shot(page, "changes");
 });

@@ -13,6 +13,7 @@ export default {
   invited: (n: number) => (n === 1 ? "1 Einladung verschickt." : `${n} Einladungen verschickt.`),
   alreadyMember: (emails: string) => `Schon Mitglied: ${emails}.`,
   overLimit: (emails: string) => `Kein Platz mehr für: ${emails}.`,
+  notAllowed: (emails: string) => `Nicht eingeladen (Adresse nicht erlaubt): ${emails}.`,
   noPermission: "Dafür fehlen dir die Rechte.",
   tooManyInvites: "Gerade wurden sehr viele Einladungen verschickt. Bitte versuch es in einer Stunde noch einmal.",
   active: (n: number) => `Aktiv (${n})`,

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createLabel, deleteLabel, LabelError, updateLabel } from "@/db/queries/labels";
+import { createLabel, deleteLabel, LabelError, listLabels, updateLabel } from "@/db/queries/labels";
+import { diff, logChange } from "@/db/queries/change-log";
 import { requireMember, requireRole } from "@/lib/authz";
 import { getT } from "@/lib/i18n/server";
 import { labelSchema } from "@/lib/validation/ticket";
@@ -25,11 +26,14 @@ export async function updateLabelAction(_: LabelActionState, formData: FormData)
   const ctx = await requireRole({ workspaceId: ids.data.workspaceId }, "admin");
   const data = labelSchema.safeParse({ name: formData.get("name") ?? "", color: String(formData.get("color") ?? "").toUpperCase() });
   if (!data.success) return { error: t.validation(data.error.issues[0]?.message ?? t.common.invalidInput) };
+  const before = (await listLabels(ctx.workspace.id)).find((l) => l.id === ids.data.labelId);
   try {
     await updateLabel(ctx.workspace.id, ids.data.labelId, data.data);
   } catch (e) {
     return message(e);
   }
+  const changed = before ? diff(before, data.data, ["name", "color"]) : {};
+  if (Object.keys(changed).length) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "tag", subject: data.data.name, type: "updated", payload: { changes: changed } });
   revalidatePath(`/${ctx.workspace.slug}`, "layout");
   return { success: t.labels.saved };
 }
@@ -39,11 +43,13 @@ export async function deleteLabelAction(_: LabelActionState, formData: FormData)
   const ids = ref.safeParse({ workspaceId: formData.get("workspaceId"), labelId: formData.get("labelId") });
   if (!ids.success) return { error: t.common.invalidInput };
   const ctx = await requireRole({ workspaceId: ids.data.workspaceId }, "admin");
+  const before = (await listLabels(ctx.workspace.id)).find((l) => l.id === ids.data.labelId);
   try {
     await deleteLabel(ctx.workspace.id, ids.data.labelId);
   } catch (e) {
     return message(e);
   }
+  if (before) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "tag", subject: before.name, type: "deleted" });
   revalidatePath(`/${ctx.workspace.slug}`, "layout");
   return {};
 }

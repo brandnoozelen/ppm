@@ -24,7 +24,13 @@ export default async function SettingsLayout({ children, params }: Props) {
     ...(admin ? [{ href: `${base}/members`, label: t.shell.pages.members }] : []),
     { href: `${base}/tags`, label: t.shell.pages.labels },
     { href: `${base}/fields`, label: t.fields.nav },
-    ...(admin ? [{ href: `${base}/data`, label: t.shell.pages.dataNav }, { href: `${base}/integrations`, label: t.shell.pages.integrations }] : []),
+    ...(admin
+      ? [
+          { href: `${base}/data`, label: t.shell.pages.dataNav },
+          { href: `${base}/integrations`, label: t.shell.pages.integrations },
+          { href: `${base}/changes`, label: t.changes.nav },
+        ]
+      : []),
   ];
   return (
     <div className="flex flex-col">

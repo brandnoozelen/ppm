@@ -1,6 +1,7 @@
 export default {
   freemail:
     "Bitte nutze deine Firmen-E-Mail-Adresse. Adressen von Gmail, GMX, Web.de, Outlook & Co. sind nicht möglich – inhouseticket ist für Teams einer Firma gedacht.",
+  domainNotAllowed: (domains: string) => `Hier können sich nur Adressen mit ${domains} anmelden.`,
   invalidEmail: "Das sieht nicht nach einer gültigen E-Mail-Adresse aus.",
   betaClosed:
     "inhouseticket ist gerade in einer geschlossenen Beta. Du möchtest mitmachen? Schreib uns an hello@inhouseticket.com.",
