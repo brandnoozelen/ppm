@@ -72,6 +72,8 @@ export function groupTickets<T extends ListTicket>(
   opts: {
     groupBy: GroupBy;
     sortBy: SortBy;
+    /** Overrides sortBy (e.g. a custom field); ties keep the manual order. */
+    compare?: (a: T, b: T) => number;
     statuses: StatusOption[];
     members: Array<{ id: string; name: string }>;
     /** Needed for groupBy "label" (workspace labels, ADR 010). */
@@ -81,7 +83,7 @@ export function groupTickets<T extends ListTicket>(
   },
 ): Group<T>[] {
   const t = opts.t ?? { list: deList, priority: dePriority };
-  const sorted = sortTickets(tickets, opts.sortBy);
+  const sorted = opts.compare ? [...tickets].sort((a, b) => opts.compare!(a, b) || compareKeys(a.sort, b.sort)) : sortTickets(tickets, opts.sortBy);
   const doneIds = new Set(opts.statuses.filter((s) => s.category === "done").map((s) => s.id));
 
   const make = (defs: Array<{ key: string; label: string; color?: string; match: (t: T) => boolean }>, keepEmpty: boolean) =>

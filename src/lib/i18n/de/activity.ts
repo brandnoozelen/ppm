@@ -1,6 +1,6 @@
 export default {
   someone: "Jemand",
-  created: "hat das Ticket angelegt",
+  created: "hat die Aufgabe angelegt",
   title: (to: string) => `hat den Titel geändert in „${to}“`,
   description: "hat die Beschreibung geändert",
   status: (from: string, to: string) => `hat den Status von ${from} auf ${to} gesetzt`,
@@ -10,6 +10,8 @@ export default {
   due: (to: string) => `hat das Fälligkeitsdatum auf ${to} gesetzt`,
   dueRemoved: "hat das Fälligkeitsdatum entfernt",
   start: (to: string) => `hat den Start auf ${to} gesetzt`,
+  field: (field: string, to: string) => `hat „${field}“ auf „${to}“ gesetzt`,
+  fieldCleared: (field: string) => `hat „${field}“ geleert`,
   startRemoved: "hat den Start entfernt",
   assignees: (added: string[], removed: string[]) =>
     [added.length ? `weitere Personen hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
@@ -18,13 +20,13 @@ export default {
   subtask_reopened: (t: string) => `hat „${t}“ wieder geöffnet`,
   subtask_removed: (t: string) => `hat „${t}“ aus der Checkliste entfernt`,
   attachment_added: (f: string) => `hat ${f} angehängt`,
-  imported: (source: string, ref: string) => `hat das Ticket aus ${source} importiert${ref ? ` (${ref})` : ""}`,
+  imported: (source: string, ref: string) => `hat die Aufgabe aus ${source} importiert${ref ? ` (${ref})` : ""}`,
   attachment_removed: (f: string) => `hat ${f} entfernt`,
   labels: (added: string[], removed: string[]) =>
     [added.length ? `Tags hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
   type: (from: string, to: string) => `hat den Typ von ${from} auf ${to} geändert`,
-  parent: (to: string) => `hat das Ticket ${to} untergeordnet`,
-  parentRemoved: "hat das übergeordnete Ticket entfernt",
+  parent: (to: string) => `hat die Aufgabe ${to} untergeordnet`,
+  parentRemoved: "hat die übergeordnete Aufgabe entfernt",
   checklist_converted: (t: string, key: string) => `hat „${t}“ in die Unteraufgabe ${key} umgewandelt`,
   viaClaude: "(via Claude)",
 } as const;

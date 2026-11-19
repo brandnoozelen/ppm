@@ -170,7 +170,7 @@ export async function completeOwnerWizard(page: Page, workspaceName: string, opt
   await page.getByRole("radio", { name: opts.team ?? "Marketing" }).click();
   await page.getByRole("button", { name: "Weiter" }).click();
 
-  await expect(page.getByRole("heading", { name: "Wie möchtest du deine Tickets sehen?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wie möchtest du deine Aufgaben sehen?" })).toBeVisible();
   await page.getByRole("radio", { name: new RegExp(`^${opts.view ?? "Liste"}`) }).click();
   await page.getByRole("button", { name: "Weiter" }).click();
 
@@ -202,7 +202,7 @@ export async function completeJoinerWizard(page: Page, view: "Liste" | "Board" =
   await expect(page).toHaveURL(ONBOARDING_URL);
   await expect(page.getByRole("heading", { name: "Willkommen! Wie heißt du?" })).toBeVisible();
   await page.getByRole("button", { name: "Weiter" }).click();
-  await expect(page.getByRole("heading", { name: "Wie möchtest du deine Tickets sehen?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wie möchtest du deine Aufgaben sehen?" })).toBeVisible();
   await page.getByRole("radio", { name: new RegExp(`^${view}`) }).click();
   await page.getByRole("button", { name: "Los geht's" }).click();
   await page.waitForURL((url) => /^\/[a-z0-9-]+\/me$/.test(url.pathname));

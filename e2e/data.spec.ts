@@ -23,7 +23,7 @@ test("export as JSON and CSV, then the owner deletes the workspace", async ({ pa
   const csv = await page.request.get(`/api/w/${await page.evaluate(() => document.querySelector<HTMLAnchorElement>("a[href*='format=csv']")!.href.split("/api/w/")[1]!.split("/")[0])}/export?format=csv`);
   expect(csv.headers()["content-type"]).toContain("text/csv");
   const text = await csv.text();
-  expect(text.startsWith("﻿Key;Projekt;Titel;Status;Priorität")).toBe(true);
+  expect(text.startsWith("﻿ID;Space;Titel;Status;Priorität")).toBe(true);
   expect(text).toContain("MKT-1;Marketing;");
 
   // Not for other workspaces.

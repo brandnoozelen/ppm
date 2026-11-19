@@ -2,7 +2,7 @@ export default {
   title: "Mit Claude verbinden",
   navLabel: "Claude",
   intro:
-    "Mit einem persönlichen API-Token kann Claude (Claude Code oder Claude Desktop) in diesem Workspace Tickets lesen, anlegen und ändern – mit deinen Rechten. Änderungen erscheinen in der Aktivität mit „via Claude“.",
+    "Mit einem persönlichen API-Token kann Claude (Claude Code oder Claude Desktop) in diesem Workspace Aufgaben lesen, anlegen und ändern – mit deinen Rechten. Änderungen erscheinen in der Aktivität mit „via Claude“.",
   createTitle: "Neues Token",
   nameLabel: "Name des Tokens",
   namePlaceholder: "z. B. Claude Code Laptop",
@@ -38,7 +38,7 @@ export default {
   examplesTitle: "Beispiele",
   examples: [
     "Was ist bei mir diese Woche fällig?",
-    "Leg in MKT ein Ticket „Herbstkampagne briefen“ für Anna an, Priorität hoch, fällig Freitag.",
+    "Leg in MKT eine Aufgabe „Herbstkampagne briefen“ für Anna an, Priorität hoch, fällig Freitag.",
     "Wer im Team ist gerade überlastet?",
     "Setz MKT-12 auf Erledigt und schreib einen Kommentar, dass die Freigabe da ist.",
   ],

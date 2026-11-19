@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
 import { DEFAULT_TICKET_TYPE, isTicketType } from "@/lib/ticket-hierarchy";
+import { appliesTo, fieldValueText, type FieldValue } from "@/lib/custom-fields";
+import { listFields } from "@/db/queries/custom-fields";
 
 // Full data export of one workspace (KONZEPT §5: "Datenexport CSV/JSON pro Workspace").
 // Every query is scoped to the workspace id. Attachment bytes are not included (metadata only).
@@ -65,6 +67,20 @@ export async function exportWorkspace(workspaceId: string) {
     return out;
   };
   const labelsOf = byTicket(ticketLabels, (r) => r.name as string);
+  // Custom fields (ADR 017): per ticket as name → readable text, definitions at the top level.
+  const fieldDefs = await listFields(workspaceId);
+  const fieldRows = (await db.execute(sql`select v.ticket_id, v.field_id, v.value from ticket_field_value v where v.workspace_id = ${workspaceId}`)) as unknown as Array<Record<string, unknown>>;
+  const personIds = [...new Set(fieldRows.flatMap((r) => (Array.isArray(r.value) ? (r.value as string[]) : [])))];
+  const personNames = new Map<string, string>(
+    personIds.length ? ((await db.execute(sql`select id, name from "user" where id in (${sql.join(personIds.map((id) => sql`${id}`), sql`, `)})`)) as unknown as Array<{ id: string; name: string }>).map((u) => [u.id, u.name]) : [],
+  );
+  const fieldsOf = new Map<string, Record<string, string>>();
+  for (const r of fieldRows) {
+    const def = fieldDefs.find((f) => f.id === r.field_id);
+    if (!def) continue;
+    const text = fieldValueText(def, r.value as FieldValue, (id) => personNames.get(id) ?? "?");
+    if (text) fieldsOf.set(r.ticket_id as string, { ...(fieldsOf.get(r.ticket_id as string) ?? {}), [def.name]: text });
+  }
   const subtasksOf = byTicket(subtasks, (r) => ({ title: r.title, done: r.done }));
   const commentsOf = byTicket(comments, (r) => ({ author: r.author, body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at) }));
   const attachmentsOf = byTicket(attachments, (r) => ({ file_name: r.file_name, mime: r.mime, bytes: r.bytes, width: r.width, height: r.height, uploaded_by: r.uploaded_by, created_at: iso(r.created_at), data_base64: (r.data_base64 as string | null) ?? null, ...(r.data_base64 ? {} : { download: `/api/w/${workspaceId}/attachments/${String(r.key)}` }) }));
@@ -97,6 +113,7 @@ export async function exportWorkspace(workspaceId: string) {
     start_date: day(t.start_at),
     due_date: day(t.due_at),
     labels: labelsOf.get(t.id as string) ?? [],
+    fields: fieldsOf.get(t.id as string) ?? {},
     created_by: (t.created_by as string | null) ?? null,
     created_at: iso(t.created_at),
     updated_at: iso(t.updated_at),
@@ -130,6 +147,13 @@ export async function exportWorkspace(workspaceId: string) {
       tickets: ticketRows.filter((t) => t.project_id === p.id).map(withoutProjectId),
     })),
     labels: labels.map((l) => ({ name: l.name as string, color: l.color as string })),
+    custom_fields: fieldDefs.map((f) => ({
+      name: f.name,
+      type: f.type,
+      options: f.options.map((o) => ({ name: o.name, color: o.color })),
+      config: f.config,
+      spaces: f.spaceIds === null ? null : projects.filter((p) => appliesTo(f, p.id as string)).map((p) => p.key as string),
+    })),
     folders: folders.map((f) => f.name as string),
     saved_views: views.map((v) => ({ owner: v.owner as string, project: v.project as string, name: v.name as string, query: String((v.filters as { query?: unknown } | null)?.query ?? ""), created_at: iso(v.created_at) })),
     favorites: prefs
@@ -140,7 +164,7 @@ export async function exportWorkspace(workspaceId: string) {
 
 export type WorkspaceExport = Awaited<ReturnType<typeof exportWorkspace>>;
 
-export const TICKET_CSV_HEADER = ["Key", "Projekt", "Titel", "Status", "Priorität", "Zuständig", "Fällig", "Labels", "Unteraufgaben", "Kommentare", "Erstellt", "Geändert", "Erledigt", "Beschreibung", "Typ", "Übergeordnet", "Weitere Personen", "Start"] as const;
+export const TICKET_CSV_HEADER = ["ID", "Space", "Titel", "Status", "Priorität", "Zuständig", "Fällig", "Tags", "Unteraufgaben", "Kommentare", "Erstellt", "Geändert", "Erledigt", "Beschreibung", "Typ", "Übergeordnet", "Weitere Personen", "Start"] as const;
 
 /** One row per ticket for spreadsheets. */
 export function ticketCsvRows(data: WorkspaceExport) {

@@ -21,7 +21,7 @@ export default {
     claudeNav: "Claude",
     data: "Daten & Workspace",
     dataNav: "Daten",
-    import: "Projekte importieren",
+    import: "Importieren",
     integrations: "Integrationen",
     labels: "Tags",
     profile: "Profil",

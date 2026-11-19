@@ -60,13 +60,13 @@ describe("onboarding templates", () => {
     expect(buildTemplate("support", { locale: "de", view: "list", invited: false }).tickets[1]?.title).toBe("Ändere meinen Status per Klick");
     expect(board.tickets.map((t) => t.title)).toContain("Lade dein Team ein");
     expect(buildTemplate("support", { locale: "de", view: "board", invited: true }).tickets.map((t) => t.title)).not.toContain("Lade dein Team ein");
-    expect(board.tickets[2]?.subtasks).toEqual(["Esc schließt", "↑/↓ springt zum nächsten Ticket", "Cmd/Ctrl+K öffnet die Palette"]);
+    expect(board.tickets[2]?.subtasks).toEqual(["Esc schließt", "↑/↓ springt zur nächsten Aufgabe", "Cmd/Ctrl+K öffnet die Palette"]);
   });
 
   it("speaks English for English users", () => {
     const tpl = buildTemplate("marketing", { locale: "en", view: "board", invited: true });
     expect(tpl.statuses.map((s) => s.name)).toEqual(["Open", "In progress", "Review", "Done"]);
-    expect(tpl.tickets[0]?.title).toBe("Press C – and create your first own ticket");
+    expect(tpl.tickets[0]?.title).toBe("Press C – and create your first own task");
     expect(tpl.tickets.at(-1)?.title).toBe("Plan the November newsletter");
   });
 });

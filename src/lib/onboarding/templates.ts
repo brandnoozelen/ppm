@@ -102,7 +102,7 @@ export const TUTORIAL_LABEL = s("Tutorial", "Tutorial");
 
 const TUTORIAL = {
   create: {
-    title: s("Drück C – und leg dein erstes eigenes Ticket an", "Press C – and create your first own ticket"),
+    title: s("Drück C – und leg deine erste eigene Aufgabe an", "Press C – and create your first own task"),
     description: s(
       "Die Schnelleingabe versteht noch mehr: `Banner gestalten @name !hoch ^freitag` setzt Person, Priorität und Fälligkeit in einem Rutsch.",
       "Quick add understands more: `Design banner @name !high ^friday` sets person, priority and due date in one go.",
@@ -112,15 +112,15 @@ const TUTORIAL = {
   status: s("Ändere meinen Status per Klick", "Change my status with a click"),
   subtasks: {
     title: s("Öffne mich und hak die Checkliste ab", "Open me and tick off the checklist"),
-    items: [s("Esc schließt", "Esc closes"), s("↑/↓ springt zum nächsten Ticket", "↑/↓ jumps to the next ticket"), s("Cmd/Ctrl+K öffnet die Palette", "Cmd/Ctrl+K opens the palette")],
+    items: [s("Esc schließt", "Esc closes"), s("↑/↓ springt zur nächsten Aufgabe", "↑/↓ jumps to the next task"), s("Cmd/Ctrl+K öffnet die Palette", "Cmd/Ctrl+K opens the palette")],
   },
   invite: {
     title: s("Lade dein Team ein", "Invite your team"),
     description: s("Einstellungen → Mitglieder: Adressen einfügen, fertig. Bis zu 100 Personen, kostenlos.", "Settings → Members: paste addresses, done. Up to 100 people, free."),
   },
   cleanup: s(
-    "Alle Tutorial-Tickets tragen das Label „Tutorial“ – filtere danach und lösche sie gesammelt, wenn du sie nicht mehr brauchst.",
-    "All tutorial tickets carry the label “Tutorial” – filter by it and delete them in one go when you no longer need them.",
+    "Alle Tutorial-Aufgaben tragen das Tag „Tutorial“ – filtere danach und lösche sie gesammelt, wenn du sie nicht mehr brauchst.",
+    "All tutorial tasks carry the tag “Tutorial” – filter by it and delete them in one go when you no longer need them.",
   ),
 };
 

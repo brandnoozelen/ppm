@@ -56,6 +56,7 @@ import deLabels from "./de/labels";
 import deProfile from "./de/profile";
 import dePreferences from "./de/preferences";
 import deSettingsNav from "./de/settingsNav";
+import deFields from "./de/fields";
 
 export const de = {
   common: deCommon,
@@ -115,6 +116,7 @@ export const de = {
   profile: deProfile,
   preferences: dePreferences,
   settingsNav: deSettingsNav,
+  fields: deFields,
 } as const;
 
 /** Literal types widened to string, so other locales can follow the same shape. */

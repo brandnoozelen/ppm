@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import { useProjectInfo } from "./context";
-import { hasFilters, type Filters } from "./filters";
+import { fieldFilterParam, hasFilters, type Filters } from "./filters";
 import { priorityKey } from "./list-model";
 import { PriorityIcon } from "./pickers";
 import { TypeIcon } from "./type-icon";
@@ -47,7 +47,7 @@ const caret = <ChevronDown size={14} className="shrink-0" />;
 
 export function FilterBar({ id, filters, onChange, onApplyQuery, currentQuery, views, onViewsChange, shown, total }: Props) {
   const t = useT(MESSAGES);
-  const { members, labels, currentUserId, workspaceId, project } = useProjectInfo();
+  const { members, labels, fields, currentUserId, workspaceId, project } = useProjectInfo();
   const toast = useToast();
   const [, startTransition] = useTransition();
   const [naming, setNaming] = useState(false);
@@ -63,6 +63,19 @@ export function FilterBar({ id, filters, onChange, onApplyQuery, currentQuery, v
     onChange({ label: next.length ? next.join(",") : null });
   };
   const active = hasFilters(filters);
+  // Custom fields with fixed choices can be filtered (ADR 017): dropdown, labels, checkbox.
+  const filterable = fields.filter((f) => f.type === "select" || f.type === "multi_select" || f.type === "checkbox");
+  const chosenFields = filters.fields ?? {};
+  const fieldChips = Object.entries(chosenFields).flatMap(([fieldId, options]) => {
+    const field = fields.find((f) => f.id === fieldId);
+    return options.map((o) => ({ fieldId, option: o, text: t.filters.fieldChip(field?.name ?? "?", field?.type === "checkbox" ? t.filters.checked : (field?.options.find((x) => x.id === o)?.name ?? "?")) }));
+  });
+  const setFieldFilter = (fieldId: string, option: string, on: boolean) => {
+    const current = chosenFields[fieldId] ?? [];
+    const next = { ...chosenFields, [fieldId]: on ? [...new Set([...current, option])] : current.filter((x) => x !== option) };
+    if (next[fieldId]!.length === 0) delete next[fieldId];
+    onChange({ cf: fieldFilterParam(next) });
+  };
 
   function saveView() {
     const n = name.trim();
@@ -131,6 +144,38 @@ export function FilterBar({ id, filters, onChange, onApplyQuery, currentQuery, v
             ]}
           />
         ) : null}
+        {filterable.length > 0 ? (
+          <label className={cn(chip(fieldChips.length > 0), "pr-1")}>
+            <span className="sr-only">{t.filters.fieldFilter}</span>
+            <select
+              value=""
+              onChange={(e) => {
+                const [fieldId, option] = e.target.value.split("|");
+                if (fieldId && option) setFieldFilter(fieldId, option, true);
+              }}
+              className="max-w-44 bg-transparent text-[13px]"
+            >
+              <option value="">{t.filters.fieldFilterChoose}</option>
+              {filterable.map((f) => (
+                <optgroup key={f.id} label={f.name}>
+                  {f.type === "checkbox" ? (
+                    <option value={`${f.id}|1`}>{t.filters.fieldChip(f.name, t.filters.checked)}</option>
+                  ) : (
+                    f.options.map((o) => <option key={o.id} value={`${f.id}|${o.id}`}>{o.name}</option>)
+                  )}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {fieldChips.map((c) => (
+          <span key={`${c.fieldId}.${c.option}`} className={cn(chip(true), "pr-1")}>
+            {c.text}
+            <button type="button" onClick={() => setFieldFilter(c.fieldId, c.option, false)} aria-label={t.filters.removeFieldFilter(c.text)} className="rounded px-1 hover:bg-hover">
+              <Close size={12} />
+            </button>
+          </span>
+        ))}
         <label className="sr-only" htmlFor="filter-text">{t.filters.text}</label>
         <input
           id="filter-text"

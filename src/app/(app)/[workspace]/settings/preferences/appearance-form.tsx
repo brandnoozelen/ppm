@@ -142,8 +142,8 @@ export function AppearanceForm({ workspaceId, mode: initialMode, colors: initial
             <div className="flex w-36 flex-col gap-1.5 p-3 text-xs" style={{ backgroundColor: v["--sidebar"], color: v["--secondary"] }}>
               <span className="font-semibold" style={{ color: v["--text"] }}>{userName}</span>
               <span>Dashboard</span>
-              <span className="rounded px-1 font-semibold" style={{ backgroundColor: v["--content"], color: v["--accent-strong"] }}>Tickets</span>
-              <span style={{ color: v["--muted"] }}>Labels</span>
+              <span className="rounded px-1 font-semibold" style={{ backgroundColor: v["--content"], color: v["--accent-strong"] }}>Aufgaben</span>
+              <span style={{ color: v["--muted"] }}>Tags</span>
             </div>
             <div className="flex flex-1 flex-col gap-2 p-3 text-xs" style={{ color: v["--text"] }}>
               <div className="flex items-center justify-between gap-2">

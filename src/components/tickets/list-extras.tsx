@@ -1,5 +1,6 @@
 "use client";
 
+import type { FieldDef } from "@/lib/custom-fields";
 import { useState } from "react";
 import { ChevronDown, Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
@@ -70,7 +71,13 @@ export function ListOptions(props: {
   onShowSubtasks: (on: boolean) => void;
   hidden: ListColumn[];
   onHidden: (columns: ListColumn[]) => void;
+  /** Custom fields of the space; shown ones become extra columns (URL fields=…). */
+  fields?: FieldDef[];
+  shownFields?: string[];
+  onShownFields?: (ids: string[]) => void;
 }) {
+  const fields = props.fields ?? [];
+  const shown = props.shownFields ?? [];
   const t = useT(MESSAGES);
   // The toolbar wraps on narrower screens: when "Spalten" lands in the left half, a right-aligned
   // menu would reach under the sidebar – open it towards the right there.
@@ -92,7 +99,7 @@ export function ListOptions(props: {
           if (e.currentTarget.open) setAlignLeft(box.left + box.width / 2 < window.innerWidth / 2);
         }}
       >
-        <summary className={cn(props.chip(props.hidden.length > 0), "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+        <summary className={cn(props.chip(props.hidden.length > 0 || shown.length > 0), "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
           {t.list.columns}
           <ChevronDown size={14} />
         </summary>
@@ -109,6 +116,24 @@ export function ListOptions(props: {
               {COLUMN_LABEL(t, c)}
             </label>
           ))}
+          {fields.length > 0 ? (
+            <>
+              <span className="mt-2 text-xs font-semibold text-muted">{t.list.fieldColumns}</span>
+              <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+                {fields.map((f) => (
+                  <label key={f.id} className="flex items-center gap-2 text-[13px]">
+                    <input
+                      type="checkbox"
+                      checked={shown.includes(f.id)}
+                      onChange={(e) => props.onShownFields?.(e.target.checked ? [...shown, f.id] : shown.filter((x) => x !== f.id))}
+                      className="size-4 accent-[var(--accent)]"
+                    />
+                    {f.name}
+                  </label>
+                ))}
+              </div>
+            </>
+          ) : null}
         </fieldset>
       </details>
     </>

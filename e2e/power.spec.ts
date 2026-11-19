@@ -6,7 +6,7 @@ import { ticketSaved } from "./helpers/saved";
 async function openProject(page: Page, label: string) {
   const path = await createWorkspace(page, `lea.becker@${uniqueDomain(label)}`, `${label} GmbH`);
   await page.goto(`${path}/p/MKT`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   return path;
 }
 
@@ -48,7 +48,7 @@ test("command palette: search tickets by text and key, run actions", async ({ pa
 
 test("quick add understands @person !prio ^date", async ({ page }) => {
   await openProject(page, "quickparse");
-  const quick = page.getByRole("textbox", { name: /Neues Ticket/ });
+  const quick = page.getByRole("textbox", { name: /Neue Aufgabe/ });
   await quick.fill("Messe planen @lea !dringend ^morgen");
   await expect(page.getByText("Person: Lea Becker")).toBeVisible();
   await expect(page.getByText("Priorität: Dringend")).toBeVisible();
@@ -102,7 +102,7 @@ test("filters and saved views", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Hoch" }).click();
   await expect(page).toHaveURL(/priority=3/);
   await expect(rows).toHaveCount(1);
-  await expect(page.getByText("1 von 5 Tickets")).toBeVisible();
+  await expect(page.getByText("1 von 5 Aufgaben")).toBeVisible();
 
   await page.getByRole("button", { name: "Ansicht speichern", exact: true }).click();
   await page.getByRole("textbox", { name: "Name der Ansicht" }).fill("Wichtig");
@@ -111,7 +111,7 @@ test("filters and saved views", async ({ page }) => {
 
   await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
   await expect(rows).toHaveCount(5);
-  await page.getByRole("searchbox", { name: "Tickets filtern" }).fill("newsletter");
+  await page.getByRole("searchbox", { name: "Aufgaben filtern" }).fill("newsletter");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("MKT-5");
 

@@ -8,7 +8,7 @@ const card = (page: Page, key: string) => page.locator("[data-card]").filter({ h
 async function openBoard(page: Page, label: string) {
   const path = await createWorkspace(page, `kim@${uniqueDomain(label)}`, `${label} GmbH`);
   await page.goto(`${path}/p/MKT`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   await expect(async () => {
     await page.keyboard.press("b");
     await expect(page).toHaveURL(/view=board/, { timeout: 300 });
@@ -62,8 +62,8 @@ test("board shows columns and moves cards with the keyboard and the mouse", asyn
 
 test("quick add in a column, Enter opens the detail, L returns to the list", async ({ page }) => {
   await openBoard(page, "colquick");
-  await column(page, "Review").getByRole("button", { name: "Neues Ticket in Review" }).click();
-  const input = page.getByRole("textbox", { name: "Neues Ticket in Review" });
+  await column(page, "Review").getByRole("button", { name: "Neue Aufgabe in Review" }).click();
+  const input = page.getByRole("textbox", { name: "Neue Aufgabe in Review" });
   await input.fill("Freigabe Kampagne einholen");
   await input.press("Enter");
   await expect(column(page, "Review").getByText("MKT-6")).toBeVisible();
@@ -77,7 +77,7 @@ test("quick add in a column, Enter opens the detail, L returns to the list", asy
 
   await page.keyboard.press("l");
   await expect(page).not.toHaveURL(/view=board/);
-  await expect(page.getByRole("table", { name: /Tickets in/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: /Aufgaben in/ })).toBeVisible();
 });
 
 test("WIP limit warns when exceeded; confetti can be switched off", async ({ page }) => {

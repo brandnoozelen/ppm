@@ -15,7 +15,7 @@ test.setTimeout(240_000);
 const psql = (q: string) => execSync(`docker exec -i inhouseticket-db-1 psql -U inhouseticket -d inhouseticket -Atq`, { input: q }).toString().trim();
 
 async function quickAdd(page: Page, lines: string[]) {
-  const box = page.getByRole("textbox", { name: /Neues Ticket/ });
+  const box = page.getByRole("textbox", { name: /Neue Aufgabe/ });
   await waitForHydration(box);
   for (const line of lines) {
     await box.fill(line);
@@ -29,8 +29,8 @@ async function setStatus(page: Page, key: string, status: string) {
 }
 
 async function newProject(page: Page, name: string, key: string) {
-  await page.getByRole("complementary", { name: "Seitenleiste" }).getByRole("button", { name: "Neues Projekt" }).click();
-  const dialog = page.getByRole("dialog", { name: "Neues Projekt" });
+  await page.getByRole("complementary", { name: "Seitenleiste" }).getByRole("button", { name: "Neuer Space" }).click();
+  const dialog = page.getByRole("dialog", { name: "Neuer Space" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByRole("textbox", { name: "Kürzel" }).fill(key);
   await dialog.getByRole("button", { name: "Anlegen" }).click();

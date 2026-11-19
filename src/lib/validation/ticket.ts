@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_TITLE } from "@/lib/limits";
 import { TICKET_TYPES } from "@/lib/ticket-hierarchy";
+import { fieldValuesSchema } from "@/lib/validation/fields";
 
 export const PRIORITY_VALUES = [0, 1, 2, 3, 4] as const; // none, low, medium, high, urgent
 
@@ -61,6 +62,8 @@ export const ticketPatchSchema = z
     labelIds: z.array(z.uuid()).max(20),
     type: ticketTypeSchema,
     parentId: z.uuid().nullable(),
+    /** Custom field values (ADR 017): field id → value, null clears; checked per type on the server. */
+    fields: fieldValuesSchema,
     /** Fractional sort key (board/list drag & drop). */
     sort: z.string().min(1).max(200).regex(/^[0-9A-Za-z]+$/),
   })

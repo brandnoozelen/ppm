@@ -51,7 +51,7 @@ describe("completeOnboarding", () => {
     const tickets = await db.select().from(schema.ticket).where(eq(schema.ticket.projectId, project!.id)).orderBy(asc(schema.ticket.number));
     expect(tickets.map((t) => t.number)).toEqual([1, 2, 3, 4, 5]);
     expect(tickets.map((t) => t.title)).toEqual([
-      "Drück C – und leg dein erstes eigenes Ticket an",
+      "Drück C – und leg deine erste eigene Aufgabe an",
       "Zieh mich nach „In Bearbeitung“ →",
       "Öffne mich und hak die Checkliste ab",
       "Lade dein Team ein",
@@ -69,7 +69,7 @@ describe("completeOnboarding", () => {
     const tagged = await db.select().from(schema.ticketLabel).where(eq(schema.ticketLabel.labelId, tutorial.id));
     expect(tagged).toHaveLength(5);
     const subtasks = await db.select().from(schema.subtask).where(eq(schema.subtask.ticketId, tickets[2]!.id)).orderBy(asc(schema.subtask.sort));
-    expect(subtasks.map((s) => s.title)).toEqual(["Esc schließt", "↑/↓ springt zum nächsten Ticket", "Cmd/Ctrl+K öffnet die Palette"]);
+    expect(subtasks.map((s) => s.title)).toEqual(["Esc schließt", "↑/↓ springt zur nächsten Aufgabe", "Cmd/Ctrl+K öffnet die Palette"]);
 
     const [ws] = await db.select().from(schema.workspace).where(eq(schema.workspace.id, a.wsId));
     const [person] = await db.select().from(schema.user).where(eq(schema.user.id, a.userId));

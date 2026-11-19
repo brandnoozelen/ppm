@@ -11,6 +11,7 @@ import { useProjectInfo } from "./context";
 import { ExtraAssigneeStack } from "./people-parts";
 import { AddTicketRow } from "./list-extras";
 import type { ListColumn } from "./list-columns";
+import { fieldValueText, type FieldDef, type FieldValue } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
 import { AssigneePicker, DueDateInput, PriorityPicker, StatusPicker } from "./pickers";
 import { DueValue, PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
@@ -35,6 +36,8 @@ type Props = {
   openTicketId: string | null;
   /** Columns the person switched off. */
   hidden?: readonly ListColumn[];
+  /** Custom fields shown as extra columns (read-only here; edited in the opened task). */
+  fieldColumns?: FieldDef[];
   /** Status grouping only: "+ Ticket hinzufügen" at the end of each group. */
   onAddToGroup?: (statusId: string, title: string) => void;
   /** Unfold the subtasks under each ticket that has some. */
@@ -45,7 +48,7 @@ type Props = {
  * The list (Redesign X2, like emuchat): grouped, each group header with its colored label, the count
  * and a collapse toggle; 40 px rows with only a subtle bottom line; values are borderless chips.
  */
-export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], onAddToGroup, showSubtasks }: Props) {
+export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, showSubtasks }: Props) {
   const t = useT(MESSAGES);
   const tl = t.list; // `t` is the ticket inside the row loop
   const tm = t.meta;
@@ -57,7 +60,8 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   const show = (c: ListColumn) => !hidden.includes(c);
   const dataCols = (["status", "assignee", "due", "priority", "comments"] as const).filter(show);
   // Everything after the checkbox: key, title and the visible data columns.
-  const span = 2 + dataCols.length;
+  const span = 2 + dataCols.length + fieldColumns.length;
+  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const head = "py-2 text-left text-xs font-medium text-muted";
 
   /** The group's label in the look of its values: status label, priority flag, person. */
@@ -95,6 +99,9 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
             {show("due") ? <th scope="col" className={cn(head, "hidden w-32 md:table-cell")}>{t.list.colDue}</th> : null}
             {show("priority") ? <th scope="col" className={cn(head, "hidden w-32 md:table-cell")}>{t.project.colPriority}</th> : null}
             {show("comments") ? <th scope="col" className={cn(head, "hidden w-24 pr-2 text-right md:table-cell")}>{t.list.colComments}</th> : null}
+            {fieldColumns.map((f) => (
+              <th key={f.id} scope="col" className={cn(head, "hidden max-w-48 truncate pr-2 md:table-cell")} title={f.name}>{f.name}</th>
+            ))}
           </tr>
         </thead>
         {groups.map((g) => {
@@ -212,7 +219,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                             {pending ? null : <MobileMeta ticket={t} today={today} done={done} />}
                           </td>
                           {pending ? (
-                            dataCols.length > 0 ? <td colSpan={dataCols.length} className="hidden py-1 text-xs text-muted md:table-cell">{tl.saving}</td> : null
+                            dataCols.length + fieldColumns.length > 0 ? <td colSpan={dataCols.length + fieldColumns.length} className="hidden py-1 text-xs text-muted md:table-cell">{tl.saving}</td> : null
                           ) : (
                             <>
                               {show("status") ? <td className="hidden py-1 pr-2 md:table-cell"><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td> : null}
@@ -232,6 +239,11 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                                   )}
                                 </td>
                               ) : null}
+                              {fieldColumns.map((f) => (
+                                <td key={f.id} className="hidden max-w-48 py-1 pr-2 text-xs md:table-cell">
+                                  <FieldCell field={f} value={t.fields[f.id]} nameOf={nameOf} />
+                                </td>
+                              ))}
                             </>
                           )}
                         </tr>
@@ -260,5 +272,18 @@ function MobileMeta({ ticket, today, done }: { ticket: TicketRow; today: string;
       <ExtraAssigneeStack ids={ticket.extraAssigneeIds} />
       {ticket.dueDate ? <DueValue date={ticket.dueDate} today={today} done={done} /> : null}
     </div>
+  );
+}
+
+/** A custom field value in a list cell: the option's color dot for dropdowns, otherwise text. */
+function FieldCell({ field, value, nameOf }: { field: FieldDef; value: FieldValue | undefined; nameOf: (id: string) => string }) {
+  const text = fieldValueText(field, value, nameOf);
+  if (!text) return <span aria-hidden className="text-muted">–</span>;
+  const option = field.type === "select" ? field.options.find((o) => o.id === value) : undefined;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={text}>
+      {option ? <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: option.color }} /> : null}
+      <span className="truncate">{text}</span>
+    </span>
   );
 }

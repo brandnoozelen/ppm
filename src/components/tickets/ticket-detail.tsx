@@ -25,6 +25,7 @@ import { Attachments } from "./attachments";
 import { Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields } from "./hierarchy-parts";
 import { ExtraAssignees } from "./people-parts";
+import { CustomFieldRows } from "./custom-fields";
 import { usePartActions, useParts } from "./use-parts";
 import { useActivity } from "./use-tickets";
 import deActivity from "@/lib/i18n/de/activity";
@@ -275,6 +276,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
               onCreated={onLabelCreated}
             />
           </dd>
+          <CustomFieldRows ticket={ticket} ticketKey={key} onPatch={onPatch} />
         </dl>
 
         <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
@@ -397,6 +399,10 @@ function describe(a: ActivityRow, t: Pick<Messages, "activity" | "priority" | "h
     case "assignee": return p.to ? t.activity.assignee(str(p.to)) : t.activity.unassigned;
     case "due": return p.to ? t.activity.due(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.dueRemoved;
     case "start": return p.to ? t.activity.start(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.startRemoved;
+    case "field": {
+      const to = p.to === null || p.to === undefined ? null : p.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(p.to)) ? new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`)) : String(p.to);
+      return to === null ? t.activity.fieldCleared(str(p.field)) : t.activity.field(str(p.field), to);
+    }
     case "assignees": return t.activity.assignees((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "labels": return t.activity.labels((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "subtask_added": return t.activity.subtask_added(str(p.title));

@@ -436,6 +436,71 @@ export const ticketAssignee = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Custom fields (ADR 017) – "Benutzerdefinierte Felder" as in ClickUp
+// ---------------------------------------------------------------------------
+
+export const customFieldType = pgEnum("custom_field_type", ["text", "number", "date", "checkbox", "url", "select", "multi_select", "people"]);
+
+/** A field of the workspace; names unique ignoring case. Options: [{ id, name, color }] (select types). */
+export const customField = pgTable(
+  "custom_field",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: varchar({ length: 100 }).notNull(),
+    type: customFieldType().notNull(),
+    options: jsonb().notNull().default([]),
+    /** Number fields: { unit?, decimals? }. */
+    config: jsonb().notNull().default({}),
+    /** true: valid in every space; false: only in the spaces of custom_field_space. */
+    allSpaces: boolean().notNull().default(true),
+    sort: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("custom_field_workspace_name_ci").on(t.workspaceId, sql`lower(${t.name})`),
+    unique().on(t.id, t.workspaceId),
+    check("custom_field_options_array", sql`jsonb_typeof(${t.options}) = 'array'`),
+  ],
+);
+
+/** Spaces (projects) a field is limited to when custom_field.all_spaces is false. */
+export const customFieldSpace = pgTable(
+  "custom_field_space",
+  {
+    fieldId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.fieldId, t.projectId] }),
+    foreignKey({ columns: [t.fieldId, t.workspaceId], foreignColumns: [customField.id, customField.workspaceId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.projectId, t.workspaceId], foreignColumns: [project.id, project.workspaceId] }).onDelete("cascade"),
+    index().on(t.projectId),
+  ],
+);
+
+/** One value per ticket and field; no row = empty. Shape per type: src/lib/custom-fields.ts. */
+export const ticketFieldValue = pgTable(
+  "ticket_field_value",
+  {
+    ticketId: uuid().notNull(),
+    fieldId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+    value: jsonb().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.fieldId] }),
+    foreignKey({ columns: [t.ticketId, t.workspaceId], foreignColumns: [ticket.id, ticket.workspaceId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.fieldId, t.workspaceId], foreignColumns: [customField.id, customField.workspaceId] }).onDelete("cascade"),
+    index().on(t.fieldId),
+  ],
+);
+
 export const subtask = pgTable(
   "subtask",
   {

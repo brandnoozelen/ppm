@@ -2,6 +2,6 @@ export default {
   title: "Meine Aufgaben",
   titleOf: (name: string) => `Aufgaben von ${name}`,
   empty: "Nichts offen, das dir zugewiesen ist. 🎉",
-  emptyOther: "Keine offenen Tickets zugewiesen.",
-  count: (n: number) => (n === 1 ? "1 offenes Ticket in allen Projekten" : `${n} offene Tickets in allen Projekten`),
+  emptyOther: "Keine offenen Aufgaben zugewiesen.",
+  count: (n: number) => (n === 1 ? "1 offene Aufgabe in allen Spaces" : `${n} offene Aufgaben in allen Spaces`),
 } as const;

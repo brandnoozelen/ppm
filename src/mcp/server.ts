@@ -5,6 +5,8 @@ import { getDashboard, loadLevel } from "@/db/queries/dashboard";
 import { getExplorer } from "@/db/queries/explorer";
 import { createComment, createSubtask, listSubtasks, PartError, updateSubtask } from "@/db/queries/ticket-parts";
 import { createTicket, TicketError, updateTicket, type Actor } from "@/db/queries/tickets";
+import { FieldError, fieldValuesByName } from "@/db/queries/custom-fields";
+import deFields from "@/lib/i18n/de/fields";
 import { todayInBerlin } from "@/components/tickets/list-model";
 import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE, MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
 import { TICKET_TYPES, type TicketType } from "@/lib/ticket-hierarchy";
@@ -26,7 +28,8 @@ async function run(fn: () => Promise<Result>): Promise<Result> {
   } catch (e) {
     const message =
       e instanceof ToolInputError ? e.message
-      : e instanceof TicketError ? (({ not_found: "Nicht gefunden.", invalid_status: "Ungültiger Status.", invalid_assignee: "Diese Person ist kein aktives Mitglied.", invalid_label: "Ungültiges Tag.", project_archived: "Das Projekt ist archiviert." } as Partial<Record<string, string>>)[e.code] ?? deTickets.errors[e.code])
+      : e instanceof FieldError ? `${deFields.errors[e.code]}${e.field ? ` (${e.field})` : ""}`
+      : e instanceof TicketError ? (({ not_found: "Nicht gefunden.", invalid_status: "Ungültiger Status.", invalid_assignee: "Diese Person ist kein aktives Mitglied.", invalid_label: "Ungültiges Tag.", project_archived: "Der Space ist archiviert." } as Partial<Record<string, string>>)[e.code] ?? deTickets.errors[e.code])
       : e instanceof PartError ? ({ not_found: "Nicht gefunden.", max_subtasks: `Höchstens ${MAX_SUBTASKS} Punkte pro Checkliste.`, max_attachments: "Zu viele Anhänge.", too_large: "Zu groß.", invalid_image: "Kein gültiges Bild.", type_not_allowed: "Dateityp nicht erlaubt.", disk_full: "Speicher voll.", forbidden: "Keine Berechtigung." } as const)[e.code]
       : null;
     if (message) return { content: [{ type: "text", text: `Fehler: ${message}` }], isError: true };
@@ -39,13 +42,16 @@ const priorityInput = z
   .union([z.enum(["keine", "niedrig", "mittel", "hoch", "dringend", "none", "low", "medium", "high", "urgent"]), z.number().int().min(0).max(4)])
   .describe('Priorität: "dringend", "hoch", "mittel", "niedrig" oder "keine" (alternativ 4–0)');
 const dateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Datum im Format YYYY-MM-DD");
-const keyInput = z.string().min(3).max(25).describe('Ticket-Key, z. B. "MKT-12"');
+const keyInput = z.string().min(3).max(25).describe('Aufgaben-ID, z. B. "MKT-12"');
 const typeInput = z
   .enum(TICKET_TYPES)
-  .describe('Tickettyp: "epic", "story", "task" (Aufgabe) oder "subtask" (Unteraufgabe). Epic hat keine Eltern; Story/Aufgabe optional ein Epic; Unteraufgabe braucht eine Story oder Aufgabe.');
+  .describe('Aufgabentyp: "epic", "story", "task" (Aufgabe) oder "subtask" (Unteraufgabe). Epic hat keine Eltern; Story/Aufgabe optional ein Epic; Unteraufgabe braucht eine Story oder Aufgabe.');
 const parentInput = z
   .union([z.number().int().min(1), z.string().min(1).max(25)])
-  .describe('Übergeordnetes Ticket im selben Projekt: Ticketnummer (z. B. 12) oder Key ("MKT-12")');
+  .describe('Übergeordnete Aufgabe im selben Space: Aufgabennummer (z. B. 12) oder ID ("MKT-12")');
+const fieldsInput = z
+  .record(z.string().max(100), z.union([z.string().max(5000), z.number(), z.boolean(), z.array(z.string().max(200)).max(300), z.null()]))
+  .describe('Benutzerdefinierte Felder nach Name, z. B. {"Monat": "März", "Produkt": ["Chips", "Saft"], "UVP": 3.49, "Beitragsdatum": "2026-03-01"}. Dropdown/Labels per Optionsname, Personen per E-Mail oder Name, null leert das Feld. Welche Felder es gibt, zeigt inhouseticket_get_ticket.');
 const typeName = (type: TicketType) => deHierarchy.types[type];
 
 function ticketLine(t: { key: string; type: TicketType; title: string; status: string; priority: string; assignee: string | null; due_date: string | null }) {
@@ -59,8 +65,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
   server.registerTool(
     "inhouseticket_list_projects",
     {
-      title: "Projekte auflisten",
-      description: "Listet alle aktiven Projekte des Workspaces mit Kürzel (für Ticket-Keys) und Anzahl offener Tickets.",
+      title: "Spaces auflisten",
+      description: "Listet alle aktiven Spaces (früher „Projekte“) des Workspaces mit Kürzel (für Aufgaben-IDs) und Anzahl offener Aufgaben.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -68,7 +74,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
       run(async () => {
         const { projects } = await getExplorer(ws, actor.userId);
         const list = projects.map((p) => ({ key: p.key, name: p.name, open_tickets: p.openCount }));
-        const text = list.length ? list.map((p) => `- **${p.key}** ${p.name} (${p.open_tickets} offen)`).join("\n") : "Keine Projekte.";
+        const text = list.length ? list.map((p) => `- **${p.key}** ${p.name} (${p.open_tickets} offen)`).join("\n") : "Keine Spaces.";
         return ok(text, { projects: list });
       }),
   );
@@ -76,17 +82,17 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
   server.registerTool(
     "inhouseticket_search_tickets",
     {
-      title: "Tickets suchen",
+      title: "Aufgaben suchen",
       description:
-        "Sucht Tickets im Workspace. Alle Filter optional und kombinierbar. Ohne include_done werden erledigte Tickets ausgelassen. Sortiert nach Fälligkeit, dann Priorität. Paginierung über limit/offset.",
+        "Sucht Aufgaben im Workspace. Alle Filter optional und kombinierbar. Ohne include_done werden erledigte Aufgaben ausgelassen. Sortiert nach Fälligkeit, dann Priorität. Paginierung über limit/offset.",
       inputSchema: {
         query: z.string().max(200).optional().describe("Text in Titel oder Beschreibung"),
-        project_key: z.string().max(10).optional().describe('Projektkürzel, z. B. "MKT"'),
+        project_key: z.string().max(10).optional().describe('Kürzel des Space, z. B. "MKT"'),
         status: z.string().max(50).optional().describe('Statusname, z. B. "In Arbeit"'),
         priority: priorityInput.optional(),
         assignee: z.string().max(200).optional().describe('"me", E-Mail oder Name; "none" für nicht zugewiesen'),
-        due_before: dateInput.optional().describe("Nur Tickets, die spätestens an diesem Datum fällig sind (YYYY-MM-DD)"),
-        include_done: z.boolean().optional().describe("Auch erledigte Tickets einbeziehen"),
+        due_before: dateInput.optional().describe("Nur Aufgaben, die spätestens an diesem Datum fällig sind (YYYY-MM-DD)"),
+        include_done: z.boolean().optional().describe("Auch erledigte Aufgaben einbeziehen"),
         type: typeInput.optional(),
         limit: z.number().int().min(1).max(50).default(20),
         offset: z.number().int().min(0).default(0),
@@ -112,7 +118,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         const hasMore = args.offset + res.tickets.length < res.total;
         const text = res.tickets.length
           ? `${res.total} Treffer${hasMore ? ` (zeige ${args.offset + 1}–${args.offset + res.tickets.length}, weitere mit offset=${args.offset + res.tickets.length})` : ""}:\n${res.tickets.map(ticketLine).join("\n")}`
-          : "Keine Tickets gefunden.";
+          : "Keine Aufgaben gefunden.";
         return ok(text, { total: res.total, count: res.tickets.length, offset: args.offset, has_more: hasMore, next_offset: hasMore ? args.offset + res.tickets.length : null, tickets: res.tickets });
       }),
   );
@@ -120,8 +126,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
   server.registerTool(
     "inhouseticket_get_ticket",
     {
-      title: "Ticket lesen",
-      description: "Liefert ein Ticket mit Typ, übergeordnetem Ticket, untergeordneten Tickets, Beschreibung, Status, Priorität, Person, Fälligkeit, Tags, Checkliste und den letzten 20 Kommentaren.",
+      title: "Aufgabe lesen",
+      description: "Liefert eine Aufgabe mit Typ, übergeordneter Aufgabe, untergeordneten Aufgaben, Beschreibung, Status, Priorität, Person, Fälligkeit, Tags, benutzerdefinierten Feldern, Checkliste und den letzten 20 Kommentaren.",
       inputSchema: { key: keyInput },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -132,8 +138,9 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         const lines = [
           `# ${t.key}: ${t.title}`,
           `Typ: ${typeName(t.type)}${t.parent ? ` · Übergeordnet: ${t.parent.key} ${t.parent.title}` : ""}`,
-          `Projekt: ${t.project} · Status: ${t.status} · Priorität: ${t.priority} · Person: ${t.assignee ?? "nicht zugewiesen"}${t.further_people.length ? ` · Weitere Personen: ${t.further_people.join(", ")}` : ""}${t.start_date ? ` · Start: ${t.start_date}` : ""} · Fällig: ${t.due_date ?? "–"}`,
+          `Space: ${t.project} · Status: ${t.status} · Priorität: ${t.priority} · Person: ${t.assignee ?? "nicht zugewiesen"}${t.further_people.length ? ` · Weitere Personen: ${t.further_people.join(", ")}` : ""}${t.start_date ? ` · Start: ${t.start_date}` : ""} · Fällig: ${t.due_date ?? "–"}`,
           t.labels.length ? `Tags: ${t.labels.join(", ")}` : "",
+          t.fields.length ? `Felder: ${t.fields.map((f) => `${f.name}: ${f.value}`).join(" · ")}` : "",
           "",
           t.description ? t.description : "_Keine Beschreibung._",
           t.children.length
@@ -149,10 +156,10 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
   server.registerTool(
     "inhouseticket_create_ticket",
     {
-      title: "Ticket anlegen",
-      description: `Legt ein Ticket in einem Projekt an, optional mit Typ (Epic, Story, Aufgabe, Unteraufgabe), übergeordnetem Ticket, Beschreibung, Status, Priorität, Person, Fälligkeit und bis zu ${MAX_SUBTASKS} Checklistenpunkten. Gibt den neuen Key zurück.`,
+      title: "Aufgabe anlegen",
+      description: `Legt eine Aufgabe in einem Space an, optional mit Typ (Epic, Story, Aufgabe, Unteraufgabe), übergeordneter Aufgabe, Beschreibung, Status, Priorität, Person, Fälligkeit, benutzerdefinierten Feldern (fields) und bis zu ${MAX_SUBTASKS} Checklistenpunkten. Gibt die neue Aufgaben-ID zurück.`,
       inputSchema: {
-        project_key: z.string().max(10).describe('Projektkürzel, z. B. "MKT"'),
+        project_key: z.string().max(10).describe('Kürzel des Space, z. B. "MKT"'),
         title: z.string().min(1).max(MAX_TITLE),
         description: z.string().max(MAX_DESCRIPTION).optional().describe("Leichtes Markdown erlaubt"),
         status: z.string().max(50).optional().describe("Statusname; ohne Angabe der erste offene Status"),
@@ -161,9 +168,10 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         further_people: z.array(z.string().max(200)).max(MAX_EXTRA_ASSIGNEES).optional().describe("Weitere Personen neben der Hauptperson (\"me\", E-Mail oder Name)"),
         start_date: dateInput.optional(),
         due_date: dateInput.optional(),
-        subtasks: z.array(z.string().min(1).max(MAX_TITLE)).max(MAX_SUBTASKS).optional().describe("Checklistenpunkte (Text zum Abhaken, keine eigenen Tickets)"),
-        type: typeInput.optional().describe('Tickettyp, Standard "task" (Aufgabe)'),
+        subtasks: z.array(z.string().min(1).max(MAX_TITLE)).max(MAX_SUBTASKS).optional().describe("Checklistenpunkte (Text zum Abhaken, keine eigenen Aufgaben)"),
+        type: typeInput.optional().describe('Aufgabentyp, Standard "task" (Aufgabe)'),
         parent_number: parentInput.optional(),
+        fields: fieldsInput.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -186,6 +194,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
           dueDate: args.due_date,
         });
         if (args.description?.trim()) await updateTicket(actor, created.id, { description: args.description });
+        if (args.fields && Object.keys(args.fields).length) await updateTicket(actor, created.id, { fields: await fieldValuesByName(ws, p.id, args.fields, (who) => resolveMember(ws, who, actor.userId)) });
         for (const s of args.subtasks ?? []) await createSubtask(actor, created.id, s.trim());
         const key = `${p.key}-${created.number}`;
         const d = await ticketDetail(ws, created.id);
@@ -196,8 +205,8 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
   server.registerTool(
     "inhouseticket_update_ticket",
     {
-      title: "Ticket ändern",
-      description: "Ändert Titel, Beschreibung, Status, Priorität, Person, weitere Personen, Start, Fälligkeit, Typ oder übergeordnetes Ticket. Nur angegebene Felder ändern sich. assignee, start_date, due_date bzw. parent_number = null entfernt den Wert; further_people ersetzt die Liste ([] leert sie).",
+      title: "Aufgabe ändern",
+      description: "Ändert Titel, Beschreibung, Status, Priorität, Person, weitere Personen, Start, Fälligkeit, Typ, übergeordnete Aufgabe oder benutzerdefinierte Felder (fields). Nur angegebene Felder ändern sich. assignee, start_date, due_date bzw. parent_number = null entfernt den Wert; further_people ersetzt die Liste ([] leert sie).",
       inputSchema: {
         key: keyInput,
         title: z.string().min(1).max(MAX_TITLE).optional(),
@@ -210,6 +219,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         due_date: dateInput.nullable().optional(),
         type: typeInput.optional(),
         parent_number: parentInput.nullable().optional(),
+        fields: fieldsInput.optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -227,6 +237,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
         if (args.due_date !== undefined) patch.dueDate = args.due_date;
         if (args.type !== undefined) patch.type = args.type;
         if (args.parent_number !== undefined) patch.parentId = await resolveParent(ws, t.projectId, t.projectKey, args.parent_number);
+        if (args.fields && Object.keys(args.fields).length) patch.fields = await fieldValuesByName(ws, t.projectId, args.fields, (who) => resolveMember(ws, who, actor.userId));
         if (Object.keys(patch).length === 0) throw new ToolInputError("Keine Änderung angegeben.");
         await updateTicket(actor, t.id, patch);
         const d = await ticketDetail(ws, t.id);
@@ -238,7 +249,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     "inhouseticket_add_comment",
     {
       title: "Kommentar schreiben",
-      description: "Schreibt einen Kommentar an ein Ticket (leichtes Markdown).",
+      description: "Schreibt einen Kommentar an eine Aufgabe (leichtes Markdown).",
       inputSchema: { key: keyInput, body: z.string().min(1).max(MAX_COMMENT) },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -254,7 +265,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     "inhouseticket_toggle_subtask",
     {
       title: "Checklistenpunkt abhaken",
-      description: "Hakt einen Punkt der Checkliste ab oder öffnet ihn wieder. Punkt per Nummer (1–5, wie in inhouseticket_get_ticket) oder Text. Unteraufgaben als eigene Tickets ändert inhouseticket_update_ticket.",
+      description: "Hakt einen Punkt der Checkliste ab oder öffnet ihn wieder. Punkt per Nummer (1–5, wie in inhouseticket_get_ticket) oder Text. Unteraufgaben als eigene Aufgaben ändert inhouseticket_update_ticket.",
       inputSchema: {
         key: keyInput,
         subtask: z.union([z.number().int().min(1).max(MAX_SUBTASKS), z.string().min(1).max(MAX_TITLE)]).describe("Nummer oder Text des Checklistenpunkts"),
@@ -278,7 +289,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     "inhouseticket_get_workload",
     {
       title: "Auslastung abfragen",
-      description: "Auslastung pro Person: offene Tickets, Punkte (Dringend 4, Hoch 3, Mittel 2, Niedrig/Keine 1), überfällige Tickets und Ampel gegenüber der Überlast-Schwelle. Optional nur für ein Projekt.",
+      description: "Auslastung pro Person: offene Aufgaben, Punkte (Dringend 4, Hoch 3, Mittel 2, Niedrig/Keine 1), überfällige Aufgaben und Ampel gegenüber der Überlast-Schwelle. Optional nur für einen Space.",
       inputSchema: { project_key: z.string().max(10).optional() },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

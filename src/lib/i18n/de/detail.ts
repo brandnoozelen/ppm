@@ -8,7 +8,7 @@ export default {
   removeLabel: (name: string) => `Tag ${name} entfernen`,
   activity: "Aktivität",
   activityError: "Aktivität konnte nicht geladen werden.",
-  navHint: "↑/↓ nächstes Ticket · 1–4 Priorität · A zuweisen · D Datum · Esc schließen",
+  navHint: "↑/↓ nächste Aufgabe · 1–4 Priorität · A zuweisen · D Datum · Esc schließen",
   markdownHint: "**fett**, *kursiv*, `Code`, - Listen, [Link](https://…)",
   editDescription: "Beschreibung bearbeiten",
   addDescription: "Beschreibung hinzufügen …",
@@ -41,7 +41,7 @@ export default {
   send: "Senden",
   edit: "Bearbeiten",
   edited: "bearbeitet",
-  close: "Ticket schließen",
+  close: "Aufgabe schließen",
   source: (provider: string) => `Quelle: ${provider}`,
   sourceOpen: (provider: string) => `In ${provider} öffnen`,
 } as const;
