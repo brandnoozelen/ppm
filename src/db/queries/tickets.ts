@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { activity, label, membership, notification, project, status, subtask, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
+import { activity, label, membership, notification, project, status, subtask, taskList, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
+import { listInSpace } from "@/db/queries/lists";
 import type { Tx } from "@/db/queries/workspaces";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { keyBetween } from "@/lib/fractional";
@@ -21,6 +22,8 @@ export type TicketRow = {
   title: string;
   description: string | null;
   statusId: string;
+  /** List inside the space (ADR 018); null = directly in the space. */
+  listId: string | null;
   priority: number;
   assigneeId: string | null;
   /** Further people besides the main assignee, in the order they were added. */
@@ -52,6 +55,7 @@ export type TicketErrorCode =
   | "checklist_needs_story_or_task"
   | "start_after_due"
   | "too_many_assignees"
+  | "invalid_list"
   | HierarchyProblem;
 
 export class TicketError extends Error {
@@ -99,6 +103,7 @@ function selectTickets(executor: Tx | typeof db) {
       title: ticket.title,
       description: ticket.description,
       statusId: ticket.statusId,
+      listId: ticket.listId,
       priority: ticket.priority,
       assigneeId: ticket.assigneeId,
       extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
@@ -132,6 +137,7 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     title: r.title,
     description: r.description,
     statusId: r.statusId,
+    listId: r.listId,
     priority: r.priority,
     assigneeId: r.assigneeId,
     extraAssigneeIds: r.extraAssigneeIds,
@@ -288,6 +294,8 @@ export type NewTicket = {
   dueDate?: string | null;
   type?: TicketType;
   parentId?: string | null;
+  /** List in the space (ADR 018). Omitted: a subtask goes to its parent's list, others directly into the space. */
+  listId?: string | null;
 };
 
 export async function createTicket(actor: Actor, input: NewTicket): Promise<TicketRow> {
@@ -328,6 +336,12 @@ async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<str
     const type = input.type ?? DEFAULT_TICKET_TYPE;
     const parentId = input.parentId ?? null;
     await assertHierarchy(tx, actor.workspaceId, p.id, null, type, parentId);
+    let listId = input.listId ?? null;
+    if (listId && !(await listInSpace(tx, actor.workspaceId, p.id, listId))) throw new TicketError("invalid_list");
+    if (input.listId === undefined && parentId) {
+      const [parent] = await tx.select({ listId: ticket.listId }).from(ticket).where(and(eq(ticket.id, parentId), eq(ticket.workspaceId, actor.workspaceId))).limit(1);
+      listId = parent?.listId ?? null;
+    }
 
     // New tickets go to the top of the manual order.
     const [top] = await tx
@@ -345,6 +359,7 @@ async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<str
         number,
         type,
         parentId,
+        listId,
         title: input.title,
         statusId: statusRow.id,
         priority: input.priority ?? 0,
@@ -508,6 +523,22 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
           to: await ticketKeyOf(tx, actor.workspaceId, nextParent),
         });
       }
+    }
+
+    // List inside the space (ADR 018): subtasks move along, like in ClickUp.
+    if (patch.listId !== undefined && patch.listId !== current.listId) {
+      if (patch.listId && !(await listInSpace(tx, actor.workspaceId, current.projectId, patch.listId))) throw new TicketError("invalid_list");
+      set.listId = patch.listId;
+      const names = await tx
+        .select({ id: taskList.id, name: taskList.name })
+        .from(taskList)
+        .where(and(eq(taskList.workspaceId, actor.workspaceId), inArray(taskList.id, [current.listId, patch.listId].filter((x): x is string => Boolean(x)))));
+      const nameOf = (id: string | null) => (id ? (names.find((n) => n.id === id)?.name ?? null) : null);
+      await log(tx, actor, ticketId, "list", { from: nameOf(current.listId), to: nameOf(patch.listId) });
+      await tx
+        .update(ticket)
+        .set({ listId: patch.listId })
+        .where(and(eq(ticket.parentId, ticketId), eq(ticket.workspaceId, actor.workspaceId), eq(ticket.type, "subtask")));
     }
 
     // Reordering is not logged – it is not a change of the ticket's content.

@@ -1,5 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
-import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES, MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -875,6 +875,8 @@ export const en: Messages = {
     start: (to: string) => `set the start date to ${to}`,
     field: (field: string, to: string) => `set “${field}” to “${to}”`,
     fieldCleared: (field: string) => `cleared “${field}”`,
+    list: (to: string) => `moved the task to the list “${to}”`,
+    listRemoved: "moved the task directly into the space",
     startRemoved: "removed the start date",
     assignees: (added: string[], removed: string[]) =>
       [added.length ? `added further people: ${added.join(", ")}` : "", removed.length ? `removed: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
@@ -901,6 +903,7 @@ export const en: Messages = {
       invalid_label: "This tag doesn't exist in this workspace.",
       project_archived: "The space is archived.",
       invalid_parent: "The parent task doesn't exist in this space.",
+      invalid_list: "This list doesn't exist in this space.",
       epic_no_parent: "An epic can't be placed under another task.",
       subtask_needs_parent: "A subtask needs a story or task as its parent.",
       parent_must_be_epic: "Stories and tasks can only be placed under an epic.",
@@ -1645,6 +1648,39 @@ export const en: Messages = {
     nameTaken: "A tag with this name already exists.",
     notFound: "This tag no longer exists.",
   },
+  lists: {
+    newFolder: "New folder",
+    newList: "New list",
+    newListInFolder: "New list in folder",
+    renameFolder: "Rename folder",
+    renameList: "Rename list",
+    deleteFolder: "Delete folder",
+    deleteList: "Delete list",
+    folderDeleted: (name: string) => `Folder “${name}” deleted.`,
+    listDeleted: (name: string) => `List “${name}” deleted.`,
+    empty: "No folders or lists yet.",
+    emptyFolder: "No lists yet.",
+    expand: (name: string) => `Expand ${name}`,
+    collapse: (name: string) => `Collapse ${name}`,
+    folderMenu: (name: string) => `Actions for folder ${name}`,
+    listMenu: (name: string) => `Actions for list ${name}`,
+    list: "List",
+    noList: "Directly in the space",
+  },
+  listForms: {
+    folderName: "Folder name",
+    listName: "List name",
+    confirmDeleteFolder: (name: string) => `Delete the folder “${name}”? Its lists stay and move directly into the space.`,
+    confirmDeleteList: (name: string) => `Delete the list “${name}”? Its tasks stay and move directly into the space.`,
+    errors: {
+      not_found: "This no longer exists.",
+      too_many_folders: `At most ${MAX_FOLDERS_PER_SPACE} folders per space.`,
+      too_many_lists: `At most ${MAX_LISTS_PER_SPACE} lists per space.`,
+      invalid_name: "Please enter a name.",
+      invalid_folder: "This folder doesn't exist in this space.",
+    },
+  },
+
   fields: {
     title: "Custom fields",
     nav: "Fields",

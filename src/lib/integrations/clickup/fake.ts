@@ -20,6 +20,8 @@ export type FakeTask = {
   description?: string;
   milestone?: boolean;
   checklist?: Array<{ name: string; resolved: boolean }>;
+  /** Custom fields as ClickUp sends them on the task (`custom_fields`). */
+  customFields?: Array<{ id: string; name: string; type: string; type_config?: Record<string, unknown>; value?: unknown }>;
 };
 
 export type FakeComment = { id: string; text: string; userId: number; date: number };
@@ -75,11 +77,34 @@ export function sampleData(): FakeData {
       { id: "s-2", name: "Vertrieb", statuses, folders: [], lists: [{ id: "l-3", name: "Angebote" }] },
     ],
     tasks: [
-      { id: "t-1", name: "Kampagne planen", status: "in progress", listId: "l-1", assignees: [101], priority: 2, tags: ["Planung"], updated: 1_760_000_000_000, due: 1_767_200_000_000, description: "Ziele **festlegen**", checklist: [{ name: "Budget", resolved: true }, { name: "Zeitplan", resolved: false }] },
+      { id: "t-1", name: "Kampagne planen", status: "in progress", listId: "l-1", assignees: [101], priority: 2, tags: ["Planung"], updated: 1_760_000_000_000, due: 1_767_200_000_000, description: "Ziele **festlegen**", checklist: [{ name: "Budget", resolved: true }, { name: "Zeitplan", resolved: false }],
+        customFields: [
+          { id: "cf-monat-a", name: "Monat", type: "drop_down", type_config: { options: [{ id: "o-jan", name: "Januar", color: "#ff6b5b", orderindex: 0 }, { id: "o-feb", name: "Februar", color: "#3a86ff", orderindex: 1 }] }, value: 1 },
+          { id: "cf-produkt", name: "Produkt", type: "labels", type_config: { options: [{ id: "p-1", label: "Chips", color: null }, { id: "p-2", label: "Saft", color: null }] }, value: ["p-2", "p-1"] },
+          { id: "cf-uvp", name: "UVP", type: "currency", type_config: { currency_type: "EUR", precision: 2 }, value: "3.49" },
+          { id: "cf-alt", name: "ALT: Altes Feld", type: "short_text", value: "weg" },
+          { id: "cf-progress", name: "Fortschritt", type: "automatic_progress", value: { percent_complete: 50 } },
+          { id: "cf-bio-a", name: "Bio-Zertifizierung", type: "checkbox", value: "true" },
+          { id: "cf-person", name: "Ansprechpartner", type: "users", value: [{ id: 101, username: "Person A", email: "person.a@beispiel.example" }] },
+          { id: "cf-leer", name: "Anmerkung", type: "text", value: null },
+        ],
+      },
       { id: "t-2", name: "Texte schreiben", status: "to do", listId: "l-1", parent: "t-1", assignees: [102], priority: 3, updated: 1_760_000_100_000 },
       { id: "t-3", name: "Korrektur lesen", status: "complete", statusType: "closed", listId: "l-1", parent: "t-2", priority: null, updated: 1_760_000_200_000 },
       { id: "t-4", name: "Newsletter", status: "wartet auf freigabe", listId: "l-2", priority: 1, milestone: true, updated: 1_760_000_300_000 },
-      { id: "t-5", name: "Angebot Beispielkunde", status: "to do", listId: "l-3", priority: 4, updated: 1_760_000_400_000 },
+      {
+        id: "t-5",
+        name: "Angebot Beispielkunde",
+        status: "to do",
+        listId: "l-3",
+        priority: 4,
+        updated: 1_760_000_400_000,
+        // Same names as in the other space, other ids and options (as ClickUp has them per location).
+        customFields: [
+          { id: "cf-monat-b", name: "Monat", type: "drop_down", type_config: { options: [{ id: "x-1", name: "Januar", orderindex: 0 }, { id: "x-3", name: "März", orderindex: 2 }] }, value: "x-3" },
+          { id: "cf-bio-b", name: "Bio-Zertifizierung", type: "drop_down", type_config: { options: [{ id: "b-1", name: "zertifiziert", orderindex: 0 }] }, value: 0 },
+        ],
+      },
     ],
     comments: {
       "t-1": [
@@ -134,6 +159,7 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
       folder: info.folder ? { id: info.folder.id, name: info.folder.name, hidden: false } : { id: "hidden", name: "hidden", hidden: true },
       space: { id: info.space.id },
       custom_item_id: t.milestone ? 1 : null,
+      custom_fields: t.customFields ?? [],
       checklists: t.checklist ? [{ name: "Checkliste", items: t.checklist }] : [],
     };
   }

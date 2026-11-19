@@ -4,6 +4,7 @@ import { isThemeColors, type ThemeColors } from "@/lib/theme";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { folder, project, status, ticket, userPref } from "@/db/schema";
+import { listStructure, openCountsByList } from "@/db/queries/lists";
 
 export type ExplorerFolder = { id: string; name: string; sort: string };
 export type ExplorerProject = {
@@ -21,8 +22,11 @@ export type Prefs = { sidebarCollapsed: boolean; expandedFolders: string[]; favo
 // Without a stored choice project links open the list, as before the wizard (ADR 006).
 export const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, expandedFolders: [], favorites: [], theme: "system", confetti: true, defaultView: "list", hiddenColumns: [], ticketView: DEFAULT_TICKET_VIEW, ticketPanelWidth: null, themeColors: null };
 
+export type ExplorerSpaceFolder = { id: string; projectId: string; name: string; sort: string };
+export type ExplorerList = { id: string; projectId: string; folderId: string | null; name: string; sort: string; openCount: number };
+
 export async function getExplorer(workspaceId: string, userId: string) {
-  const [folders, projects, prefs] = await Promise.all([
+  const [folders, projects, prefs, structure, listCounts] = await Promise.all([
     db
       .select({ id: folder.id, name: folder.name, sort: folder.sort })
       .from(folder)
@@ -47,8 +51,13 @@ export async function getExplorer(workspaceId: string, userId: string) {
       .groupBy(project.id)
       .orderBy(asc(project.sort)),
     getPrefs(workspaceId, userId),
+    listStructure(workspaceId),
+    openCountsByList(workspaceId),
   ]);
-  return { folders, projects, prefs };
+  // Folders and lists inside the spaces (ADR 018).
+  const spaceFolders: ExplorerSpaceFolder[] = structure.folders;
+  const lists: ExplorerList[] = structure.lists.map((l) => ({ ...l, openCount: listCounts.get(l.id) ?? 0 }));
+  return { folders, projects, prefs, spaceFolders, lists };
 }
 
 export async function getPrefs(workspaceId: string, userId: string): Promise<Prefs> {

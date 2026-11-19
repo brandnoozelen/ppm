@@ -23,19 +23,48 @@ import {
   projectsIn,
   sortByKey,
   type FolderItem,
+  type ListItem,
   type ProjectItem,
+  type SpaceFolderItem,
 } from "./model";
 import { ProjectRow } from "./project-row";
+import { SpaceTreeProvider, type SpaceTreeApi } from "./space-tree";
+import dynamic from "next/dynamic";
+import {
+  createSpaceFolderAction,
+  createTaskListAction,
+  deleteSpaceFolderAction,
+  deleteTaskListAction,
+  renameSpaceFolderAction,
+  renameTaskListAction,
+} from "@/app/(app)/[workspace]/list-actions";
+import deLists from "@/lib/i18n/de/lists";
 import deExplorer from "@/lib/i18n/de/explorer";
 
-const MESSAGES = { explorer: deExplorer };
+const MESSAGES = { explorer: deExplorer, lists: deLists };
+
+// Folder/list dialogs only load when one opens (JS budget of the space page).
+const NameDialog = dynamic(() => import("./list-dialogs").then((m) => m.NameDialog), { ssr: false });
+const ConfirmDialog = dynamic(() => import("./list-dialogs").then((m) => m.ConfirmDialog), { ssr: false });
 
 export type ExplorerData = {
   folders: FolderItem[];
   projects: ProjectItem[];
+  /** Open groups, spaces and folders inside spaces (ids). */
   expandedFolders: string[];
   favorites: string[];
+  /** Folders and lists inside the spaces (ADR 018). */
+  spaceFolders: SpaceFolderItem[];
+  lists: ListItem[];
 };
+
+type ListDialog =
+  | { kind: "newFolder"; projectId: string }
+  | { kind: "newList"; projectId: string; folderId: string | null }
+  | { kind: "renameFolder"; folder: SpaceFolderItem }
+  | { kind: "renameList"; list: ListItem }
+  | { kind: "deleteFolder"; folder: SpaceFolderItem }
+  | { kind: "deleteList"; list: ListItem };
 
 /** Keeps local (optimistic) state in sync when the server sends fresh data. */
 function useSynced<T>(value: T): [T, (v: T | ((prev: T) => T)) => void] {
@@ -60,10 +89,19 @@ export function Explorer({ data }: { data: ExplorerData }) {
   const [folders, setFolders] = useSynced(data.folders);
   const [expanded, setExpanded] = useSynced(data.expandedFolders);
   const [favorites, setFavorites] = useSynced(data.favorites);
+  const [spaceFolders] = useSynced(data.spaceFolders);
+  const [lists, setLists] = useSynced(data.lists);
+  const [listDialog, setListDialog] = useState<ListDialog | null>(null);
   // Counts change while someone works in a project view (no router.refresh, see explorer-events).
   useEffect(
-    () => onOpenCount(({ projectId, openCount }) => setProjects((list) => list.map((p) => (p.id === projectId && p.openCount !== openCount ? { ...p, openCount } : p)))),
-    [setProjects],
+    () =>
+      onOpenCount(({ projectId, openCount, lists: perList }) => {
+        setProjects((list) => list.map((p) => (p.id === projectId && p.openCount !== openCount ? { ...p, openCount } : p)));
+        if (perList === undefined) return;
+        const counts = new Map(perList.split(",").filter(Boolean).map((e) => [e.split(":")[0]!, Number(e.split(":")[1])] as const));
+        setLists((all) => all.map((l) => (counts.has(l.id) && counts.get(l.id) !== l.openCount ? { ...l, openCount: counts.get(l.id)! } : l)));
+      }),
+    [setProjects, setLists],
   );
   const [overFolder, setOverFolder] = useState<string | null>(null);
   // Stable id: dnd-kit otherwise numbers its aria ids differently on server and client.
@@ -196,9 +234,41 @@ export function Explorer({ data }: { data: ExplorerData }) {
     onDragCancel: ({ active }) => t.explorer.dnd.cancel(nameOf(active.id)),
   };
 
+  // Folders and lists inside spaces (ADR 018): the server refreshes the layout after each change.
+  const spaceTree: SpaceTreeApi = {
+    folders: spaceFolders,
+    lists,
+    expanded,
+    toggle: toggleFolder,
+    newFolder: (projectId) => setListDialog({ kind: "newFolder", projectId }),
+    newList: (projectId, folderId) => setListDialog({ kind: "newList", projectId, folderId }),
+    renameFolder: (folder) => setListDialog({ kind: "renameFolder", folder }),
+    renameList: (list) => setListDialog({ kind: "renameList", list }),
+    deleteFolder: (folder) => setListDialog({ kind: "deleteFolder", folder }),
+    deleteList: (list) => setListDialog({ kind: "deleteList", list }),
+  };
+
+  function removeFolder(folder: SpaceFolderItem) {
+    startTransition(async () => {
+      const r = await deleteSpaceFolderAction({ workspaceId, folderId: folder.id });
+      toast(r.ok ? { message: t.lists.folderDeleted(folder.name), tone: "success" } : { message: r.error, tone: "error" });
+    });
+  }
+
+  function removeList(list: ListItem) {
+    const project = projects.find((p) => p.id === list.projectId);
+    startTransition(async () => {
+      const r = await deleteTaskListAction({ workspaceId, listId: list.id });
+      toast(r.ok ? { message: t.lists.listDeleted(list.name), tone: "success" } : { message: r.error, tone: "error" });
+      // Looking at the deleted list: back to the whole space.
+      if (r.ok && project && new URL(window.location.href).searchParams.get("list") === list.id) router.push(`/${slug}/p/${project.key}`);
+    });
+  }
+
   const rowProps = { folders: sortedFolders, onToggleFavorite: toggleFavorite, onMoveTo: moveTo, onArchive: archive };
 
   return (
+    <SpaceTreeProvider value={spaceTree}>
     <div className="flex flex-col gap-4">
       {favoriteProjects.length > 0 ? (
         <section aria-labelledby="fav-heading">
@@ -291,6 +361,51 @@ export function Explorer({ data }: { data: ExplorerData }) {
         folder={dialog?.kind === "rename" ? dialog.folder : null}
         onClose={() => setDialog(null)}
       />
+      {listDialog ? (
+      <>
+      <NameDialog
+        open={listDialog?.kind === "newFolder" || listDialog?.kind === "renameFolder"}
+        title={listDialog?.kind === "renameFolder" ? t.lists.renameFolder : t.lists.newFolder}
+        field="folder"
+        initial={listDialog?.kind === "renameFolder" ? listDialog.folder.name : ""}
+        submit={async (name) => {
+          if (listDialog?.kind === "renameFolder") return renameSpaceFolderAction({ workspaceId, folderId: listDialog.folder.id, name });
+          if (listDialog?.kind !== "newFolder") return { ok: true };
+          // The server opens the new folder in the sidebar before the layout refreshes.
+          return createSpaceFolderAction({ workspaceId, projectId: listDialog.projectId, name });
+        }}
+        onClose={() => setListDialog(null)}
+      />
+      <NameDialog
+        open={listDialog?.kind === "newList" || listDialog?.kind === "renameList"}
+        title={listDialog?.kind === "renameList" ? t.lists.renameList : t.lists.newList}
+        field="list"
+        initial={listDialog?.kind === "renameList" ? listDialog.list.name : ""}
+        submit={async (name) => {
+          if (listDialog?.kind === "renameList") return renameTaskListAction({ workspaceId, listId: listDialog.list.id, name });
+          if (listDialog?.kind !== "newList") return { ok: true };
+          const r = await createTaskListAction({ workspaceId, projectId: listDialog.projectId, folderId: listDialog.folderId, name });
+          if (r.ok && r.id) {
+            const project = projects.find((p) => p.id === listDialog.projectId);
+            if (project) router.push(`/${slug}/p/${project.key}?list=${r.id}`);
+          }
+          return r;
+        }}
+        onClose={() => setListDialog(null)}
+      />
+      <ConfirmDialog
+        open={listDialog?.kind === "deleteFolder" || listDialog?.kind === "deleteList"}
+        kind={listDialog?.kind === "deleteFolder" ? "folder" : "list"}
+        name={listDialog?.kind === "deleteFolder" ? listDialog.folder.name : listDialog?.kind === "deleteList" ? listDialog.list.name : ""}
+        onConfirm={() => {
+          if (listDialog?.kind === "deleteFolder") removeFolder(listDialog.folder);
+          if (listDialog?.kind === "deleteList") removeList(listDialog.list);
+        }}
+        onClose={() => setListDialog(null)}
+      />
+      </>
+      ) : null}
     </div>
+    </SpaceTreeProvider>
   );
 }

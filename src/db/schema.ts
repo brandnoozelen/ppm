@@ -29,6 +29,7 @@ import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_FILE_BYTES,
+  MAX_LIST_NAME,
   MAX_COMMENT,
   MAX_DESCRIPTION,
   MAX_NAME,
@@ -284,6 +285,54 @@ export const project = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Folders and lists inside a space (ADR 018) – "Ordner" and "Listen" as in ClickUp
+// ---------------------------------------------------------------------------
+
+/** A folder inside a space; holds lists. Not the sidebar group (table folder). */
+export const spaceFolder = pgTable(
+  "space_folder",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    name: varchar({ length: MAX_LIST_NAME }).notNull(),
+    sort: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.id, t.workspaceId),
+    unique().on(t.id, t.projectId),
+    foreignKey({ columns: [t.projectId, t.workspaceId], foreignColumns: [project.id, project.workspaceId] }).onDelete("cascade"),
+    index().on(t.projectId),
+    check("space_folder_name_not_blank", sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
+/** A list inside a space, directly or in a folder. Tasks point to it (ticket.list_id, optional). */
+export const taskList = pgTable(
+  "task_list",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    /** Null: the list sits directly in the space. Deleting a folder moves its lists there first. */
+    folderId: uuid(),
+    name: varchar({ length: MAX_LIST_NAME }).notNull(),
+    sort: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.id, t.workspaceId),
+    unique().on(t.id, t.projectId),
+    foreignKey({ columns: [t.projectId, t.workspaceId], foreignColumns: [project.id, project.workspaceId] }).onDelete("cascade"),
+    // ON DELETE SET NULL (folder_id) is set in migration 0027 (drizzle cannot express column-list SET NULL).
+    foreignKey({ columns: [t.folderId, t.projectId], foreignColumns: [spaceFolder.id, spaceFolder.projectId] }),
+    index().on(t.projectId),
+    check("task_list_name_not_blank", sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
 export const statusCategory = pgEnum("status_category", ["open", "active", "done"]);
 
 export const status = pgTable(
@@ -349,6 +398,8 @@ export const ticket = pgTable(
     title: varchar({ length: MAX_TITLE }).notNull(),
     description: varchar({ length: MAX_DESCRIPTION }),
     statusId: uuid().notNull(),
+    /** List inside the space (ADR 018); null = directly in the space. Same project enforced by the FK. */
+    listId: uuid(),
     /** 0 = none, 1 = low, 2 = medium, 3 = high, 4 = urgent. */
     priority: smallint().notNull().default(0),
     assigneeId: text().references(() => user.id, { onDelete: "set null" }),
@@ -379,6 +430,9 @@ export const ticket = pgTable(
       columns: [t.statusId, t.projectId],
       foreignColumns: [status.id, status.projectId],
     }),
+    // ON DELETE SET NULL (list_id) is set in migration 0027: a deleted list leaves its tasks in the space.
+    foreignKey({ columns: [t.listId, t.projectId], foreignColumns: [taskList.id, taskList.projectId] }),
+    index().on(t.listId),
     check("ticket_priority_range", sql`${t.priority} BETWEEN 0 AND 4`),
     check("ticket_title_not_blank", sql`btrim(${t.title}) <> ''`),
     index().on(t.workspaceId, t.projectId, t.statusId),

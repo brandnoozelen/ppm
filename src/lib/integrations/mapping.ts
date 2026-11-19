@@ -88,7 +88,10 @@ export function nameResolver(members: Array<Pick<LocalMember, "id" | "name">>, s
 
 export const MILESTONE_LABEL = "Meilenstein";
 
-/** Labels of a task: tags, folder and list name (the place in ClickUp), "Meilenstein". Unique, ≤ 50 chars. */
+/**
+ * Labels of a task: tags and "Meilenstein". Unique, ≤ 50 chars. Folder and list are real folders
+ * and lists inside the space since ADR 018 (before, they were labels).
+ */
 export function taskLabels(task: ExternalTask): string[] {
   const out: string[] = [];
   const add = (raw: string | null) => {
@@ -96,8 +99,6 @@ export function taskLabels(task: ExternalTask): string[] {
     if (name && !out.some((l) => l.toLowerCase() === name.toLowerCase())) out.push(name);
   };
   task.tags.forEach(add);
-  add(task.folderName);
-  add(task.listName);
   if (task.milestone) add(MILESTONE_LABEL);
   return out;
 }

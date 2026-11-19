@@ -12,6 +12,7 @@ const schema = await import("@/db/schema");
 const q = await import("@/db/queries/integrations");
 const { claimIntegration, releaseIntegration } = await import("@/db/queries/integration-sync");
 const { runSync } = await import("@/lib/integrations/engine");
+const { listFields, ticketFieldTexts } = await import("@/db/queries/custom-fields");
 const { ClickUpConnector } = await import("@/lib/integrations/clickup/connector");
 const { createFakeClickUp, sampleData } = await import("@/lib/integrations/clickup/fake");
 const { RateLimiter } = await import("@/lib/integrations/rate-limiter");
@@ -58,12 +59,23 @@ afterAll(async () => {
 
 async function tickets(wsId: string) {
   return db
-    .select({ id: schema.ticket.id, title: schema.ticket.title, type: schema.ticket.type, parentId: schema.ticket.parentId, assigneeId: schema.ticket.assigneeId, priority: schema.ticket.priority, status: schema.status.name, project: schema.project.name, completedAt: schema.ticket.completedAt, dueAt: schema.ticket.dueAt })
+    .select({ id: schema.ticket.id, title: schema.ticket.title, type: schema.ticket.type, parentId: schema.ticket.parentId, assigneeId: schema.ticket.assigneeId, priority: schema.ticket.priority, status: schema.status.name, project: schema.project.name, projectId: schema.ticket.projectId, completedAt: schema.ticket.completedAt, dueAt: schema.ticket.dueAt })
     .from(schema.ticket)
     .innerJoin(schema.status, eq(schema.status.id, schema.ticket.statusId))
     .innerJoin(schema.project, eq(schema.project.id, schema.ticket.projectId))
     .where(eq(schema.ticket.workspaceId, wsId))
     .orderBy(asc(schema.ticket.title));
+}
+
+/** Folder and list names of a ticket (ADR 018). */
+async function placeOf(ticketId: string) {
+  const [row] = await db
+    .select({ folder: schema.spaceFolder.name, list: schema.taskList.name })
+    .from(schema.ticket)
+    .leftJoin(schema.taskList, eq(schema.taskList.id, schema.ticket.listId))
+    .leftJoin(schema.spaceFolder, eq(schema.spaceFolder.id, schema.taskList.folderId))
+    .where(eq(schema.ticket.id, ticketId));
+  return row;
 }
 
 describe("ClickUp sync", () => {
@@ -92,7 +104,33 @@ describe("ClickUp sync", () => {
       .from(schema.ticketLabel)
       .innerJoin(schema.label, eq(schema.label.id, schema.ticketLabel.labelId))
       .where(eq(schema.ticketLabel.ticketId, by.get("Newsletter")!.id));
-    expect(labels.map((l) => l.name).sort()).toEqual(["Allgemein", "Meilenstein"]);
+    expect(labels.map((l) => l.name).sort()).toEqual(["Meilenstein"]);
+    // Folders and lists become folders and lists inside the space (ADR 018); subtasks sit in their list.
+    expect(await placeOf(plan.id)).toEqual({ folder: "Kampagnen", list: "Frühjahr" });
+    expect(await placeOf(by.get("Korrektur lesen")!.id)).toEqual({ folder: "Kampagnen", list: "Frühjahr" });
+    expect(await placeOf(by.get("Newsletter")!.id)).toEqual({ folder: null, list: "Allgemein" });
+    expect(await placeOf(by.get("Angebot Beispielkunde")!.id)).toEqual({ folder: null, list: "Angebote" });
+
+    // Custom fields: same name → one field for both spaces, options merged by name, values converted;
+    // "ALT:" fields, progress and empty values stay behind.
+    const fields = await listFields(a.wsId);
+    expect(fields.map((f) => f.name).sort()).toEqual(["Anmerkung", "Ansprechpartner", "Bio-Zertifizierung", "Monat", "Produkt", "UVP"]);
+    const monat = fields.find((f) => f.name === "Monat")!;
+    expect(monat).toMatchObject({ type: "select" });
+    expect(monat.options.map((o) => o.name)).toEqual(["Januar", "Februar", "März"]);
+    expect(monat.spaceIds).toHaveLength(2);
+    expect(fields.find((f) => f.name === "UVP")).toMatchObject({ type: "number", config: { unit: "€", decimals: 2 } });
+    expect(await ticketFieldTexts(a.wsId, plan.id, plan.projectId)).toEqual(
+      expect.arrayContaining([
+        { name: "Monat", value: "Februar" },
+        { name: "Produkt", value: "Chips, Saft" },
+        { name: "UVP", value: "3,49 €" },
+        { name: "Bio-Zertifizierung", value: "✓" },
+        { name: "Ansprechpartner", value: "Person a" },
+      ]),
+    );
+    const offer = by.get("Angebot Beispielkunde")!;
+    expect(await ticketFieldTexts(a.wsId, offer.id, offer.projectId)).toEqual(expect.arrayContaining([{ name: "Monat", value: "März" }, { name: "Bio-Zertifizierung", value: "✓" }]));
     const checklist = await db.select({ title: schema.subtask.title, done: schema.subtask.done }).from(schema.subtask).where(eq(schema.subtask.ticketId, plan.id)).orderBy(asc(schema.subtask.sort));
     expect(checklist).toEqual([{ title: "Budget", done: true }, { title: "Zeitplan", done: false }]);
 

@@ -298,6 +298,8 @@ export function readClickUpCsv(input: string, maxRows = MAX_CLICKUP_CSV_ROWS): C
           listId: null,
           listName,
           folderName: folderName(get("folder")),
+          folderId: null,
+          customFields: [],
           milestone: get("type").toLowerCase() === "milestone",
           checklists: parseClickUpChecklists(get("checklists")),
           createdAt,

@@ -22,7 +22,7 @@ export default async function WorkspaceLayout({ children, params }: Props) {
   const ctx = await requireMember({ slug });
   // Not onboarded yet (new owner, invited or auto-joined person): the wizard comes first (ADR 006).
   if (!ctx.onboardedAt) redirect("/onboarding");
-  const [{ folders, projects, prefs }, unread, notifyPrefs] = await Promise.all([
+  const [{ folders, projects, prefs, spaceFolders, lists }, unread, notifyPrefs] = await Promise.all([
     getExplorer(ctx.workspace.id, ctx.user.id),
     unreadCount(ctx.workspace.id, ctx.user.id),
     getNotificationPrefs(ctx.workspace.id, ctx.user.id),
@@ -51,8 +51,11 @@ export default async function WorkspaceLayout({ children, params }: Props) {
         folders,
         projects,
         // Drop ids of deleted/archived items so they never resurface.
-        expandedFolders: prefs.expandedFolders.filter((id) => folders.some((f) => f.id === id)),
+        // Open groups, spaces and folders inside spaces share one list (ADR 018).
+        expandedFolders: prefs.expandedFolders.filter((id) => folders.some((f) => f.id === id) || projects.some((p) => p.id === id) || spaceFolders.some((f) => f.id === id)),
         favorites: prefs.favorites.filter((id) => projects.some((p) => p.id === id)),
+        spaceFolders,
+        lists,
       }}
       initialCollapsed={prefs.sidebarCollapsed}
       initialConfetti={prefs.confetti}

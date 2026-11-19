@@ -12,6 +12,8 @@ export default {
   start: (to: string) => `hat den Start auf ${to} gesetzt`,
   field: (field: string, to: string) => `hat „${field}“ auf „${to}“ gesetzt`,
   fieldCleared: (field: string) => `hat „${field}“ geleert`,
+  list: (to: string) => `hat die Aufgabe in die Liste „${to}“ verschoben`,
+  listRemoved: "hat die Aufgabe direkt in den Space verschoben",
   startRemoved: "hat den Start entfernt",
   assignees: (added: string[], removed: string[]) =>
     [added.length ? `weitere Personen hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),

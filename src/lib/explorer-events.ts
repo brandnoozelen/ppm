@@ -4,7 +4,8 @@
 
 export const OPEN_COUNT_EVENT = "inhouseticket:open-count";
 
-export type OpenCountDetail = { projectId: string; openCount: number };
+/** `lists`: open tasks per list of the space (ADR 018), keyed "<list id>:<count>" so it compares as a string. */
+export type OpenCountDetail = { projectId: string; openCount: number; lists?: string };
 
 export function announceOpenCount(detail: OpenCountDetail) {
   window.dispatchEvent(new CustomEvent<OpenCountDetail>(OPEN_COUNT_EVENT, { detail }));

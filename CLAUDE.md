@@ -59,6 +59,7 @@ docs/
 
 ## Begriffe (ADR 016)
 In der Oberfläche wie in ClickUp: Projekt = **Space**, Ticket = **Aufgabe**, Ordner der Seitenleiste = **Gruppe**. Code, Tabellen, URLs und API behalten `project`/`ticket`.
+Im Space: **Ordner** (`space_folder`) → **Liste** (`task_list`, `ticket.list_id` optional), ADR 018 – nicht verwechseln mit der Gruppe (`folder`).
 
 ## Harte Regeln
 1. **Mandantentrennung:** Jede Query filtert nach `workspaceId`. Nie ohne. Zugriff immer über `requireMember({ slug })` bzw. `requireMember({ workspaceId })` oder `requireRole(…, "admin")` aus `src/lib/authz.ts` – Nicht-Mitglieder bekommen 404. Server Actions prüfen selbst erneut (nie auf die Seite verlassen). Einzige Ausnahme: Betreiber-Übersicht `/admin` (`src/db/queries/admin.ts`, nur über `requireSuperadmin()`) – liest workspace-übergreifend **nur Kennzahlen und Besitzer-Kontakt, nie Ticket-Inhalte**.
@@ -69,6 +70,7 @@ In der Oberfläche wie in ClickUp: Projekt = **Space**, Ticket = **Aufgabe**, Or
    - `MAX_LABEL_NAME = 50` (Labels gelten für den ganzen Workspace, Name eindeutig ohne Groß-/Kleinschreibung, ADR 010)
    - `MAX_EXTRA_ASSIGNEES = 9` (weitere Personen neben der Hauptperson, Tabelle `ticket_assignee`, ADR 009)
    - Benutzerdefinierte Felder (ADR 017): `MAX_CUSTOM_FIELDS = 300` pro Workspace, `MAX_CUSTOM_FIELD_OPTIONS = 300` pro Feld, `MAX_CUSTOM_FIELD_NAME = 100`, `MAX_CUSTOM_FIELD_TEXT = 5000`; Werte geprüft mit `normalizeFieldValue` (`src/lib/custom-fields.ts`)
+   - Ordner und Listen im Space (ADR 018): `MAX_FOLDERS_PER_SPACE = 200`, `MAX_LISTS_PER_SPACE = 500`, `MAX_LIST_NAME = 100`
    - Anhänge (ADR 012): `MAX_FILE_BYTES = 50 MB` pro Datei, `MAX_ATTACHMENTS_PER_TICKET = 100`, Dateien im Dateispeicher (`FILES_DIR`, `src/lib/file-store.ts`); erlaubt nur Endungen aus `src/lib/file-types.ts`, Programme/Skripte per Magic-Bytes abgelehnt, alles außer Vorschaubildern als Download ausgeliefert. Alte Bilder bis `MAX_ATTACHMENT_BYTES = 100 * 1024` bleiben in Postgres.
    - `ALLOWED_MIME = ['image/webp','image/jpeg','image/png','image/gif']` (Vorschau) → serverseitig per Magic-Bytes prüfen, nicht nur MIME-Header
 3. **Firmen-E-Mail:** Registrierung mit Freemail-Domain (gmail, gmx, web.de, t-online, outlook, hotmail, yahoo, icloud, proton …) wird abgelehnt. Liste in `src/lib/freemail.ts`, erweiterbar. Ausnahme nur für Adressen in `SUPERADMIN_EMAILS` oder `TESTER_EMAILS` (Env, nie im Code; Tester ohne Admin-Rechte, `isExemptEmail()` in `src/lib/superadmin.ts`); deren Workspace hängt an der vollen Adresse statt an der Domain (`src/lib/workspace-domain.ts`), Beitritt per Domain ist dort ausgeschlossen.

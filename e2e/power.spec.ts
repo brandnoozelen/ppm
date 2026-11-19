@@ -116,6 +116,7 @@ test("filters and saved views", async ({ page }) => {
   await expect(rows.first()).toContainText("MKT-5");
 
   await page.reload();
+  await waitForHydration(page.getByRole("button", { name: "Wichtig", exact: true }));
   await page.getByRole("button", { name: "Wichtig", exact: true }).click();
   await expect(page.getByRole("button", { name: "Wichtig", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toHaveCount(1);

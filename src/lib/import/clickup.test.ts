@@ -123,8 +123,8 @@ describe("readClickUpCsv", () => {
     expect(orphan!.task.parentId).toBe("86fxgone");
 
     // Labels and checklist through the shared mapping of the API connector.
-    expect(taskLabels(kampagne!.task)).toEqual(["mail", "social", "Kampagnen", "Herbst 2026"]);
-    expect(taskLabels(release!.task)).toEqual(["Backlog", "Meilenstein"]);
+    expect(taskLabels(kampagne!.task)).toEqual(["mail", "social"]);
+    expect(taskLabels(release!.task)).toEqual(["Meilenstein"]);
     const fields = ticketFields(kampagne!.task, "ClickUp")!;
     expect(fields.checklist).toHaveLength(5);
     expect(fields.description).toContain("**Weitere Checklisten-Punkte (aus ClickUp):**\n- [ ] Freigabe\n- [ ] Versand");

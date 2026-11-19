@@ -34,8 +34,9 @@ export async function exportWorkspace(workspaceId: string) {
         coalesce((select array_agg(u.email order by ta.created_at, ta.user_id) from ticket_assignee ta join "user" u on u.id = ta.user_id
           where ta.ticket_id = t.id), '{}') as further_assignees,
         t.start_at, t.due_at, c.email as created_by, t.created_at, t.updated_at, t.completed_at,
-        t.type, pt.number as parent_number
+        t.type, pt.number as parent_number, tl.name as list_name, sf.name as folder_name
       from ticket t join project p on p.id = t.project_id join status s on s.id = t.status_id
+      left join task_list tl on tl.id = t.list_id left join space_folder sf on sf.id = tl.folder_id
       left join "user" a on a.id = t.assignee_id left join "user" c on c.id = t.created_by
       left join ticket pt on pt.id = t.parent_id and pt.project_id = t.project_id
       where t.workspace_id = ${workspaceId} order by p.key, t.number`),
@@ -104,6 +105,9 @@ export async function exportWorkspace(workspaceId: string) {
     type: isTicketType(t.type) ? t.type : DEFAULT_TICKET_TYPE,
     parentNumber: (t.parent_number as number | null) ?? null,
     title: t.title as string,
+    // Folder and list inside the space (ADR 018); null = directly in the space. Optional for readers.
+    folder: (t.folder_name as string | null) ?? null,
+    list: (t.list_name as string | null) ?? null,
     description: (t.description as string | null) ?? null,
     status: t.status as string,
     priority: PRIORITY[t.priority as number] ?? "keine",

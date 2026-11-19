@@ -17,6 +17,7 @@ import type {
   ContainerNode,
   ExternalChecklist,
   ExternalComment,
+  ExternalField,
   ExternalPerson,
   ExternalStatus,
   ExternalTask,
@@ -74,6 +75,36 @@ function toChecklists(v: unknown): ExternalChecklist[] {
   });
 }
 
+/**
+ * One entry of a task's `custom_fields`: { id, name, type, type_config: { options, currency_type,
+ * precision }, value }. Dropdown options carry `name` and `orderindex`, labels options `label`.
+ */
+export function toExternalField(v: unknown): ExternalField | null {
+  const o = obj(v);
+  const id = str(o.id);
+  const name = str(o.name).replace(/\s+/g, " ").trim();
+  if (!id || !name) return null;
+  const config = obj(o.type_config);
+  const precision = Number(config.precision);
+  return {
+    id,
+    name,
+    type: str(o.type).trim().toLowerCase(),
+    options: arr(config.options)
+      .map(obj)
+      .map((opt) => ({
+        id: str(opt.id),
+        name: (str(opt.name) || str(opt.label)).replace(/\s+/g, " ").trim(),
+        color: /^#[0-9a-f]{6}$/i.test(str(opt.color)) ? str(opt.color) : null,
+        orderindex: opt.orderindex === undefined || opt.orderindex === null || Number.isNaN(Number(opt.orderindex)) ? null : Number(opt.orderindex),
+      }))
+      .filter((opt) => opt.id && opt.name),
+    currency: str(config.currency_type).trim().toUpperCase() || null,
+    precision: Number.isInteger(precision) && precision >= 0 && precision <= 6 ? precision : null,
+    value: o.value,
+  };
+}
+
 /** One task of GET /team/{id}/task → ExternalTask. Returns null for rows without id or name. */
 export function toExternalTask(v: unknown): ExternalTask | null {
   const o = obj(v);
@@ -97,6 +128,9 @@ export function toExternalTask(v: unknown): ExternalTask | null {
     listId: str(list.id) || null,
     listName: str(list.name).trim() || null,
     folderName: folder.hidden === true ? null : str(folder.name).trim() || null,
+    // A hidden folder is ClickUp's container for lists directly in the space.
+    folderId: folder.hidden === true ? null : str(folder.id) || null,
+    customFields: arr(o.custom_fields).map(toExternalField).filter((f): f is ExternalField => f !== null),
     // custom_item_id 1 is ClickUp's built-in "Milestone" task type.
     milestone: o.custom_item_id === 1 || o.custom_item_id === "1",
     checklists: toChecklists(o.checklists),
