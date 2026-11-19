@@ -122,7 +122,7 @@ export function useUpdateTicket(workspaceId: string, projectId: string, category
   return mutation;
 }
 
-export type NewTicketInput = { title: string; statusId?: string; priority?: number; assigneeId?: string | null; extraAssigneeIds?: string[]; startDate?: string | null; dueDate?: string | null; type?: TicketType; parentId?: string | null };
+export type NewTicketInput = { title: string; statusId?: string; priority?: number; assigneeId?: string | null; extraAssigneeIds?: string[]; startDate?: string | null; dueDate?: string | null; type?: TicketType; parentId?: string | null; listId?: string | null };
 
 export function useCreateTicket(workspaceId: string, projectId: string) {
   const t = useT(MESSAGES);
@@ -146,6 +146,8 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         title: input.title,
         description: null,
         statusId: input.statusId ?? "",
+        // Subtasks follow their parent's list (same rule as the server).
+        listId: input.listId !== undefined ? input.listId : input.parentId ? (previous.find((x) => x.id === input.parentId)?.listId ?? null) : null,
         priority: input.priority ?? 0,
         assigneeId: input.assigneeId ?? null,
         extraAssigneeIds: input.extraAssigneeIds ?? [],

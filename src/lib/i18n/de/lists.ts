@@ -1,0 +1,20 @@
+// Folders and lists inside a space (ADR 018) – the words ClickUp uses: Ordner, Liste.
+export default {
+  newFolder: "Neuer Ordner",
+  newList: "Neue Liste",
+  newListInFolder: "Neue Liste im Ordner",
+  renameFolder: "Ordner umbenennen",
+  renameList: "Liste umbenennen",
+  deleteFolder: "Ordner löschen",
+  deleteList: "Liste löschen",
+  folderDeleted: (name: string) => `Ordner „${name}“ gelöscht.`,
+  listDeleted: (name: string) => `Liste „${name}“ gelöscht.`,
+  empty: "Noch keine Ordner oder Listen.",
+  emptyFolder: "Noch keine Listen.",
+  expand: (name: string) => `${name} aufklappen`,
+  collapse: (name: string) => `${name} zuklappen`,
+  folderMenu: (name: string) => `Aktionen für Ordner ${name}`,
+  listMenu: (name: string) => `Aktionen für Liste ${name}`,
+  list: "Liste",
+  noList: "Direkt im Space",
+} as const;

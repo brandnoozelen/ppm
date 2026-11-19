@@ -19,6 +19,8 @@ function task(over: Partial<ExternalTask> = {}): ExternalTask {
     listId: "l1",
     listName: "Liste A",
     folderName: null,
+    folderId: null,
+    customFields: [],
     milestone: false,
     checklists: [],
     createdAt: null,
@@ -101,9 +103,9 @@ describe("matchPeople", () => {
 });
 
 describe("taskLabels", () => {
-  it("tags, folder, list and milestone – unique and at most 50 characters", () => {
+  it("tags and milestone – unique and at most 50 characters; folder and list are no labels (ADR 018)", () => {
     const labels = taskLabels(task({ tags: ["UX", "ux", "x".repeat(60)], folderName: "Ordner", listName: "Liste A", milestone: true }));
-    expect(labels).toEqual(["UX", "x".repeat(50), "Ordner", "Liste A", "Meilenstein"]);
+    expect(labels).toEqual(["UX", "x".repeat(50), "Meilenstein"]);
   });
 });
 

@@ -1,10 +1,16 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
 import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, membership, project, status, subtask, syncRun, ticket, ticketAssignee, ticketLabel } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketLabel } from "@/db/schema";
+import { cleanListName, createSpaceFolder, createTaskList, ListError, renameTaskList } from "@/db/queries/lists";
+import { createField, FieldError, listFields, updateField } from "@/db/queries/custom-fields";
+import type { Tx } from "@/db/queries/workspaces";
+import { normalizeFieldValue, type FieldDef, type FieldValue } from "@/lib/custom-fields";
+import { fieldDefinition, planValue, readField } from "@/lib/integrations/field-import";
 import { keyBetween } from "@/lib/fractional";
 import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
@@ -162,6 +168,24 @@ export type WriterOptions = {
   createOnly?: boolean;
 };
 
+/** External key of a folder/list from a source without ids (CSV): space + names, hashed to fit. */
+function nameKey(projectId: string, name: string): string {
+  return `name:${createHash("sha256").update(`${projectId}\u0000${name.toLowerCase()}`).digest("hex").slice(0, 40)}`;
+}
+
+/** Custom field values of one ticket: upsert, null deletes (ADR 017; written without activity like the rest of a sync). */
+async function writeFieldValues(tx: Tx, workspaceId: string, ticketId: string, values: Map<string, FieldValue | null>) {
+  const clear = [...values].filter(([, v]) => v === null).map(([id]) => id);
+  const set = [...values].filter((e): e is [string, FieldValue] => e[1] !== null);
+  if (clear.length) await tx.delete(ticketFieldValue).where(and(eq(ticketFieldValue.ticketId, ticketId), eq(ticketFieldValue.workspaceId, workspaceId), inArray(ticketFieldValue.fieldId, clear)));
+  if (set.length) {
+    await tx
+      .insert(ticketFieldValue)
+      .values(set.map(([fieldId, value]) => ({ ticketId, fieldId, workspaceId, value })))
+      .onConflictDoUpdate({ target: [ticketFieldValue.ticketId, ticketFieldValue.fieldId], set: { value: sql`excluded."value"`, updatedAt: new Date() } });
+  }
+}
+
 /** Holds the per-run caches (projects, statuses, labels, mappings); one instance per run. */
 export class SyncWriter {
   private readonly ws: string;
@@ -173,6 +197,11 @@ export class SyncWriter {
   private readonly statuses = new Map<string, StatusRow[]>();
   private readonly labels = new Map<string, string>();
   private readonly tops = new Map<string, string | null>();
+  /** Folders and lists inside spaces (ADR 018): "<project>|<external key>" → local id (null = none). */
+  private readonly folderIds = new Map<string, string | null>();
+  private readonly listIds = new Map<string, string | null>();
+  /** Custom fields by lower-case name (ADR 017/018), loaded on first use. */
+  private fieldsByName: Map<string, FieldDef> | null = null;
 
   constructor(
     private readonly integ: SyncIntegration,
@@ -359,6 +388,147 @@ export class SyncWriter {
     return this.tops.get(projectId) ?? null;
   }
 
+  /** Local id behind an external folder/list, with the target still in this project; undefined = no ref. */
+  private async refTarget(kind: "folder" | "list", externalId: string, projectId: string): Promise<{ refId: string; localId: string | null } | undefined> {
+    const table = kind === "folder" ? spaceFolder : taskList;
+    const [ref] = await db
+      .select({ id: externalRef.id, localId: externalRef.localId, alive: sql<boolean>`exists (select 1 from ${table} x where x."id" = "external_ref"."local_id" and x."workspace_id" = ${this.ws} and x."project_id" = ${projectId})` })
+      .from(externalRef)
+      .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.entityType, kind), eq(externalRef.externalId, externalId)))
+      .limit(1);
+    if (!ref) return undefined;
+    return { refId: ref.id, localId: ref.alive ? ref.localId : null };
+  }
+
+  /**
+   * Folder of a task inside its space (ADR 018): found via external_ref, else a folder with the same
+   * name in the space (made by hand or reached the other way in), else created. A folder deleted
+   * here stays deleted. Sources without ids (CSV) are keyed by space and name.
+   */
+  private async folderFor(projectId: string, task: ExternalTask): Promise<string | null> {
+    const name = cleanListName(task.folderName ?? "");
+    if (!name) return null;
+    const key = task.folderId ?? nameKey(projectId, name);
+    const cacheKey = `${projectId}|${key}`;
+    if (this.folderIds.has(cacheKey)) return this.folderIds.get(cacheKey)!;
+    const ref = await this.refTarget("folder", key, projectId);
+    let id: string | null = ref ? ref.localId : null;
+    if (!ref) {
+      const [same] = await db
+        .select({ id: spaceFolder.id })
+        .from(spaceFolder)
+        .where(and(eq(spaceFolder.projectId, projectId), eq(spaceFolder.workspaceId, this.ws), sql`lower(${spaceFolder.name}) = lower(${name})`))
+        .orderBy(asc(spaceFolder.sort))
+        .limit(1);
+      try {
+        id = same?.id ?? (await createSpaceFolder(this.ws, projectId, name)).id;
+        await db.insert(externalRef).values({ workspaceId: this.ws, integrationId: this.integ.id, entityType: "folder", externalId: key, localId: id }).onConflictDoNothing();
+      } catch (e) {
+        if (!(e instanceof ListError)) throw e;
+        id = null;
+      }
+    }
+    this.folderIds.set(cacheKey, id);
+    return id;
+  }
+
+  /** List of a task inside its space (same rules as folderFor); a list renamed in the source follows. */
+  async listFor(projectId: string, task: ExternalTask): Promise<string | null> {
+    const name = cleanListName(task.listName ?? "");
+    if (!name) return null;
+    const folderName = cleanListName(task.folderName ?? "");
+    const key = task.listId ?? nameKey(projectId, `${folderName}\u0000${name}`);
+    const cacheKey = `${projectId}|${key}`;
+    if (this.listIds.has(cacheKey)) return this.listIds.get(cacheKey)!;
+    const ref = await this.refTarget("list", key, projectId);
+    let id: string | null = ref ? ref.localId : null;
+    if (ref?.localId && task.listId) {
+      const [cur] = await db.select({ name: taskList.name }).from(taskList).where(eq(taskList.id, ref.localId)).limit(1);
+      if (cur && cur.name !== name) await renameTaskList(this.ws, ref.localId, name);
+    }
+    if (!ref) {
+      const folderId = await this.folderFor(projectId, task);
+      const [same] = await db
+        .select({ id: taskList.id })
+        .from(taskList)
+        .where(and(eq(taskList.projectId, projectId), eq(taskList.workspaceId, this.ws), folderId ? eq(taskList.folderId, folderId) : isNull(taskList.folderId), sql`lower(${taskList.name}) = lower(${name})`))
+        .orderBy(asc(taskList.sort))
+        .limit(1);
+      try {
+        id = same?.id ?? (await createTaskList(this.ws, { projectId, folderId, name })).id;
+        await db.insert(externalRef).values({ workspaceId: this.ws, integrationId: this.integ.id, entityType: "list", externalId: key, localId: id }).onConflictDoNothing();
+      } catch (e) {
+        if (!(e instanceof ListError)) throw e;
+        id = null;
+      }
+    }
+    this.listIds.set(cacheKey, id);
+    return id;
+  }
+
+  private async fieldMap(): Promise<Map<string, FieldDef>> {
+    if (!this.fieldsByName) this.fieldsByName = new Map((await listFields(this.ws)).map((f) => [f.name.toLowerCase(), f]));
+    return this.fieldsByName;
+  }
+
+  private remember(field: FieldDef) {
+    this.fieldsByName?.set(field.name.toLowerCase(), field);
+    return field;
+  }
+
+  /**
+   * Custom field values of a task (ADR 017/018): fields with the same name become one field
+   * (created on first sight, limited to the spaces they appear in), options are matched by name and
+   * added when new. Field id → value; null clears. Values that do not fit the field are left alone.
+   */
+  async fieldValuesFor(projectId: string, task: ExternalTask): Promise<Map<string, FieldValue | null>> {
+    const out = new Map<string, FieldValue | null>();
+    if (!task.customFields.length) return out;
+    const fields = await this.fieldMap();
+    for (const ext of task.customFields) {
+      const def = fieldDefinition(ext);
+      if (!def) continue;
+      let local = fields.get(def.name.toLowerCase());
+      try {
+        if (!local) local = this.remember(await createField(this.ws, { name: def.name, type: def.type, options: def.options, config: def.config, spaceIds: [projectId] }));
+        else if (local.spaceIds && !local.spaceIds.includes(projectId)) local = this.remember(await updateField(this.ws, local.id, { spaceIds: [...local.spaceIds, projectId] }));
+      } catch (e) {
+        if (e instanceof FieldError) continue;
+        throw e;
+      }
+      const plan = planValue(readField(ext), local.type);
+      let raw: unknown;
+      if (plan.kind === "skip") continue;
+      if (plan.kind === "clear") raw = null;
+      else if (plan.kind === "value") raw = plan.value;
+      else if (plan.kind === "people") {
+        const ids = [...new Set(plan.people.map((p) => this.member(p)).filter((id): id is string => Boolean(id)))];
+        if (!ids.length) continue;
+        raw = ids;
+      } else {
+        const missing = plan.names.filter((n) => !local!.options.some((o) => o.name.toLowerCase() === n.toLowerCase()));
+        if (missing.length) {
+          const color = (n: string) => ext.options.find((o) => o.name.toLowerCase() === n.toLowerCase())?.color?.toUpperCase();
+          try {
+            local = this.remember(
+              await updateField(this.ws, local.id, {
+                options: [...local.options.map((o) => ({ id: o.id, name: o.name, color: o.color })), ...missing.map((n) => ({ name: n, ...(color(n) ? { color: color(n) } : {}) }))],
+              }),
+            );
+          } catch (e) {
+            if (e instanceof FieldError) continue;
+            throw e;
+          }
+        }
+        const ids = plan.names.map((n) => local!.options.find((o) => o.name.toLowerCase() === n.replace(/\s+/g, " ").trim().toLowerCase())?.id).filter((id): id is string => Boolean(id));
+        raw = local.type === "select" ? (ids[0] ?? null) : ids;
+      }
+      const checked = normalizeFieldValue(local, raw);
+      if ("value" in checked) out.set(local.id, checked.value);
+    }
+    return out;
+  }
+
   /**
    * Creates or updates the ticket of one task, idempotent via external_ref. Unchanged tasks (same
    * external change date) are skipped. Parent links are set later by linkHierarchy(). A ticket
@@ -392,10 +562,14 @@ export class SyncWriter {
       const st = await this.statusFor(cur.projectId, task.status);
       const wasDone = (await this.statusesOf(cur.projectId)).find((s) => s.id === cur.statusId)?.category === "done";
       const labelIds = await this.labelIds(labels);
+      // A task moved to another list follows; a list deleted here keeps the task where it is.
+      const listId = await this.listFor(cur.projectId, task);
+      const values = await this.fieldValuesFor(cur.projectId, task);
       await db.transaction(async (tx) => {
         await tx
           .update(ticket)
           .set({
+            ...(listId ? { listId } : {}),
             title: fields.title,
             description: fields.description,
             statusId: st.id,
@@ -411,6 +585,7 @@ export class SyncWriter {
         if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: cur.id, workspaceId: this.ws, userId })));
         // Labels from the source are added; labels set by hand are never removed.
         if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: cur.id, labelId, workspaceId: this.ws }))).onConflictDoNothing();
+        await writeFieldValues(tx, this.ws, cur.id, values);
         await tx.update(externalRef).set(refPatch).where(eq(externalRef.id, ref.id));
       });
       return "updated";
@@ -419,6 +594,8 @@ export class SyncWriter {
     const projectId = await this.projectFor(task.spaceId);
     const st = await this.statusFor(projectId, task.status);
     const labelIds = await this.labelIds(labels);
+    const listId = await this.listFor(projectId, task);
+    const values = await this.fieldValuesFor(projectId, task);
     const sort = keyBetween(null, await this.topSort(projectId));
     await db.transaction(async (tx) => {
       const number = await nextTicketNumber(tx, projectId);
@@ -428,6 +605,7 @@ export class SyncWriter {
           workspaceId: this.ws,
           projectId,
           number,
+          listId,
           title: fields.title,
           description: fields.description,
           statusId: st.id,
@@ -443,6 +621,7 @@ export class SyncWriter {
         .returning({ id: ticket.id });
       const id = created!.id;
       if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: id, labelId, workspaceId: this.ws })));
+      await writeFieldValues(tx, this.ws, id, values);
       if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: id, workspaceId: this.ws, userId })));
       if (fields.checklist.length) {
         await tx.insert(subtask).values(fields.checklist.map((c, i) => ({ workspaceId: this.ws, ticketId: id, title: c.title, done: c.done, sort: initialSortKey(i) })));

@@ -23,6 +23,27 @@ export type ContainerNode = {
 
 export type ExternalPerson = { id: string; name: string; email: string | null };
 
+/** Option of a dropdown/labels field. ClickUp dropdown values point at `orderindex`, labels at `id`. */
+export type ExternalFieldOption = { id: string; name: string; color: string | null; orderindex: number | null };
+
+/**
+ * A custom field of a task with its value as the provider sends it (shape depends on `type`).
+ * Definitions arrive with every task, so no extra request per list is needed.
+ */
+export type ExternalField = {
+  id: string;
+  name: string;
+  /** Provider type, e.g. ClickUp "drop_down", "labels", "currency". */
+  type: string;
+  options: ExternalFieldOption[];
+  /** Currency code of money fields ("EUR"), null otherwise. */
+  currency: string | null;
+  /** Decimal places of number/money fields, when set. */
+  precision: number | null;
+  /** Raw value; null/undefined = empty. */
+  value: unknown;
+};
+
 export type ExternalChecklist = { name: string; items: Array<{ name: string; done: boolean }> };
 
 /** Provider-neutral task as the engine consumes it. Dates as Date or null. */
@@ -44,6 +65,10 @@ export type ExternalTask = {
   listName: string | null;
   /** Null for folderless lists. */
   folderName: string | null;
+  /** Null for folderless lists and in sources without ids (CSV). */
+  folderId: string | null;
+  /** Custom fields of the task's list with their values (ADR 018); empty in sources without them (CSV). */
+  customFields: ExternalField[];
   milestone: boolean;
   checklists: ExternalChecklist[];
   createdAt: Date | null;

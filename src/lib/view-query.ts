@@ -1,5 +1,5 @@
 // Shared by client and server: which URL parameters make up a saved view.
-export const VIEW_PARAMS = ["assignee", "priority", "due", "label", "type", "q", "group", "sort", "view", "done", "subtasks", "cf", "fields"] as const;
+export const VIEW_PARAMS = ["assignee", "priority", "due", "label", "type", "q", "group", "sort", "view", "done", "subtasks", "cf", "fields", "list"] as const;
 /** Custom field filters and columns list ids, so they get more room than the other values. */
 const LONG = new Set<string>(["cf", "fields"]);
 

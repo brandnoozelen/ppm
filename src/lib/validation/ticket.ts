@@ -46,6 +46,8 @@ export const createTicketSchema = z.object({
   type: ticketTypeSchema.optional(),
   /** Parent ticket in the same project (rules: src/lib/ticket-hierarchy.ts). */
   parentId: z.uuid().nullable().optional(),
+  /** List in the same space (ADR 018); null = directly in the space. */
+  listId: z.uuid().nullable().optional(),
 });
 
 /** Partial update; only present keys change. */
@@ -62,6 +64,8 @@ export const ticketPatchSchema = z
     labelIds: z.array(z.uuid()).max(20),
     type: ticketTypeSchema,
     parentId: z.uuid().nullable(),
+    /** List in the same space (ADR 018); null = directly in the space. */
+    listId: z.uuid().nullable(),
     /** Custom field values (ADR 017): field id → value, null clears; checked per type on the server. */
     fields: fieldValuesSchema,
     /** Fractional sort key (board/list drag & drop). */

@@ -12,6 +12,7 @@ import { trackEvent } from "@/lib/analytics";
 import { announceOpenCount } from "@/lib/explorer-events";
 import { cleanViewQuery } from "@/lib/view-query";
 import { FilterBar } from "./filter-bar";
+import { BulkBar } from "./bulk-bar";
 import { applyFilters, hasFilters, readFilters } from "./filters";
 import { Button } from "@/components/ui/button";
 import { DockRight, Filter as FilterIcon, KanbanIcon, ListIcon, Maximize, Person, Plus, Settings } from "@/components/ui/icons";
@@ -22,7 +23,6 @@ import { useShell } from "@/components/shell/shell-context";
 import { ListOptions } from "./list-extras";
 import { confettiBurst } from "@/lib/confetti";
 import { cn } from "@/lib/cn";
-import { BulkBar } from "./bulk-bar";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
@@ -38,9 +38,10 @@ import dePriority from "@/lib/i18n/de/priority";
 import deView from "@/lib/i18n/de/view";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
 import deTicket from "@/lib/i18n/de/ticket";
+import deLists from "@/lib/i18n/de/lists";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 
-const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, priority: dePriority, ticket: deTicket, view: deView };
+const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, lists: deLists, priority: dePriority, ticket: deTicket, view: deView };
 
 /** Types offered for new top-level tickets (a subtask is created from its story or task). */
 const NEW_TYPES = ["task", "story", "epic"] as const satisfies readonly TicketType[];
@@ -146,7 +147,13 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const quickAdd = useRef<HTMLInputElement>(null);
 
   const { workspaceId, project } = info;
-  const { data: tickets } = useTickets(workspaceId, project.id, initialTickets);
+  const { data: allTickets } = useTickets(workspaceId, project.id, initialTickets);
+  // List inside the space (ADR 018): ?list=<id> shows that list (opened from the sidebar), without
+  // it the whole space. New tasks go into the list on screen.
+  const currentList = info.lists.find((l) => l.id === params.get("list")) ?? null;
+  const currentFolder = currentList?.folderId ? (info.spaceFolders.find((f) => f.id === currentList.folderId) ?? null) : null;
+  const tickets = useMemo(() => (currentList ? allTickets.filter((x) => x.listId === currentList.id) : allTickets), [allTickets, currentList]);
+  const newListId = currentList?.id ?? null;
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
   const create = useCreateTicket(workspaceId, project.id);
@@ -166,8 +173,12 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   }, [saving]);
   const doneStatusIds = useMemo(() => new Set(statuses.filter((s) => s.category === "done").map((s) => s.id)), [statuses]);
   // Sidebar count, same rule as the server (status not done) – replaces router.refresh().
+  const openTickets = allTickets.filter((x) => !doneStatusIds.has(x.statusId));
+  const spaceOpenCount = openTickets.length;
+  // Per list as well (sidebar counts, ADR 018) – a string, so the effect runs only on real changes.
+  const listCounts = info.lists.map((l) => `${l.id}:${openTickets.filter((x) => x.listId === l.id).length}`).join(",");
+  useEffect(() => announceOpenCount({ projectId: project.id, openCount: spaceOpenCount, lists: listCounts }), [project.id, spaceOpenCount, listCounts]);
   const openCount = tickets.filter((x) => !doneStatusIds.has(x.statusId)).length;
-  useEffect(() => announceOpenCount({ projectId: project.id, openCount }), [project.id, openCount]);
   const filtered = useMemo(
     () => applyFilters(tickets, filters, { currentUserId: info.currentUserId, today, doneStatusIds, projectKey: project.key }),
     [tickets, filters, info.currentUserId, today, doneStatusIds, project.key],
@@ -177,7 +188,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const compare = useMemo(() => (sortField ? (a: TicketRow, b: TicketRow) => compareFieldValues(sortField, a.fields[sortField.id], b.fields[sortField.id]) : undefined), [sortField]);
   const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, compare, statuses, members, labels, today, t }), [listed, groupBy, sortBy, compare, statuses, members, labels, today, t]);
   const visibleOrder = groups.flatMap((g) => g.tickets).filter((t) => !t.id.startsWith("temp-"));
-  const openTicket = openKey ? tickets.find((t) => `${project.key}-${t.number}` === openKey) ?? null : null;
+  const openTicket = openKey ? allTickets.find((t) => `${project.key}-${t.number}` === openKey) ?? null : null;
 
   // "Neues Ticket" from the command palette arrives as ?new=1.
   const wantsNew = params.get("new") === "1";
@@ -205,7 +216,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   }, []);
 
   const open = (ticketId: string) => {
-    const t = tickets.find((x) => x.id === ticketId);
+    const t = allTickets.find((x) => x.id === ticketId);
     if (t) setParams({ t: `${project.key}-${t.number}` }, openKey ? "replace" : "push");
   };
   // Return focus to where the ticket was opened from (list row or board card) – once the dialog
@@ -252,7 +263,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
     <TicketDetail
       key={openTicket.id}
       ticket={openTicket}
-      tickets={tickets}
+      tickets={allTickets}
       wide={!docked}
       scopedShortcuts={docked}
       onOpen={open}
@@ -281,7 +292,20 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
           <div className="flex min-w-0 items-center gap-2.5">
             <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
             {project.icon ? <span aria-hidden className="text-xl">{project.icon}</span> : null}
-            <h1 className="truncate text-[22px] leading-tight font-bold">{project.name}</h1>
+            {currentList ? (
+              // Space › Ordner › Liste, like the path in ClickUp.
+              <nav aria-label={t.lists.list} className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+                <Link href={`/${info.slug}/p/${project.key}`} className="truncate hover:text-text hover:underline">{project.name}</Link>
+                <span aria-hidden>/</span>
+                {currentFolder ? (
+                  <>
+                    <span className="truncate">{currentFolder.name}</span>
+                    <span aria-hidden>/</span>
+                  </>
+                ) : null}
+              </nav>
+            ) : null}
+            <h1 className="truncate text-[22px] leading-tight font-bold">{currentList ? currentList.name : project.name}</h1>
             <span className="rounded border border-border px-1.5 font-mono text-xs text-muted">{project.key}</span>
           </div>
           <p className="text-sm text-muted tabular-nums">{t.list.counts(openCount, tickets.length)}</p>
@@ -315,7 +339,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             {NEW_TYPES.map((type) => <option key={type} value={type}>{t.hierarchy.types[type]}</option>)}
           </select>
           <div className="min-w-56 flex-1">
-            <QuickAdd ref={quickAdd} onCreate={({ title, assigneeId, priority, dueDate }) => create.mutate({ title, assigneeId, priority, dueDate, type: newType })} />
+            <QuickAdd ref={quickAdd} onCreate={({ title, assigneeId, priority, dueDate }) => create.mutate({ title, assigneeId, priority, dueDate, type: newType, listId: newListId })} />
           </div>
         </div>
 
@@ -412,7 +436,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             tickets={filtered}
             today={today}
             onOpen={open}
-            onCreate={(title, statusId) => create.mutate({ title, statusId })}
+            onCreate={(title, statusId) => create.mutate({ title, statusId, listId: newListId })}
             onMove={(move, rect) => {
               const from = statuses.find((s) => s.id === tickets.find((t) => t.id === move.ticketId)?.statusId);
               const to = statuses.find((s) => s.id === move.statusId);
@@ -436,7 +460,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             hidden={hiddenColumns}
             fieldColumns={fieldColumns}
             showSubtasks={showSubtasks}
-            onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId }) : undefined}
+            onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId, listId: newListId }) : undefined}
             onToggleSelect={(ids, select) =>
               setSelected((prev) => {
                 const next = new Set(prev);

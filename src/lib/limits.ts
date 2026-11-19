@@ -25,6 +25,13 @@ export const MAX_CUSTOM_FIELDS = 300;
 export const MAX_CUSTOM_FIELD_OPTIONS = 300;
 export const MAX_CUSTOM_FIELD_NAME = 100;
 export const MAX_CUSTOM_FIELD_TEXT = 5000;
+/**
+ * Folders and lists inside a space (ADR 018, like ClickUp). The ClickUp workspace of 19.11.2026 had
+ * 151 folders and 1,001 lists in 36 spaces; these leave room for the biggest space many times over.
+ */
+export const MAX_FOLDERS_PER_SPACE = 200;
+export const MAX_LISTS_PER_SPACE = 500;
+export const MAX_LIST_NAME = 100;
 
 /** Old in-database images (ADR 002) – still readable; new uploads go to the file store (ADR 012). */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024;

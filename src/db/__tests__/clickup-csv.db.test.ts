@@ -72,6 +72,17 @@ afterAll(async () => {
   await db.delete(schema.user).where(inArray(schema.user.id, ids.users));
 });
 
+/** Folder and list names of a ticket (ADR 018). */
+async function placeOf(ticketId: string) {
+  const [row] = await db
+    .select({ folder: schema.spaceFolder.name, list: schema.taskList.name })
+    .from(schema.ticket)
+    .leftJoin(schema.taskList, eq(schema.taskList.id, schema.ticket.listId))
+    .leftJoin(schema.spaceFolder, eq(schema.spaceFolder.id, schema.taskList.folderId))
+    .where(eq(schema.ticket.id, ticketId));
+  return row;
+}
+
 describe("ClickUp CSV import", () => {
   it("imports spaces as projects, subtasks under their top-most parent, labels, statuses and comments", async () => {
     // People table: "Tom Muster" (no member of that name) is given to Ina.
@@ -93,8 +104,11 @@ describe("ClickUp CSV import", () => {
     expect(by.get('Release "2.0"')).toMatchObject({ status: "Wartet auf Kunde", priority: 4, project: "Produkt" });
     expect(by.get("Login reparieren")).toMatchObject({ status: "Offen", priority: 0 });
 
-    expect(await labelsOf(top.id)).toEqual(["Herbst 2026", "Kampagnen", "mail", "social"]);
-    expect(await labelsOf(by.get('Release "2.0"')!.id)).toEqual(["Backlog", "Meilenstein"]);
+    expect(await labelsOf(top.id)).toEqual(["mail", "social"]);
+    expect(await labelsOf(by.get('Release "2.0"')!.id)).toEqual(["Meilenstein"]);
+    // Folder and list from the export become folder and list in the space (ADR 018).
+    expect(await placeOf(top.id)).toEqual({ folder: "Kampagnen", list: "Herbst 2026" });
+    expect(await placeOf(by.get("Texte schreiben")!.id)).toEqual({ folder: "Kampagnen", list: "Herbst 2026" });
     const checklist = await db.select({ title: schema.subtask.title }).from(schema.subtask).where(eq(schema.subtask.ticketId, top.id));
     expect(checklist).toHaveLength(5);
     const comments = await db.select({ body: schema.comment.body, authorId: schema.comment.authorId, createdAt: schema.comment.createdAt }).from(schema.comment).where(eq(schema.comment.ticketId, top.id)).orderBy(asc(schema.comment.createdAt));
@@ -133,11 +147,15 @@ describe("ClickUp CSV import", () => {
     // Same task id: updated, not created again.
     const task = {
       id: "86fx0011", ref: "86fx0011", url: "https://app.clickup.com/t/86fx0011", title: "Login reparieren (API)", description: "", status: { name: "to do", type: "open", color: null },
-      priority: 2, assignees: [], tags: [], parentId: null, spaceId: "90016", listId: "l1", listName: "Backlog", folderName: null, milestone: false, checklists: [],
+      priority: 2, assignees: [], tags: [], parentId: null, spaceId: "90016", listId: "l1", listName: "Backlog", folderName: null, folderId: null, customFields: [], milestone: false, checklists: [],
       createdAt: null, updatedAt: new Date("2026-10-01T00:00:00Z"), doneAt: null, startAt: null, dueAt: null,
     };
     expect(await writer.upsertTask(task)).toBe("updated");
-    expect((await tickets(a.wsId)).filter((t) => t.title.startsWith("Login reparieren"))).toHaveLength(1);
+    const login = (await tickets(a.wsId)).filter((t) => t.title.startsWith("Login reparieren"));
+    expect(login).toHaveLength(1);
+    // The API's list (by id) is the CSV's list of the same name, not a second one.
+    expect(await placeOf(login[0]!.id)).toMatchObject({ list: "Backlog" });
+    expect(await db.select({ id: schema.taskList.id }).from(schema.taskList).where(and(eq(schema.taskList.workspaceId, a.wsId), eq(schema.taskList.name, "Backlog")))).toHaveLength(1);
     // A comment from the API with its own id but the CSV's text and time is linked, not added.
     const top = (await tickets(a.wsId)).find((t) => t.title === "Kampagne Herbst planen")!;
     const [ref] = await db.select({ id: schema.externalRef.id }).from(schema.externalRef).where(and(eq(schema.externalRef.integrationId, first.integrationId), eq(schema.externalRef.externalId, "86fx0001")));

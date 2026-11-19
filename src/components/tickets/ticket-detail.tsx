@@ -26,6 +26,7 @@ import { Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields } from "./hierarchy-parts";
 import { ExtraAssignees } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
+import { ListField } from "./list-field";
 import { usePartActions, useParts } from "./use-parts";
 import { useActivity } from "./use-tickets";
 import deActivity from "@/lib/i18n/de/activity";
@@ -221,6 +222,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">{t.project.colStatus}</dt>
           <dd className="min-w-0"><StatusPicker value={ticket.statusId} ticketLabel={key} onChange={(statusId) => onPatch({ statusId })} /></dd>
+          <ListField ticket={ticket} ticketKey={key} onPatch={onPatch} />
           <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} onOpen={onOpen} />
           <dt className="text-muted">{t.list.colAssignee}</dt>
           <dd className="min-w-0"><AssigneePicker value={ticket.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch({ assigneeId })} /></dd>
@@ -403,6 +405,7 @@ function describe(a: ActivityRow, t: Pick<Messages, "activity" | "priority" | "h
       const to = p.to === null || p.to === undefined ? null : p.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(p.to)) ? new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`)) : String(p.to);
       return to === null ? t.activity.fieldCleared(str(p.field)) : t.activity.field(str(p.field), to);
     }
+    case "list": return p.to ? t.activity.list(str(p.to)) : t.activity.listRemoved;
     case "assignees": return t.activity.assignees((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "labels": return t.activity.labels((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "subtask_added": return t.activity.subtask_added(str(p.title));
