@@ -11,7 +11,6 @@ import type { SavedViewRow } from "@/db/queries/views";
 import { trackEvent } from "@/lib/analytics";
 import { announceOpenCount } from "@/lib/explorer-events";
 import { cleanViewQuery } from "@/lib/view-query";
-import { FilterBar } from "./filter-bar";
 import { BulkBar } from "./bulk-bar";
 import { applyFilters, hasFilters, readFilters } from "./filters";
 import { Button } from "@/components/ui/button";
@@ -53,6 +52,12 @@ const Board = dynamic(() => import("./board").then((m) => m.Board), {
 });
 const TicketDetail = dynamic(() => import("./ticket-detail").then((m) => m.TicketDetail), {
   loading: () => <div className="h-96 animate-pulse rounded-[var(--radius-field)] bg-hover" aria-hidden />,
+});
+
+// The filter panel is closed on most visits (saved views and active filters open it): its code loads
+// with it (server-rendered when it starts open).
+const FilterBar = dynamic(() => import("./filter-bar").then((m) => m.FilterBar), {
+  loading: () => <div className="h-24 animate-pulse rounded-[var(--radius-card)] bg-sidebar" aria-hidden />,
 });
 
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.

@@ -43,7 +43,7 @@ ihre Arbeit über diese Ordnung.
   leeren das Feld. Werte werden ohne Aktivitätseinträge geschrieben (wie alles im Abgleich).
 
 ## Folgen
-- Die Space-Seite liegt mit 200,0 KB genau an der JS-Grenze; die neuen Dialoge laden erst beim Öffnen. Die nächste
+- Die Space-Seite liegt mit rund 199 KB knapp unter der JS-Grenze; die neuen Dialoge und die Filterleiste laden erst bei Bedarf. Die nächste
   Erweiterung dieser Seite braucht vorher eine Einsparung.
 - Bereits importierte Aufgaben bekommen Liste und Felder erst, wenn sie sich in ClickUp ändern (unveränderte werden
   übersprungen). Auf ppm.brandnooz.de gab es vor ADR 018 keinen Import.
