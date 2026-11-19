@@ -62,10 +62,20 @@ function settle(qc: ReturnType<typeof useQueryClient>, projectId: string) {
   }
 }
 
+/** Changed custom field values on top of the current ones; null removes the value. */
+function mergeFields(current: TicketRow["fields"], patch: Record<string, unknown>): TicketRow["fields"] {
+  const next = { ...current };
+  for (const [id, v] of Object.entries(patch)) {
+    if (v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0) || v === false) delete next[id];
+    else next[id] = v as TicketRow["fields"][string];
+  }
+  return next;
+}
+
 /** Applies a patch locally the way the server will (labels, due date, status). */
 function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
-  const { labelIds, ...rest } = patch;
-  const next = { ...t, ...rest, ...(labelIds ? { labelIds } : {}), updatedAt: new Date().toISOString() } as TicketRow;
+  const { labelIds, fields, ...rest } = patch;
+  const next = { ...t, ...rest, ...(labelIds ? { labelIds } : {}), ...(fields ? { fields: mergeFields(t.fields, fields) } : {}), updatedAt: new Date().toISOString() } as TicketRow;
   // The main assignee is never also a further person (same rule as the server).
   return next.assigneeId && next.extraAssigneeIds.includes(next.assigneeId) ? { ...next, extraAssigneeIds: next.extraAssigneeIds.filter((id) => id !== next.assigneeId) } : next;
 }
@@ -150,6 +160,7 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         subtaskDone: 0,
         commentCount: 0,
         attachmentCount: 0,
+        fields: {},
       };
       qc.setQueryData<TicketRow[]>(ticketsKey(projectId), [temp, ...previous]);
       return { previous, tempId: temp.id };

@@ -20,6 +20,11 @@ export const MAX_SUBTASKS = 5;
  * migration 0020). ClickUp tasks carry up to 7 people; 9 + 1 leaves room. Set 2026-11-17.
  */
 export const MAX_EXTRA_ASSIGNEES = 9;
+/** Custom fields (ADR 017): per workspace, options per dropdown/labels field, name and text length. */
+export const MAX_CUSTOM_FIELDS = 300;
+export const MAX_CUSTOM_FIELD_OPTIONS = 300;
+export const MAX_CUSTOM_FIELD_NAME = 100;
+export const MAX_CUSTOM_FIELD_TEXT = 5000;
 
 /** Old in-database images (ADR 002) – still readable; new uploads go to the file store (ADR 012). */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024;

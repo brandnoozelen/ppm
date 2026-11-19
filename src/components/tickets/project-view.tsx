@@ -24,6 +24,7 @@ import { confettiBurst } from "@/lib/confetti";
 import { cn } from "@/lib/cn";
 import { BulkBar } from "./bulk-bar";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
+import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
@@ -122,7 +123,12 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const t = useT(MESSAGES);
   const params = useLiveSearchParams();
   const groupBy = (GROUPS.find((g) => g === params.get("group")) ?? "status") as GroupBy;
+  // "f.<field id>": sort by a custom field (ADR 017), empty values last.
+  const sortField = info.fields.find((f) => params.get("sort") === `f.${f.id}`) ?? null;
   const sortBy = (SORTS.find((s) => s === params.get("sort")) ?? "manual") as SortBy;
+  const sortValue = sortField ? `f.${sortField.id}` : sortBy;
+  const shownFieldIds = useMemo(() => (params.get("fields") ?? "").split(",").filter(Boolean), [params]);
+  const fieldColumns = useMemo(() => info.fields.filter((f) => shownFieldIds.includes(f.id)), [info.fields, shownFieldIds]);
   const openKey = params.get("t");
   const view = params.get("view") === "board" ? "board" : "list";
   // List additions (docs/ONBOARDING.md §4): done tickets hidden unless switched on, subtasks unfolded on demand.
@@ -168,7 +174,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   );
   const listed = useMemo(() => (showDone ? filtered : filtered.filter((x) => !doneStatusIds.has(x.statusId))), [filtered, showDone, doneStatusIds]);
   const hiddenDone = filtered.length - listed.length;
-  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, statuses, members, labels, today, t }), [listed, groupBy, sortBy, statuses, members, labels, today, t]);
+  const compare = useMemo(() => (sortField ? (a: TicketRow, b: TicketRow) => compareFieldValues(sortField, a.fields[sortField.id], b.fields[sortField.id]) : undefined), [sortField]);
+  const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, compare, statuses, members, labels, today, t }), [listed, groupBy, sortBy, compare, statuses, members, labels, today, t]);
   const visibleOrder = groups.flatMap((g) => g.tickets).filter((t) => !t.id.startsWith("temp-"));
   const openTicket = openKey ? tickets.find((t) => `${project.key}-${t.number}` === openKey) ?? null : null;
 
@@ -359,8 +366,9 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
                 </label>
                 <label className={cn(chip(sortBy !== "manual"), "pr-1")}>
                   {t.list.sortBy}
-                  <select value={sortBy} onChange={(e) => setParams({ sort: e.target.value === "manual" ? null : e.target.value })} className={selectInChip}>
+                  <select value={sortValue} onChange={(e) => setParams({ sort: e.target.value === "manual" ? null : e.target.value })} className={selectInChip}>
                     {SORTS.map((s) => <option key={s} value={s}>{t.list.sorts[s]}</option>)}
+                    {info.fields.filter((f) => f.type !== "checkbox").map((f) => <option key={f.id} value={`f.${f.id}`}>{t.list.sortByField(f.name)}</option>)}
                   </select>
                 </label>
                 <ListOptions
@@ -371,6 +379,9 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
                   onShowSubtasks={(on) => setParams({ subtasks: on ? "1" : null })}
                   hidden={hiddenColumns}
                   onHidden={setHiddenColumns}
+                  fields={info.fields}
+                  shownFields={shownFieldIds}
+                  onShownFields={(ids) => setParams({ fields: ids.length ? ids.join(",") : null })}
                 />
               </>
             ) : null}
@@ -423,6 +434,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             onOpen={open}
             onPatch={(ticketId, patch) => update.mutate({ ticketId, patch })}
             hidden={hiddenColumns}
+            fieldColumns={fieldColumns}
             showSubtasks={showSubtasks}
             onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId }) : undefined}
             onToggleSelect={(ids, select) =>

@@ -15,7 +15,7 @@ test("import a Jira CSV: preview, then a new project with the tickets", async ({
   const path = await createWorkspace(page, `ina@${domain}`, "Umzug GmbH");
   await page.goto(`${path}/settings/data`);
   await page.getByRole("link", { name: "Import öffnen" }).click();
-  await expect(page.getByRole("heading", { name: "Projekte importieren" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Importieren", level: 1 })).toBeVisible();
 
   const file = page.getByLabel("Export-Datei (CSV)");
   await waitForHydration(file);
@@ -27,15 +27,15 @@ test("import a Jira CSV: preview, then a new project with the tickets", async ({
   await file.setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv(`ina@${domain}`)) });
   await page.getByRole("button", { name: "Vorschau anzeigen" }).click();
   const preview = page.getByRole("region", { name: "Vorschau" });
-  await expect(preview).toContainText("2 Tickets, 1 Unteraufgaben, 1 Kommentare, 1 Tags");
+  await expect(preview).toContainText("2 Aufgaben, 1 Unteraufgaben, 1 Kommentare, 1 Tags");
   await expect(preview).toContainText("kein Mitglied – bleibt unzugewiesen");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Website");
   // MKT is the onboarding project's key; WEB from the file is free.
   await expect(page.getByLabel("Kürzel")).toHaveValue("WEB");
 
-  await page.getByRole("button", { name: "2 Tickets importieren" }).click();
-  await expect(page.getByText("2 Tickets in WEB importiert.")).toBeVisible();
-  await page.getByRole("link", { name: "Zum Projekt" }).click();
+  await page.getByRole("button", { name: "2 Aufgaben importieren" }).click();
+  await expect(page.getByText("2 Aufgaben in WEB importiert.")).toBeVisible();
+  await page.getByRole("link", { name: "Zum Space" }).click();
   await expect(page).toHaveURL(new RegExp(`${path}/p/WEB`));
   await expect(page.getByText("Login überarbeiten")).toBeVisible();
   await expect(page.getByText("Bug im Footer")).toBeVisible();
@@ -80,7 +80,7 @@ test("import a ClickUp workspace export: one project per space, in the backgroun
   };
 
   const preview = await upload();
-  await expect(preview).toContainText("2 Projekte – eins pro Space");
+  await expect(preview).toContainText("2 Spaces");
   await expect(preview).toContainText("1 doppelte Zeilen (gleiche Task ID) werden verworfen.");
   await expect(preview).toContainText("1 Person hat kein passendes Mitglied");
   await expect(page.getByLabel("Ziel für den Status „achived“")).toHaveValue("Erledigt");
@@ -94,7 +94,7 @@ test("import a ClickUp workspace export: one project per space, in the backgroun
 
   await page.getByRole("button", { name: "4 Aufgaben importieren" }).click();
   await expect(page.getByRole("heading", { name: "Import abgeschlossen" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("4 Tickets angelegt")).toBeVisible();
+  await expect(page.getByText("4 Aufgaben angelegt")).toBeVisible();
 
   // Same file again: everything is known, nothing to import.
   await page.getByRole("button", { name: "Weitere Datei importieren" }).click();
@@ -120,18 +120,18 @@ test("import Notion and monday.com CSVs; the preview lists the detected columns"
   await expect(preview).toContainText("Titel ← Aufgabe");
   await expect(preview).toContainText("Fällig ← Fällig");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Aufgaben");
-  await page.getByRole("button", { name: "2 Tickets importieren" }).click();
-  await expect(page.getByText("2 Tickets in AUF importiert.")).toBeVisible();
+  await page.getByRole("button", { name: "2 Aufgaben importieren" }).click();
+  await expect(page.getByText("2 Aufgaben in AUF importiert.")).toBeVisible();
 
   await page.getByRole("button", { name: "Weitere Datei importieren" }).click();
   await select.selectOption("monday");
   const monday = ["Kampagnen-Board,,,", "Diese Woche,,,", "Name,Person,Status,Date", "Anzeige buchen,Ina,Working on it,2026-10-20"].join("\n");
   await page.getByLabel("Export-Datei (CSV)").setInputFiles({ name: "board.csv", mimeType: "text/csv", buffer: Buffer.from(monday) });
   await page.getByRole("button", { name: "Vorschau anzeigen" }).click();
-  await expect(page.getByRole("region", { name: "Vorschau" })).toContainText("1 Tickets, 0 Unteraufgaben, 0 Kommentare, 1 Tags");
+  await expect(page.getByRole("region", { name: "Vorschau" })).toContainText("1 Aufgaben, 0 Unteraufgaben, 0 Kommentare, 1 Tags");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kampagnen-Board");
-  await page.getByRole("button", { name: "1 Tickets importieren" }).click();
-  await expect(page.getByText(/1 Tickets in \w+ importiert\./)).toBeVisible();
+  await page.getByRole("button", { name: "1 Aufgaben importieren" }).click();
+  await expect(page.getByText(/1 Aufgaben in \w+ importiert\./)).toBeVisible();
 });
 
 test("ways in: landing section, help page, onboarding and the new workspace", async ({ page }) => {
@@ -160,7 +160,7 @@ test("ways in: landing section, help page, onboarding and the new workspace", as
   await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "ClickUp" }).click();
-  await expect(page.getByText(/Tipp: Projekte aus Jira, ClickUp, Notion und monday\.com/)).toBeVisible();
+  await expect(page.getByText(/Tipp: Aufgaben aus Jira, ClickUp, Notion und monday\.com/)).toBeVisible();
   await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Überspringen" }).click();
   await expect(page).toHaveURL(/\/p\/ALL\?view=board$/);
@@ -168,7 +168,7 @@ test("ways in: landing section, help page, onboarding and the new workspace", as
   // The new workspace (only the template project) offers the import.
   const path = `/${new URL(page.url()).pathname.split("/")[1]}`;
   await page.goto(path);
-  const offer = page.getByRole("region", { name: "Projekte aus einem anderen Tool mitnehmen" });
-  await offer.getByRole("link", { name: "Projekte importieren" }).click();
+  const offer = page.getByRole("region", { name: "Aufgaben aus einem anderen Tool mitnehmen" });
+  await offer.getByRole("link", { name: "Importieren" }).click();
   await expect(page).toHaveURL(new RegExp(`${path}/settings/data/import$`));
 });

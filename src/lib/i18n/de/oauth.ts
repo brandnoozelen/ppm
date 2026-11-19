@@ -1,8 +1,8 @@
 export default {
   loginHint: "Melde dich an, um Claude mit inhouseticket zu verbinden.",
   title: "Zugriff erlauben?",
-  request: (app: string) => `${app} möchte in deinem Namen auf inhouseticket zugreifen: Tickets lesen, anlegen und ändern, kommentieren und die Auslastung sehen – mit deinen Rechten.`,
-  requestUnverified: (app: string) => `Eine Anwendung, die sich „${app}“ nennt, möchte in deinem Namen auf inhouseticket zugreifen: Tickets lesen, anlegen und ändern, kommentieren und die Auslastung sehen – mit deinen Rechten.`,
+  request: (app: string) => `${app} möchte in deinem Namen auf inhouseticket zugreifen: Aufgaben lesen, anlegen und ändern, kommentieren und die Auslastung sehen – mit deinen Rechten.`,
+  requestUnverified: (app: string) => `Eine Anwendung, die sich „${app}“ nennt, möchte in deinem Namen auf inhouseticket zugreifen: Aufgaben lesen, anlegen und ändern, kommentieren und die Auslastung sehen – mit deinen Rechten.`,
   redirectLabel: "Nach dem Erlauben geht es weiter zu",
   redirectKnown: "Bekannte Adresse von Claude (Anthropic).",
   redirectLoopback: "Ein Programm auf diesem Gerät, z. B. Claude Desktop oder Claude Code.",

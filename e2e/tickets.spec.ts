@@ -3,14 +3,14 @@ import { createWorkspace, uniqueDomain } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 import { ticketSaved } from "./helpers/saved";
 
-const table = (page: Page) => page.getByRole("table", { name: /Tickets in/ });
+const table = (page: Page) => page.getByRole("table", { name: /Aufgaben in/ });
 const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByText(key, { exact: true }) });
 const detail = (page: Page) => page.getByRole("dialog");
 
 async function openProject(page: Page, label: string) {
   const path = await createWorkspace(page, `lea@${uniqueDomain(label)}`, `${label} GmbH`);
   await page.goto(`${path}/p/MKT`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   return path;
 }
 
@@ -18,7 +18,7 @@ test("create with C, counter, inline edits persist", async ({ page }) => {
   const path = await openProject(page, "tix");
 
   // The shortcut listener attaches right after hydration; retry the key until it lands.
-  const quick = page.getByRole("textbox", { name: /Neues Ticket/ });
+  const quick = page.getByRole("textbox", { name: /Neue Aufgabe/ });
   await expect(async () => {
     await page.keyboard.press("c");
     await expect(quick).toBeFocused({ timeout: 300 });
@@ -47,7 +47,7 @@ test("create with C, counter, inline edits persist", async ({ page }) => {
   await Promise.all([ticketSaved(page), page.getByRole("menuitem", { name: "Erledigt" }).click()]);
   // Done tickets are hidden in the list until switched on (docs/ONBOARDING.md §4).
   await expect(row(page, "MKT-6")).toHaveCount(0);
-  await expect(page.getByText("1 erledigtes Ticket ausgeblendet.")).toBeVisible();
+  await expect(page.getByText("1 erledigte Aufgabe ausgeblendet.")).toBeVisible();
   await page.getByRole("button", { name: "Erledigte anzeigen" }).click();
   await expect(page).toHaveURL(/done=1/);
   await expect(page.getByRole("button", { name: "Status von MKT-6: Erledigt" })).toBeVisible();
@@ -158,7 +158,7 @@ test("bulk change, grouping and sorting", async ({ page }) => {
   await expect(bar).toContainText("2 ausgewählt");
   await bar.getByRole("button", { name: "Priorität", exact: true }).click();
   await page.getByRole("menuitem", { name: "Dringend" }).click();
-  await expect(page.getByText("2 Tickets geändert.")).toBeVisible();
+  await expect(page.getByText("2 Aufgaben geändert.")).toBeVisible();
   await expect(bar).toBeHidden();
 
   await page.getByRole("combobox", { name: "Gruppieren" }).selectOption("priority");
@@ -208,20 +208,20 @@ test("on phones the list shows status and priority under the title, without side
   await expect(row).toContainText("Hoch");
   await expect(page.getByRole("button", { name: /^Status von MKT-1/ })).toBeHidden(); // column hidden, edit in the detail
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  const tableBox = await page.getByRole("table", { name: /Tickets in/ }).boundingBox();
+  const tableBox = await page.getByRole("table", { name: /Aufgaben in/ }).boundingBox();
   expect(tableBox!.width).toBeLessThanOrEqual(390);
 
   await row.getByRole("button", { name: /^MKT-1 öffnen/ }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: /^Status/ }).first()).toBeVisible();
-  await expect(page.getByText(/nächstes Ticket/)).toBeHidden(); // no keyboard hints on touch screens
+  await expect(page.getByText(/nächste Aufgabe/)).toBeHidden(); // no keyboard hints on touch screens
 });
 
 test("list additions: add in a group, subtasks, columns, new status", async ({ page }) => {
   const path = await openProject(page, "listplus");
 
   // "+ Ticket hinzufügen" at the end of the "Review" group creates the ticket in that status.
-  await page.getByRole("button", { name: /^Neues Ticket in „Review“/ }).click();
-  const add = page.getByRole("textbox", { name: /^Neues Ticket in „Review“/ });
+  await page.getByRole("button", { name: /^Neue Aufgabe in „Review“/ }).click();
+  const add = page.getByRole("textbox", { name: /^Neue Aufgabe in „Review“/ });
   await add.fill("Freigabe einholen");
   await Promise.all([ticketSaved(page), add.press("Enter")]);
   await expect(page.getByRole("button", { name: "Status von MKT-6: Review" })).toBeVisible();

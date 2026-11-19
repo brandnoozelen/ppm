@@ -5,7 +5,7 @@ import { createWorkspace, uniqueDomain } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 import { ticketSaved } from "./helpers/saved";
 
-const table = (page: Page) => page.getByRole("table", { name: /Tickets in/ });
+const table = (page: Page) => page.getByRole("table", { name: /Aufgaben in/ });
 const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByText(key, { exact: true }) });
 // Screenshots for a visual check when SHOTS is set (e.g. SHOTS=/tmp/shots pnpm test:e2e clickup-prep).
 const shot = async (page: Page, name: string) => {
@@ -15,7 +15,7 @@ const shot = async (page: Page, name: string) => {
 async function openList(page: Page, label: string) {
   const path = await createWorkspace(page, `lea@${uniqueDomain(label)}`, `${label} GmbH`);
   await page.goto(`${path}/p/MKT?view=list`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   return path;
 }
 
@@ -76,7 +76,7 @@ test("docked panel: list stays usable, width by keyboard, choice is remembered",
   // Remembered per person: after a reload the ticket opens docked again.
   await page.waitForTimeout(500);
   await page.reload();
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   await expect(page.getByRole("complementary", { name: "MKT-2" })).toBeVisible();
   await expect(page.getByRole("separator", { name: "Breite der Seitenleiste" })).toHaveAttribute("aria-valuenow", String(before + 40));
 
@@ -106,7 +106,7 @@ test("workspace labels: filter by several, group by label, manage in settings", 
 
   // Filter: both labels → both tickets, nothing else.
   await page.goto(`${path}/p/MKT?view=list`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   const filterButton = page.getByRole("button", { name: /^Filter/ }).first();
   if ((await filterButton.getAttribute("aria-expanded")) === "false") await filterButton.click();
   for (const name of ["Herbstaktion", "Messe"]) {

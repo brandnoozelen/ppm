@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { LabelRow } from "@/db/queries/labels";
+import type { FieldDef } from "@/lib/custom-fields";
 import type { MemberOption } from "@/db/queries/tickets";
 import type { StatusOption } from "./list-model";
 
@@ -12,6 +13,8 @@ export type ProjectInfo = {
   statuses: StatusOption[];
   members: MemberOption[];
   labels: LabelRow[];
+  /** Custom fields that apply to this space (ADR 017). */
+  fields: FieldDef[];
   currentUserId: string;
 };
 

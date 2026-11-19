@@ -1,5 +1,5 @@
 export default {
-  aTicket: "ein Ticket",
+  aTicket: "eine Aufgabe",
   assigned: (who: string, what: string) => `${who} hat dir ${what} zugewiesen`,
   mention: (who: string, what: string) => `${who} hat dich in ${what} erwähnt`,
   status: (who: string, what: string, to: string) => `${who} hat ${what} auf „${to}“ gesetzt`,

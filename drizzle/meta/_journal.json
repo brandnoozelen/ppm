@@ -183,6 +183,13 @@
       "when": 1795009523344,
       "tag": "0025_notification_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795081561939,
+      "tag": "0026_custom_fields",
+      "breakpoints": true
     }
   ]
 }

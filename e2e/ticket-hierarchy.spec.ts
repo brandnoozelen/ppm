@@ -8,11 +8,11 @@ const detail = (page: Page) => page.getByRole("dialog");
 test("hierarchy: epic → story → subtask, checklist item becomes a subtask", async ({ page }) => {
   const path = await createWorkspace(page, `lea.becker@${uniqueDomain("hierarchy")}`, "Hierarchie GmbH");
   await page.goto(`${path}/p/MKT`);
-  const quickAdd = page.getByRole("textbox", { name: "Neues Ticket – Titel eingeben und Enter drücken" });
+  const quickAdd = page.getByRole("textbox", { name: "Neue Aufgabe – Titel eingeben und Enter drücken" });
   await waitForHydration(quickAdd);
 
   // 1. Epic via the quick add with the type chosen next to it.
-  await page.getByLabel("Typ für neue Tickets").selectOption("epic");
+  await page.getByLabel("Typ für neue Aufgaben").selectOption("epic");
   await quickAdd.fill("Launch vorbereiten");
   await quickAdd.press("Enter");
   const epicRow = page.locator("[data-ticket-row]", { hasText: "Launch vorbereiten" });
@@ -22,9 +22,9 @@ test("hierarchy: epic → story → subtask, checklist item becomes a subtask", 
   await expect(detail(page).getByLabel("Typ", { exact: true })).toHaveValue("epic");
 
   // 2. Story inside the epic.
-  const epicChildren = detail(page).getByRole("region", { name: "Tickets in diesem Epic" });
+  const epicChildren = detail(page).getByRole("region", { name: "Aufgaben in diesem Epic" });
   await expect(epicChildren.getByText("Noch keine.")).toBeVisible();
-  await epicChildren.getByLabel("Typ des neuen Tickets").selectOption("story");
+  await epicChildren.getByLabel("Typ der neuen Aufgabe").selectOption("story");
   await epicChildren.getByRole("textbox", { name: "Story/Aufgabe anlegen" }).fill("Landingpage");
   await epicChildren.getByRole("textbox", { name: "Story/Aufgabe anlegen" }).press("Enter");
   await expect(epicChildren.getByRole("button", { name: "MKT-7 öffnen: Landingpage" })).toBeVisible();
@@ -34,7 +34,7 @@ test("hierarchy: epic → story → subtask, checklist item becomes a subtask", 
   // 3. Open the story: parent link back to the epic, then a subtask under it.
   await epicChildren.getByRole("button", { name: "MKT-7 öffnen: Landingpage" }).click();
   await expect(detail(page).getByLabel("Typ", { exact: true })).toHaveValue("story");
-  await expect(detail(page).getByRole("button", { name: "Übergeordnetes Ticket MKT-6 öffnen: Launch vorbereiten" })).toBeVisible();
+  await expect(detail(page).getByRole("button", { name: "Übergeordnete Aufgabe MKT-6 öffnen: Launch vorbereiten" })).toBeVisible();
   const subtasks = detail(page).getByRole("region", { name: "Unteraufgaben" });
   await subtasks.getByRole("textbox", { name: "Unteraufgabe anlegen" }).fill("Texte schreiben");
   await subtasks.getByRole("textbox", { name: "Unteraufgabe anlegen" }).press("Enter");
@@ -52,7 +52,7 @@ test("hierarchy: epic → story → subtask, checklist item becomes a subtask", 
 
   // Rules are checked on the server: a story under an epic cannot become an epic.
   await detail(page).getByLabel("Typ", { exact: true }).selectOption("epic");
-  await expect(page.getByRole("alert").filter({ hasText: "Ein Epic kann keinem anderen Ticket untergeordnet werden." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Ein Epic kann keiner anderen Aufgabe untergeordnet werden." })).toBeVisible();
   await expect(detail(page).getByLabel("Typ", { exact: true })).toHaveValue("story");
 
   await detail(page).getByRole("tab", { name: "Aktivität" }).click();
@@ -61,7 +61,7 @@ test("hierarchy: epic → story → subtask, checklist item becomes a subtask", 
   // 5. The subtask knows its parent; the type filter narrows the list.
   await subtasks.getByRole("button", { name: "MKT-9 öffnen: Bilder auswählen" }).click();
   await expect(detail(page).getByLabel("Typ", { exact: true })).toHaveValue("subtask");
-  await expect(detail(page).getByRole("button", { name: "Übergeordnetes Ticket MKT-7 öffnen: Landingpage" })).toBeVisible();
+  await expect(detail(page).getByRole("button", { name: "Übergeordnete Aufgabe MKT-7 öffnen: Landingpage" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${path}/p/MKT?type=subtask`);
   await expect(page.locator("[data-ticket-row]")).toHaveCount(2);

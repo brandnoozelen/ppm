@@ -6,6 +6,8 @@ import type { Tx } from "@/db/queries/workspaces";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { keyBetween } from "@/lib/fractional";
 import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
+import type { FieldValues } from "@/lib/custom-fields";
+import { setTicketFieldValues } from "@/db/queries/custom-fields";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
 import { dueDateToTimestamp, timestampToDueDate, type TicketPatch } from "@/lib/validation/ticket";
 
@@ -34,6 +36,8 @@ export type TicketRow = {
   subtaskDone: number;
   commentCount: number;
   attachmentCount: number;
+  /** Custom field values (ADR 017): field id → value; empty fields are missing. */
+  fields: FieldValues;
 };
 
 export type Actor = { userId: string; workspaceId: string; via?: "web" | "mcp" | "api" };
@@ -110,6 +114,7 @@ function selectTickets(executor: Tx | typeof db) {
       subtaskDone: sql<number>`(select count(*) from "subtask" s where s."ticket_id" = "ticket"."id" and s."done")`.mapWith(Number),
       commentCount: sql<number>`(select count(*) from "comment" c where c."ticket_id" = "ticket"."id")`.mapWith(Number),
       attachmentCount: sql<number>`(select count(*) from "attachment" a where a."ticket_id" = "ticket"."id")`.mapWith(Number),
+      fields: sql<FieldValues>`coalesce((select jsonb_object_agg(v."field_id", v."value") from "ticket_field_value" v where v."ticket_id" = "ticket"."id"), '{}'::jsonb)`,
     })
     .from(ticket)
     .leftJoin(ticketLabel, eq(ticketLabel.ticketId, ticket.id))
@@ -141,6 +146,7 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     subtaskDone: r.subtaskDone,
     commentCount: r.commentCount,
     attachmentCount: r.attachmentCount,
+    fields: r.fields ?? {},
   };
 }
 
@@ -551,6 +557,8 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
       }
       if (Object.keys(set).length === 0) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, ticketId));
     }
+
+    if (patch.fields !== undefined) await setTicketFieldValues(tx, actor, { id: ticketId, projectId: current.projectId }, patch.fields);
 
     return (await loadTicket(tx, actor.workspaceId, ticketId))!;
   });

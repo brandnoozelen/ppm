@@ -37,7 +37,7 @@ export default {
   },
   team: {
     title: "Wofür nutzt ihr inhouseticket?",
-    text: "Danach legen wir dein erstes Projekt passend an – mit Status, Tags und ein paar Tutorial-Tickets.",
+    text: "Danach legen wir deinen ersten Space passend an – mit Status, Tags und ein paar Tutorial-Aufgaben.",
     label: "Team-Bereich",
     types: {
       marketing: "Marketing",
@@ -51,7 +51,7 @@ export default {
     },
   },
   view: {
-    title: "Wie möchtest du deine Tickets sehen?",
+    title: "Wie möchtest du deine Aufgaben sehen?",
     text: "Du kannst später jederzeit wechseln – mit den Tasten L und B.",
     label: "Startansicht",
     board: "Board",
@@ -75,7 +75,7 @@ export default {
       none: "E-Mail/nichts",
       other: "Andere",
     },
-    importHint: "Tipp: Projekte aus Jira, ClickUp, Notion und monday.com übernimmst du nach der Einrichtung unter Einstellungen → Daten & Workspace → Import.",
+    importHint: "Tipp: Aufgaben aus Jira, ClickUp, Notion und monday.com übernimmst du nach der Einrichtung unter Einstellungen → Daten & Workspace → Import.",
     source: "Woher kennst du uns?",
     sources: {
       search: "Google/Suche",

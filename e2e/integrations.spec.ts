@@ -91,7 +91,7 @@ test("connect ClickUp: token, selection, mapping, first sync, source link, disco
 
   // Disconnect: confirmation required, tickets stay.
   await page.goto(`${path}/settings/integrations/clickup`);
-  await page.getByLabel("Ja, Verbindung trennen – die Tickets bleiben").check();
+  await page.getByLabel("Ja, Verbindung trennen – die Aufgaben bleiben").check();
   await page.getByRole("button", { name: "ClickUp trennen" }).click();
   await expect(page.getByRole("status").filter({ hasText: "ClickUp wurde getrennt" })).toBeVisible();
   await page.goto(`${path}/p/MAR?t=MAR-1`);

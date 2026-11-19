@@ -1,4 +1,5 @@
 import "server-only";
+import { ticketFieldTexts } from "@/db/queries/custom-fields";
 import { and, asc, count, desc, eq, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
@@ -29,14 +30,14 @@ const KEY = /^([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$/;
 
 export async function findTicketByKey(workspaceId: string, key: string) {
   const m = key.trim().match(KEY);
-  if (!m) throw new ToolInputError(`"${key}" ist kein Ticket-Key. Format: PROJEKT-NUMMER, z. B. MKT-12.`);
+  if (!m) throw new ToolInputError(`"${key}" ist keine Aufgaben-ID. Format: KÜRZEL-NUMMER, z. B. MKT-12.`);
   const [row] = await db
     .select({ id: ticket.id, projectId: ticket.projectId, projectKey: project.key })
     .from(ticket)
     .innerJoin(project, eq(project.id, ticket.projectId))
     .where(and(eq(ticket.workspaceId, workspaceId), eq(project.key, m[1]!.toUpperCase()), eq(ticket.number, Number(m[2])), isNull(project.archivedAt)))
     .limit(1);
-  if (!row) throw new ToolInputError(`Ticket ${key.toUpperCase()} gibt es nicht. Mit inhouseticket_search_tickets lassen sich Tickets finden.`);
+  if (!row) throw new ToolInputError(`Aufgabe ${key.toUpperCase()} gibt es nicht. Mit inhouseticket_search_tickets lassen sich Aufgaben finden.`);
   return row;
 }
 
@@ -48,14 +49,14 @@ export async function resolveParent(workspaceId: string, projectId: string, proj
   if (value === null) return null;
   const raw = String(value).trim();
   const m = raw.match(/^(?:([A-Za-z][A-Za-z0-9]{1,9})-)?(\d{1,9})$/);
-  if (!m) throw new ToolInputError(`"${raw}" ist keine Ticketnummer. Format: 12 oder ${projectKey}-12.`);
-  if (m[1] && m[1].toUpperCase() !== projectKey) throw new ToolInputError(`Das übergeordnete Ticket muss im selben Projekt (${projectKey}) liegen.`);
+  if (!m) throw new ToolInputError(`"${raw}" ist keine Aufgabennummer. Format: 12 oder ${projectKey}-12.`);
+  if (m[1] && m[1].toUpperCase() !== projectKey) throw new ToolInputError(`Die übergeordnete Aufgabe muss im selben Space (${projectKey}) liegen.`);
   const [row] = await db
     .select({ id: ticket.id })
     .from(ticket)
     .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.projectId, projectId), eq(ticket.number, Number(m[2]))))
     .limit(1);
-  if (!row) throw new ToolInputError(`Ticket ${projectKey}-${m[2]} gibt es nicht.`);
+  if (!row) throw new ToolInputError(`Aufgabe ${projectKey}-${m[2]} gibt es nicht.`);
   return row.id;
 }
 
@@ -67,7 +68,7 @@ export async function findProject(workspaceId: string, key: string) {
     .limit(1);
   if (p) return p;
   const all = await db.select({ key: project.key }).from(project).where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt)));
-  throw new ToolInputError(`Projekt "${key}" gibt es nicht. Vorhanden: ${all.map((x) => x.key).join(", ") || "keine Projekte"}.`);
+  throw new ToolInputError(`Space "${key}" gibt es nicht. Vorhanden: ${all.map((x) => x.key).join(", ") || "keine Spaces"}.`);
 }
 
 export async function resolveStatus(workspaceId: string, projectId: string, name: string) {
@@ -77,7 +78,7 @@ export async function resolveStatus(workspaceId: string, projectId: string, name
     .where(and(eq(status.workspaceId, workspaceId), eq(status.projectId, projectId)))
     .orderBy(asc(status.sort));
   const hit = all.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
-  if (!hit) throw new ToolInputError(`Status "${name}" gibt es in diesem Projekt nicht. Erlaubt: ${all.map((s) => s.name).join(", ")}.`);
+  if (!hit) throw new ToolInputError(`Status "${name}" gibt es in diesem Space nicht. Erlaubt: ${all.map((s) => s.name).join(", ")}.`);
   return hit;
 }
 
@@ -194,7 +195,7 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
     .leftJoin(user, eq(user.id, ticket.assigneeId))
     .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.id, ticketId)))
     .limit(1);
-  if (!t) throw new ToolInputError("Ticket nicht gefunden.");
+  if (!t) throw new ToolInputError("Aufgabe nicht gefunden.");
   const [labels, subtasks, comments, parent, children, people] = await Promise.all([
     db.select({ name: label.name }).from(ticketLabel).innerJoin(label, eq(label.id, ticketLabel.labelId)).where(eq(ticketLabel.ticketId, ticketId)),
     db.select({ title: subtask.title, done: subtask.done }).from(subtask).where(and(eq(subtask.ticketId, ticketId), eq(subtask.workspaceId, workspaceId))).orderBy(asc(subtask.sort)),
@@ -223,6 +224,7 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
       .orderBy(asc(ticketAssignee.createdAt)),
   ]);
   const up = parent[0];
+  const fields = await ticketFieldTexts(workspaceId, ticketId, t.projectId);
   return {
     key: `${t.projectKey}-${t.number}`,
     type: t.type,
@@ -238,6 +240,7 @@ export async function ticketDetail(workspaceId: string, ticketId: string) {
     start_date: timestampToDueDate(t.startAt),
     due_date: timestampToDueDate(t.dueAt),
     labels: labels.map((l) => l.name),
+    fields,
     description: t.description,
     subtasks: subtasks.map((s, i) => ({ index: i + 1, title: s.title, done: s.done })),
     comments: comments.reverse().map((c) => ({ author: c.author, created_at: c.createdAt.toISOString(), body: c.body })),

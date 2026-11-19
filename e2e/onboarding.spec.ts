@@ -69,20 +69,20 @@ test("owner: magic link → wizard by keyboard → board with tutorial tickets",
   await page.keyboard.press("Enter");
 
   // 4 · Start view: Board is pre-selected. Reload here comes back to step 4 (stored in the database).
-  await expect(heading(page, "Wie möchtest du deine Tickets sehen?")).toBeVisible();
+  await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   await page.reload();
-  await expect(heading(page, "Wie möchtest du deine Tickets sehen?")).toBeVisible();
+  await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   await page.goto("/onboarding");
-  await expect(heading(page, "Wie möchtest du deine Tickets sehen?")).toBeVisible();
+  await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   // ?step= may go back, never ahead.
   await page.goto("/onboarding?step=6");
-  await expect(heading(page, "Wie möchtest du deine Tickets sehen?")).toBeVisible();
+  await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Board/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Zurück" }).click();
   await expect(heading(page, "Wofür nutzt ihr inhouseticket?")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Marketing" })).toHaveAttribute("aria-checked", "true");
   await next(page).click();
-  await expect(heading(page, "Wie möchtest du deine Tickets sehen?")).toBeVisible();
+  await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   await next(page).click();
 
   // 5 · Two questions: toggle buttons (aria-pressed) and a radiogroup; import hint for Jira.
@@ -92,7 +92,7 @@ test("owner: magic link → wizard by keyboard → board with tutorial tickets",
   await jira.focus();
   await page.keyboard.press("Space");
   await expect(jira).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/Tipp: Projekte aus Jira/)).toBeVisible();
+  await expect(page.getByText(/Tipp: Aufgaben aus Jira/)).toBeVisible();
   await page.getByRole("radio", { name: "Empfehlung" }).click();
   await next(page).click();
 
@@ -114,7 +114,7 @@ test("owner: magic link → wizard by keyboard → board with tutorial tickets",
   // Done: the template project opens in the chosen view, tutorial tickets with the label.
   await expect(page).toHaveURL(/\/p\/MKT\?view=board$/);
   const board = page.getByRole("region", { name: /Board/ }).or(page.locator("main"));
-  await expect(board.getByText("Drück C – und leg dein erstes eigenes Ticket an")).toBeVisible();
+  await expect(board.getByText("Drück C – und leg deine erste eigene Aufgabe an")).toBeVisible();
   await expect(board.getByText("Zieh mich nach „In Arbeit“ →")).toBeVisible();
   await expect(board.getByText("Newsletter November planen")).toBeVisible();
   // Invited in step 6 → no "Lade dein Team ein" ticket; four tickets, all "Tutorial".

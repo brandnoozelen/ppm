@@ -69,7 +69,7 @@ test("app: page views on route changes without duplicates, events without person
 
   // Search terms never leave the browser: the page view carries the bare pattern.
   await page.goto(`${ws}/p/MKT?q=geheim`);
-  const quickAdd = page.getByRole("textbox", { name: /Neues Ticket/ });
+  const quickAdd = page.getByRole("textbox", { name: /Neue Aufgabe/ });
   await waitForHydration(quickAdd);
   await expect.poll(() => pageViews(hits).length).toBe(beforeSearch + 1);
   expect(pageViews(hits).at(-1)?.action_name).toBe("localhost/Liste");

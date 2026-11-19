@@ -11,8 +11,8 @@ const saved = (page: Page, field: string) =>
   );
 
 async function newProject(page: Page, name: string, opts: { key?: string } = {}) {
-  await sidebar(page).getByRole("button", { name: "Neues Projekt" }).click();
-  const dialog = page.getByRole("dialog", { name: "Neues Projekt" });
+  await sidebar(page).getByRole("button", { name: "Neuer Space" }).click();
+  const dialog = page.getByRole("dialog", { name: "Neuer Space" });
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   if (opts.key) await dialog.getByRole("textbox", { name: "Kürzel" }).fill(opts.key);
   await dialog.getByRole("button", { name: "Anlegen" }).click();
@@ -23,8 +23,8 @@ test("projects, folders, favorites and collapse persist", async ({ page }) => {
   const path = await createWorkspace(page, `lea@${uniqueDomain("explorer")}`, "Explorer GmbH");
 
   // Key is suggested from the name.
-  await sidebar(page).getByRole("button", { name: "Neues Projekt" }).click();
-  const dialog = page.getByRole("dialog", { name: "Neues Projekt" });
+  await sidebar(page).getByRole("button", { name: "Neuer Space" }).click();
+  const dialog = page.getByRole("dialog", { name: "Neuer Space" });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Social Media");
   await expect(dialog.getByRole("textbox", { name: "Kürzel" })).toHaveValue("SM");
   await dialog.getByRole("button", { name: "Anlegen" }).click();
@@ -32,9 +32,9 @@ test("projects, folders, favorites and collapse persist", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Pfad" })).toContainText("Social Media");
 
   // Folder + move via menu.
-  await sidebar(page).getByRole("button", { name: "Neuer Ordner" }).click();
-  await page.getByRole("dialog", { name: "Neuer Ordner" }).getByRole("textbox", { name: "Name des Ordners" }).fill("Kommunikation");
-  await page.getByRole("dialog", { name: "Neuer Ordner" }).getByRole("button", { name: "Anlegen" }).click();
+  await sidebar(page).getByRole("button", { name: "Neue Gruppe" }).click();
+  await page.getByRole("dialog", { name: "Neue Gruppe" }).getByRole("textbox", { name: "Name der Gruppe" }).fill("Kommunikation");
+  await page.getByRole("dialog", { name: "Neue Gruppe" }).getByRole("button", { name: "Anlegen" }).click();
   const folderToggle = sidebar(page).getByRole("button", { name: "Kommunikation", exact: true });
   await expect(folderToggle).toHaveAttribute("aria-expanded", "true");
 
@@ -107,10 +107,10 @@ test("project settings: rename, statuses, archive with undo", async ({ page }) =
   expect(names).toEqual(["Offen", "In Arbeit", "Review", "Wartet", "Erledigt"]);
 
   // "Offen" holds the 5 tutorial tickets → deleting moves them.
-  await statuses.getByRole("combobox", { name: "Tickets verschieben nach" }).first().selectOption({ label: "In Arbeit" });
+  await statuses.getByRole("combobox", { name: "Aufgaben verschieben nach" }).first().selectOption({ label: "In Arbeit" });
   await statuses.getByRole("button", { name: "Status Offen löschen" }).click();
   await expect(rows).toHaveCount(4);
-  await expect(rows.first().getByText("5 Tickets")).toBeVisible();
+  await expect(rows.first().getByText("5 Aufgaben")).toBeVisible();
 
   // The last "done" status cannot be deleted.
   await statuses.getByRole("button", { name: "Status Erledigt löschen" }).click();

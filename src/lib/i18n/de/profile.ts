@@ -2,7 +2,7 @@ import { MAX_AVATAR_BYTES } from "@/lib/limits";
 
 export default {
   title: "Profil",
-  intro: "So sehen dich die anderen in PPM: in Tickets, Kommentaren und Listen.",
+  intro: "So sehen dich die anderen in PPM: in Aufgaben, Kommentaren und Listen.",
   nameTitle: "Name",
   name: "Dein Name",
   save: "Speichern",

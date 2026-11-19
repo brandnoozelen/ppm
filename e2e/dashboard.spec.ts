@@ -22,7 +22,7 @@ async function setTicket(page: Page, key: string, opts: { prio?: string; me?: bo
 test("dashboard: workload, health, due heatmap, threshold and drill-down", async ({ page }) => {
   const path = await createWorkspace(page, `lea.becker@${uniqueDomain("dash")}`, "Dash GmbH");
   await page.goto(`${path}/p/MKT`);
-  await waitForHydration(page.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   await setTicket(page, "MKT-1", { prio: "Dringend", me: true, due: berlinDate(-1) });
   await setTicket(page, "MKT-2", { prio: "Hoch", me: true, due: berlinDate(2) });
   await expect(page.getByText("Speichert …")).toHaveCount(0);
@@ -34,7 +34,7 @@ test("dashboard: workload, health, due heatmap, threshold and drill-down", async
   await expect(lea).toBeVisible();
   await expect(page.locator("main span", { hasText: /^Überfällig$/ }).first().locator("..")).toContainText("1");
   await expect(page.getByRole("link", { name: /^Marketing: 5 offen, 0 in Arbeit, 0 erledigt, 1 überfällig/ })).toBeVisible();
-  await expect(page.locator(`[aria-label^="${new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" }).format(new Date(`${berlinDate(2)}T00:00:00Z`))}"]`).first()).toHaveAttribute("aria-label", /1 Ticket fällig/);
+  await expect(page.locator(`[aria-label^="${new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone: "UTC" }).format(new Date(`${berlinDate(2)}T00:00:00Z`))}"]`).first()).toHaveAttribute("aria-label", /1 Aufgabe fällig/);
 
   // Table view exists for each chart.
   await page.getByText("Als Tabelle anzeigen").first().click();
@@ -65,7 +65,7 @@ test("inbox: assignment notifies the colleague, badge, mark read, e-mail setting
   await completeJoinerWizard(kim);
 
   await owner.goto(`${path}/p/MKT`);
-  await waitForHydration(owner.getByRole("textbox", { name: /Neues Ticket/ }));
+  await waitForHydration(owner.getByRole("textbox", { name: /Neue Aufgabe/ }));
   await owner.getByRole("button", { name: /^Zuständig für MKT-2/ }).click();
   await Promise.all([patched(owner), owner.getByRole("menuitem", { name: "Kim" }).click()]);
 

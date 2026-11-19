@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, readFilters } from "./filters";
+import { applyFilters, fieldFilterParam, readFilters } from "./filters";
 
 const t = (n: number, o: Partial<Parameters<typeof applyFilters>[0][number]> = {}) => ({
   number: n, title: `Ticket ${n}`, description: null, assigneeId: null, priority: 0, dueDate: null, statusId: "open", labelIds: [], ...o,
@@ -61,5 +61,27 @@ describe("type filter", () => {
     const typed = [t(1, { type: "epic" }), t(2, { type: "subtask" }), t(3)];
     expect(applyFilters(typed, { type: "epic" }, ctx).map((x) => x.number)).toEqual([1]);
     expect(applyFilters(typed, { type: "task" }, ctx).map((x) => x.number)).toEqual([3]);
+  });
+});
+
+describe("custom field filters (ADR 017)", () => {
+  const base = { title: "x", assigneeId: null, priority: 0, dueDate: null, statusId: "s", labelIds: [], number: 1 };
+  const ctx = { currentUserId: "u", today: "2026-11-19", doneStatusIds: new Set<string>(), projectKey: "BOX" };
+  const tickets = [
+    { ...base, id: "a", fields: { monat: "mar", produkt: ["chips", "saft"], bio: true } },
+    { ...base, id: "b", fields: { monat: "jan", produkt: ["saft"] } },
+    { ...base, id: "c", fields: {} },
+  ];
+  it("reads cf= and matches any option of a field, all fields together", () => {
+    const f = readFilters(new URLSearchParams("cf=monat.mar,monat.jan,produkt.chips"));
+    expect(f.fields).toEqual({ monat: ["mar", "jan"], produkt: ["chips"] });
+    expect(applyFilters(tickets, f, ctx).map((t) => t.id)).toEqual(["a"]);
+    expect(applyFilters(tickets, readFilters(new URLSearchParams("cf=produkt.saft")), ctx).map((t) => t.id)).toEqual(["a", "b"]);
+    expect(applyFilters(tickets, readFilters(new URLSearchParams("cf=bio.1")), ctx).map((t) => t.id)).toEqual(["a"]);
+  });
+  it("writes the parameter back and ignores junk", () => {
+    expect(fieldFilterParam({ monat: ["mar"], produkt: ["chips", "saft"] })).toBe("monat.mar,produkt.chips,produkt.saft");
+    expect(fieldFilterParam({})).toBeNull();
+    expect(readFilters(new URLSearchParams("cf=kaputt,a.b.c,<x>.y")).fields).toEqual({ a: ["b"] });
   });
 });

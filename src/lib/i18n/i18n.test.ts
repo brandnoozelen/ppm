@@ -117,7 +117,7 @@ describe("locale-aware helpers", () => {
 
   it("groups and notifications use the given messages", () => {
     const g = groupTickets([], { groupBy: "none", sortBy: "manual", statuses: [], members: [], today, t: en });
-    expect(g[0]?.label).toBe("All tickets");
+    expect(g[0]?.label).toBe("All tasks");
     const line = { type: "assigned", actor: "Anna", key: "WEB-1", title: "Hero", payload: {} };
     expect(describeNotification(line, en)).toBe("Anna assigned WEB-1 “Hero” to you");
     expect(describeNotification(line)).toBe("Anna hat dir WEB-1 „Hero“ zugewiesen");

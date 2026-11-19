@@ -52,7 +52,7 @@ test("every tab stop on the main pages shows a focus ring", async ({ page }) => 
 test("core flow with the keyboard only: skip link, create, open, change priority, close", async ({ page }) => {
   const path = await createWorkspace(page, `kb@${uniqueDomain("kbflow")}`, "Tastatur GmbH");
   await page.goto(`${path}/p/MKT`);
-  const quick = page.getByRole("textbox", { name: /Neues Ticket/ });
+  const quick = page.getByRole("textbox", { name: /Neue Aufgabe/ });
   await waitForHydration(quick);
 
   // The first tab stop is the skip link; it moves focus into the main area.

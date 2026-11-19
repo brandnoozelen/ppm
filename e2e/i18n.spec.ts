@@ -74,11 +74,11 @@ test("the app works in English", async ({ page, context }) => {
   await expect(page).toHaveURL(/\/p\/MKT$/);
 
   // Template project, statuses and tutorial tickets are created in English.
-  await expect(page.getByText("Press C – and create your first own ticket")).toBeVisible();
+  await expect(page.getByText("Press C – and create your first own task")).toBeVisible();
   await expect(page.getByText("Plan the November newsletter")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Status of MKT-1: Open/ })).toBeVisible();
 
-  const quickAdd = page.getByRole("textbox", { name: "New ticket – type a title and press Enter" });
+  const quickAdd = page.getByRole("textbox", { name: "New task – type a title and press Enter" });
   await waitForHydration(quickAdd);
   await quickAdd.fill("Ship it !high ^tomorrow");
   await expect(page.getByText("Priority: High")).toBeVisible();
@@ -87,6 +87,6 @@ test("the app works in English", async ({ page, context }) => {
 
   // Back to German from the app header.
   await page.getByRole("button", { name: /^DE/ }).click();
-  await expect(page.getByRole("textbox", { name: "Neues Ticket – Titel eingeben und Enter drücken" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Neue Aufgabe – Titel eingeben und Enter drücken" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
 });
