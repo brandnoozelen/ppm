@@ -5,8 +5,10 @@ import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
 import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketLabel } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketLabel, user } from "@/db/schema";
 import { cleanListName, createSpaceFolder, createTaskList, ListError, renameTaskList } from "@/db/queries/lists";
+import { createAttachment, PartError } from "@/db/queries/ticket-parts";
+import { ConnectorError } from "@/lib/integrations/types";
 import { createField, FieldError, listFields, updateField } from "@/db/queries/custom-fields";
 import type { Tx } from "@/db/queries/workspaces";
 import { normalizeFieldValue, type FieldDef, type FieldValue } from "@/lib/custom-fields";
@@ -16,8 +18,8 @@ import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
 import { desiredParents, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields, isStatusTarget, type StatusSuggestion } from "@/lib/integrations/mapping";
 import type { ProviderId, SyncTrigger } from "@/lib/integrations/providers";
-import type { ExternalComment, ExternalPerson, ExternalStatus, ExternalTask } from "@/lib/integrations/types";
-import { MAX_COMMENT } from "@/lib/limits";
+import type { ExternalAttachment, ExternalComment, ExternalPerson, ExternalStatus, ExternalTask } from "@/lib/integrations/types";
+import { MAX_COMMENT, MAX_FILE_BYTES } from "@/lib/limits";
 import { PALETTE } from "@/lib/palette";
 import { suggestProjectKey } from "@/lib/project-key";
 import { initialSortKey } from "@/lib/sort-key";
@@ -101,7 +103,7 @@ export type RunCursor = {
   maxUpdated?: string | null;
 };
 
-export type RunCounts = { read: number; created: number; updated: number; unchanged: number; skipped: number; errors: number; comments: number; unlinked: number; duplicates: number };
+export type RunCounts = { read: number; created: number; updated: number; unchanged: number; skipped: number; errors: number; comments: number; unlinked: number; duplicates: number; attachments?: number };
 export const emptyCounts = (): RunCounts => ({ read: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0, comments: 0, unlinked: 0, duplicates: 0 });
 
 /**
@@ -192,6 +194,8 @@ export class SyncWriter {
   private statusMap = new Map<string, StatusSuggestion>();
   private userMap = new Map<string, string | null>();
   private activeMembers = new Set<string>();
+  /** Member who gets the work of people without an account here (ADR 021); null = nobody. */
+  private fallback: string | null = null;
   private readonly newStatuses = new Map<string, { status: ExternalStatus; suggestion: StatusSuggestion }>();
   private readonly projects = new Map<string, string>();
   private readonly statuses = new Map<string, StatusRow[]>();
@@ -222,11 +226,14 @@ export class SyncWriter {
         .from(fieldMapping)
         .where(and(eq(fieldMapping.integrationId, this.integ.id), eq(fieldMapping.workspaceId, this.ws))),
       db
-        .select({ userId: membership.userId })
+        .select({ userId: membership.userId, email: user.email })
         .from(membership)
+        .innerJoin(user, eq(user.id, membership.userId))
         .where(and(eq(membership.workspaceId, this.ws), eq(membership.status, "active"))),
     ]);
     this.activeMembers = new Set(members.map((m) => m.userId));
+    const chosen = this.integ.config.fallbackUserId;
+    this.fallback = chosen === undefined ? (members.find((m) => m.email.toLowerCase().startsWith("clickup@"))?.userId ?? null) : chosen && this.activeMembers.has(chosen) ? chosen : null;
     for (const m of maps) {
       if (m.kind === "status" && isStatusTarget(m.localValue)) {
         const cat = m.meta.category;
@@ -238,10 +245,11 @@ export class SyncWriter {
     }
   }
 
+  /** Member for a person of the source; people without an account here go to the fallback (ADR 021). */
   private member(person: ExternalPerson | null | undefined): string | null {
     if (!person) return null;
     const id = this.options.person ? this.options.person(person) : (this.userMap.get(person.id) ?? null);
-    return id && this.activeMembers.has(id) ? id : null;
+    return id && this.activeMembers.has(id) ? id : this.fallback;
   }
 
   /** Project for a space: created on first use (one project per space), found again via external_ref. */
@@ -735,6 +743,52 @@ export class SyncWriter {
   }
 
   /**
+   * Copies files of a task not seen before into the file store (ADR 021), idempotent via external_ref.
+   * The uploader is the person's member (or the stand-in). Files the store refuses for good (type,
+   * size, 100 per task) are remembered as skipped, so they are not fetched again; a full disk stops.
+   */
+  async saveAttachments(task: AttachmentSaver, files: ExternalAttachment[], download: (f: ExternalAttachment) => Promise<ReadableStream<Uint8Array>>): Promise<number> {
+    if (!files.length) return 0;
+    const known = new Set(
+      (
+        await db
+          .select({ externalId: externalRef.externalId })
+          .from(externalRef)
+          .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.entityType, "attachment"), inArray(externalRef.externalId, files.map((f) => f.id.slice(0, 100)))))
+      ).map((r) => r.externalId),
+    );
+    let added = 0;
+    for (const f of files) {
+      const externalId = f.id.slice(0, 100);
+      if (known.has(externalId)) continue;
+      const remember = (localId: string) => db.insert(externalRef).values({ workspaceId: this.ws, integrationId: this.integ.id, entityType: "attachment", externalId, localId, externalUpdatedAt: f.createdAt }).onConflictDoNothing();
+      if (f.bytes !== null && f.bytes > MAX_FILE_BYTES) {
+        await remember(task.ticketId);
+        continue;
+      }
+      const uploader = this.member(f.author) ?? this.actorId;
+      try {
+        const row = await createAttachment({ userId: uploader, workspaceId: this.ws, via: "api" }, task.ticketId, { stream: await download(f), fileName: f.name });
+        await remember(row.id);
+        added++;
+      } catch (e) {
+        if (e instanceof PartError && e.code === "disk_full") throw e;
+        if (e instanceof PartError && e.code !== "not_found") {
+          // type_not_allowed, too_large, max_attachments: will not change on the next run.
+          await remember(task.ticketId);
+          continue;
+        }
+        if (e instanceof ConnectorError && e.code === "not_found") {
+          await remember(task.ticketId);
+          continue;
+        }
+        throw e;
+      }
+    }
+    return added;
+  }
+
+  /**
    * Adds comments not seen before (idempotent via external_ref) and clears the task's pending flag.
    * A comment that is already on the ticket from the other way in (CSV export ↔ API: different ids,
    * same text within two minutes) is linked instead of added twice.
@@ -779,7 +833,8 @@ export class SyncWriter {
         await db.transaction(async (tx) => {
           for (const c of fresh) {
             const authorId = this.member(c.author);
-            const by = !authorId && c.author ? ` – ${c.author.name}` : "";
+            // The original name stays visible when the comment is not under that person's own account.
+            const by = c.author && (!authorId || authorId === this.fallback) ? ` – ${c.author.name}` : "";
             const body = cutText(`_Aus ${this.sourceName} übernommen${by}_\n\n${c.body}`, MAX_COMMENT);
             const [row] = await tx
               .insert(comment)
@@ -795,6 +850,9 @@ export class SyncWriter {
     return added;
   }
 }
+
+/** Files of tasks (ADR 021): what is already here or was skipped for good, keyed by source id. */
+export type AttachmentSaver = { refId: string; ticketId: string };
 
 /** Label of tickets whose task was deleted in the source ("In ClickUp gelöscht"); stays German like the other source labels. */
 export const deletedLabel = (sourceName: string) => `In ${sourceName} gelöscht`;

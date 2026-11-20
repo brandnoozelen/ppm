@@ -1,0 +1,2 @@
+ALTER TABLE "external_ref" DROP CONSTRAINT "external_ref_entity_type";--> statement-breakpoint
+ALTER TABLE "external_ref" ADD CONSTRAINT "external_ref_entity_type" CHECK ("external_ref"."entity_type" in ('space', 'folder', 'list', 'task', 'comment', 'field', 'attachment'));

@@ -25,6 +25,11 @@ export type IntegrationConfig = {
   step?: "account" | "containers" | "mapping" | "done";
   /** Set when the selection changed: the next run pulls everything instead of the delta. */
   fullResync?: boolean;
+  /**
+   * Who gets the work of people without an account here (former colleagues), ADR 021: a member id,
+   * "" = nobody, missing = the member whose address starts with "clickup@" (if there is one).
+   */
+  fallbackUserId?: string;
 };
 
 export type IntegrationView = {

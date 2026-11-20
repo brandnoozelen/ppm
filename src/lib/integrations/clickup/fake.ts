@@ -20,6 +20,8 @@ export type FakeTask = {
   description?: string;
   milestone?: boolean;
   checklist?: Array<{ name: string; resolved: boolean }>;
+  /** Files on the task – only GET /task/{id} carries them, like the real API. */
+  attachments?: Array<{ id: string; title: string; base64: string; deleted?: boolean; userId?: number }>;
   /** Custom fields as ClickUp sends them on the task (`custom_fields`). */
   customFields?: Array<{ id: string; name: string; type: string; type_config?: Record<string, unknown>; value?: unknown }>;
 };
@@ -47,7 +49,8 @@ export type FakeOptions = {
   pageSize?: number;
 };
 
-export type FakeResponse = { status: number; headers: Record<string, string>; body: unknown };
+/** `raw`: file bytes (attachment downloads) instead of JSON. */
+export type FakeResponse = { status: number; headers: Record<string, string>; body: unknown; raw?: Uint8Array };
 
 /** A webhook registered with the fake (POST /team/{id}/webhook). `status`/`failCount` can be set by tests. */
 export type FakeWebhook = { id: string; endpoint: string; events: string[]; spaceId: number | null; secret: string; status: string; failCount: number };
@@ -168,6 +171,14 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
     requests++;
     const url = new URL(rawUrl);
     log.push(`${method} ${url.pathname}${url.search}`);
+    // Attachment files: public links on ClickUp's file host, no token (as measured 20.11.2026).
+    if (url.hostname.endsWith(".clickup-attachments.com")) {
+      const id = url.pathname.split("/")[2];
+      const file = data.tasks.flatMap((t) => t.attachments ?? []).find((a) => a.id === id);
+      if (!file) return { status: 404, headers: {}, body: null };
+      const bytes = Uint8Array.from(atob(file.base64), (ch) => ch.charCodeAt(0));
+      return { status: 200, headers: { "content-type": "application/octet-stream", "content-length": String(bytes.length) }, body: null, raw: bytes };
+    }
     if (options.rateLimitOn?.includes(requests)) return json(429, { err: "Rate limit reached" }, { "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 1) });
     if (headers.authorization !== data.token) return json(401, { err: "Token invalid", ECODE: "OAUTH_025" });
     const path = url.pathname.replace(/^.*\/api\/v2/, "");
@@ -229,7 +240,12 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
     }
     if ((m = /^\/task\/([^/]+)$/.exec(path))) {
       const t = data.tasks.find((x) => x.id === m![1]);
-      return t ? json(200, taskJson(t)) : json(404, { err: "Task not found", ECODE: "ITEM_013" });
+      if (!t) return json(404, { err: "Task not found", ECODE: "ITEM_013" });
+      const attachments = (t.attachments ?? []).map((a) => {
+        const u = data.members.find((x) => x.id === (a.userId ?? 101));
+        return { id: a.id, title: a.title, url: `https://t${data.team.id}.p.clickup-attachments.com/t${data.team.id}/${a.id}/${encodeURIComponent(a.title)}`, size: Math.floor((a.base64.length * 3) / 4), date: String(t.updated), deleted: a.deleted ?? false, is_folder: false, user: u ? { id: u.id, username: u.username, email: u.email } : null };
+      });
+      return json(200, { ...taskJson(t), attachments });
     }
     if ((m = /^\/task\/([^/]+)\/comment$/.exec(path))) {
       const all = [...(data.comments[m[1]!] ?? [])].sort((a, b) => b.date - a.date);
@@ -250,7 +266,7 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const h = new Headers(init?.headers);
     const res = handle(init?.method ?? "GET", url, { authorization: h.get("authorization") ?? undefined }, typeof init?.body === "string" ? init.body : undefined);
-    return new Response(JSON.stringify(res.body), { status: res.status, headers: res.headers });
+    return new Response(res.raw ? new Blob([res.raw as Uint8Array<ArrayBuffer>]) : JSON.stringify(res.body), { status: res.status, headers: res.headers });
   }) as typeof fetch;
 
   return { handle, fetch: fetchImpl, log, webhooks, requests: () => requests };

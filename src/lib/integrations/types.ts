@@ -78,6 +78,9 @@ export type ExternalTask = {
   dueAt: Date | null;
 };
 
+/** A file on a task (ClickUp: `attachments` of GET /task/{id}). */
+export type ExternalAttachment = { id: string; name: string; url: string; bytes: number | null; createdAt: Date | null; author: ExternalPerson | null };
+
 export type ExternalComment = { id: string; body: string; author: ExternalPerson | null; createdAt: Date | null };
 
 /** What to pull: whole spaces and/or single lists of one account. */
@@ -106,6 +109,10 @@ export interface Connector {
   pull(scope: PullScope, options?: PullOptions): AsyncIterable<PullPage>;
   /** Comments of one task (second, lower-priority phase). */
   pullComments(taskId: string): AsyncIterable<ExternalComment>;
+  /** Files of one task (detail phase, ADR 021); only downloadable files of the provider. */
+  pullAttachments?(taskId: string): Promise<ExternalAttachment[]>;
+  /** The bytes of one file from pullAttachments; throws ConnectorError when it is gone or too slow. */
+  downloadAttachment?(file: ExternalAttachment): Promise<ReadableStream<Uint8Array>>;
   /** One task as it is now; null when the provider no longer has it (deleted, no access). */
   getTask?(taskId: string): Promise<ExternalTask | null>;
   /** Real-time events (optional): register, inspect and remove the provider webhook. */
