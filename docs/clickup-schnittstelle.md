@@ -18,13 +18,11 @@ Fehlerbehandlung (3 Versuche, 60 s Pause) passt also.
 
 ## 2 Token anlegen (einmalig, in PPM)
 
-1. Ein eigenes Konto für das Portal registrieren, z. B. **B2B Cockpit** mit einer brandnooz-Adresse
-   (`b2b-cockpit@brandnooz.de` o. ä. – nur brandnooz.de/niceria.de sind erlaubt). Alles, was das Portal
-   ändert, steht im Änderungsprotokoll unter diesem Namen.
-2. Den Admin das Konto in den Workspace einladen lassen (Rolle „Mitglied“ reicht).
-3. Als B2B Cockpit anmelden → **Einstellungen → Claude → Neues Token**, Name „B2B Portal“, kein Ablaufdatum.
-   Der Token (`iht_…`) wird **nur einmal** angezeigt → direkt in die Portal-Konfiguration (Secret Manager in
-   Google Cloud) übernehmen. Widerrufen geht jederzeit an derselben Stelle.
+Wie bisher bei ClickUp gehört der Token einem bestehenden Konto – ein eigenes Konto ist nicht nötig.
+In PPM mit diesem Konto anmelden → **Einstellungen → Claude → Neues Token**, Name „B2B Portal“, kein
+Ablaufdatum. Der Token (`iht_…`) wird **nur einmal** angezeigt → direkt in die Portal-Konfiguration
+übernehmen. Widerrufen geht jederzeit an derselben Stelle. Änderungen des Portals stehen im
+Änderungsprotokoll unter dem Namen dieses Kontos.
 
 ## 3 Was PPM beantwortet
 
