@@ -8,6 +8,7 @@ export default {
     project_archived: "Der Space ist archiviert.",
     invalid_parent: "Die übergeordnete Aufgabe gibt es in diesem Space nicht.",
     invalid_list: "Diese Liste gibt es in diesem Space nicht.",
+    invalid_timing: "Dieser Stichtag geht nicht: Er muss eine andere Aufgabe im selben Space sein und darf nicht selbst an dieser Aufgabe hängen.",
     epic_no_parent: "Ein Epic kann keiner anderen Aufgabe untergeordnet werden.",
     subtask_needs_parent: "Eine Unteraufgabe braucht eine übergeordnete Story oder Aufgabe.",
     parent_must_be_epic: "Stories und Aufgaben lassen sich nur einem Epic unterordnen.",

@@ -48,6 +48,9 @@ export default {
     renamed: (from: string, to: string) => `hat „${from}“ in „${to}“ umbenannt`,
     updated: "hat geändert",
     deleted: "hat gelöscht",
+    template: "hat den Ordner als Vorlage markiert",
+    untemplate: "hat die Vorlagen-Markierung entfernt",
+    fromTemplate: (template: string) => `hat den Ordner aus der Vorlage „${template}“ angelegt`,
   },
   member: {
     invited: (role: string) => `hat eingeladen (${role})`,

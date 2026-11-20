@@ -60,6 +60,7 @@ import deFields from "./de/fields";
 import deLists from "./de/lists";
 import deChanges from "./de/changes";
 import deListForms from "./de/listForms";
+import deTiming from "./de/timing";
 
 export const de = {
   common: deCommon,
@@ -123,6 +124,7 @@ export const de = {
   lists: deLists,
   changes: deChanges,
   listForms: deListForms,
+  timing: deTiming,
 } as const;
 
 /** Literal types widened to string, so other locales can follow the same shape. */

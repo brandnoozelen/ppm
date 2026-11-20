@@ -20,7 +20,6 @@ import { useT } from "@/lib/i18n/client";
 import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
 import { ListOptions } from "./list-extras";
-import { confettiBurst } from "@/lib/confetti";
 import { cn } from "@/lib/cn";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { compareFieldValues } from "@/lib/custom-fields";
@@ -447,7 +446,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
               const to = statuses.find((s) => s.id === move.statusId);
               update.mutate({ ticketId: move.ticketId, patch: move.statusId === from?.id ? { sort: move.sort } : { statusId: move.statusId, sort: move.sort } });
               if (confetti && to?.category === "done" && from?.category !== "done" && rect) {
-                confettiBurst(rect.left + rect.width / 2, rect.top + 40, project.color);
+                // Loaded on the first done card only (JS budget of the space page).
+                void import("@/lib/confetti").then((m) => m.confettiBurst(rect.left + rect.width / 2, rect.top + 40, project.color));
               }
             }}
           />

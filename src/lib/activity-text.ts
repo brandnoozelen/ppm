@@ -9,14 +9,17 @@ export function describeTaskActivity(a: { type: string; payload: unknown }, t: P
   const p = a.payload as Record<string, unknown>;
   const str = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : String(v));
   switch (a.type) {
-    case "created": return t.activity.created;
+    case "created": return p.template ? t.activity.fromTemplate(str(p.template)) : t.activity.created;
     case "deleted": return t.activity.deleted;
     case "title": return t.activity.title(str(p.to));
     case "description": return t.activity.description;
     case "status": return t.activity.status(str(p.from), str(p.to));
     case "priority": return t.activity.priority(t.priority[(["none", "low", "medium", "high", "urgent"] as const)[Number(p.to)] ?? "none"]);
     case "assignee": return p.to ? t.activity.assignee(str(p.to)) : t.activity.unassigned;
-    case "due": return p.to ? t.activity.due(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.dueRemoved;
+    case "timing": return p.to ? t.activity.timing(str(p.to)) : t.activity.timingRemoved;
+    case "due":
+      if (p.to && p.timing) return t.activity.dueByTiming(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`)), str(p.timing));
+      return p.to ? t.activity.due(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.dueRemoved;
     case "start": return p.to ? t.activity.start(new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`))) : t.activity.startRemoved;
     case "field": {
       const to = p.to === null || p.to === undefined ? null : p.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(p.to)) ? new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC" }).format(new Date(`${String(p.to)}T00:00:00Z`)) : String(p.to);
@@ -86,7 +89,8 @@ export function describeChange(row: { entity: string; type: string; payload: unk
       if (row.type === "renamed") return t.changes.generic.renamed(str(p.from), str(p.to));
       if (row.type === "updated") return withDetails(t.changes.generic.updated);
       if (row.type === "deleted") return withDetails(t.changes.generic.deleted);
-      if (row.type === "created") return t.changes.generic.created;
+      if (row.type === "created") return p.template ? t.changes.generic.fromTemplate(str(p.template)) : t.changes.generic.created;
+      if (row.type === "template" || row.type === "untemplate") return t.changes.generic[row.type];
       return row.type;
   }
 }

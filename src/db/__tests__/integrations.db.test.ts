@@ -231,6 +231,31 @@ describe("ClickUp sync", () => {
     expect(await db.select().from(schema.attachment).where(eq(schema.attachment.ticketId, by.get("Kampagne planen")!.id))).toHaveLength(1);
   });
 
+  it("'Timing' and 'Timing in Worten' become key date and rule (ADR 022)", async () => {
+    const space = data.spaces.find((x) => x.id === "s-1")!;
+    space.folders[0]!.lists.push({ id: "l-timings", name: "Timings" });
+    data.tasks.push({ id: "t-hv", name: "Hauptversand", status: "to do", listId: "l-timings", updated: Date.now(), due: Date.parse("2026-07-15T10:00:00Z") });
+    const t1 = data.tasks.find((t) => t.id === "t-1")!;
+    t1.customFields = [...(t1.customFields ?? []), { id: "cf-timing", name: "Timing", type: "list_relationship", value: [{ id: "t-hv", name: "Hauptversand" }] }, { id: "cf-worte", name: "Timing in Worten", type: "short_text", value: "1 Woche vor Hauptversand" }];
+    t1.updated = Date.now() + 60_000;
+    // Most ClickUp tasks only have the text: the key date is found by its name in the same folder.
+    const t2 = data.tasks.find((t) => t.id === "t-2")!;
+    t2.customFields = [{ id: "cf-worte", name: "Timing in Worten", type: "short_text", value: "2 Tage nach HV" }];
+    t2.updated = Date.now() + 60_000;
+
+    const result = await runSync(integrationId, "manual", { connector: connector() });
+    expect(result?.error).toBeNull();
+    const rows = await db
+      .select({ title: schema.ticket.title, id: schema.ticket.id, anchor: schema.ticket.timingAnchorId, rule: schema.ticket.timingRule })
+      .from(schema.ticket)
+      .where(eq(schema.ticket.workspaceId, a.wsId));
+    const hv = rows.find((r) => r.title === "Hauptversand")!;
+    expect(rows.find((r) => r.title === "Kampagne planen")).toMatchObject({ anchor: hv.id, rule: "1 Woche vor Hauptversand" });
+    expect(rows.find((r) => r.title === "Texte schreiben (v2)")).toMatchObject({ anchor: hv.id, rule: "2 Tage nach HV" });
+    // No custom fields for the two.
+    expect((await listFields(a.wsId)).map((f) => f.name)).not.toEqual(expect.arrayContaining(["Timing in Worten"]));
+  });
+
   it("stores only the sealed token and keeps workspaces apart", async () => {
     const [row] = await db.select({ credentials: schema.integration.credentials }).from(schema.integration).where(eq(schema.integration.id, integrationId));
     expect(row!.credentials).toMatch(/^v1:/);

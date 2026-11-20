@@ -26,6 +26,7 @@ import { ChildTickets, HierarchyFields } from "./hierarchy-parts";
 import { ExtraAssignees } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
+import { TimingField } from "./timing-field";
 import { usePartActions, useParts } from "./use-parts";
 import { useActivity } from "./use-tickets";
 import deActivity from "@/lib/i18n/de/activity";
@@ -268,6 +269,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
               </span>
             ) : null}
           </dd>
+          <TimingField ticket={ticket} tickets={tickets} ticketKey={key} onPatch={onPatch} />
           <dt className="self-start pt-2 text-muted">{t.detail.labels}</dt>
           <dd className="min-w-0">
             <LabelEditor

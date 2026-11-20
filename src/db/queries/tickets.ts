@@ -11,6 +11,7 @@ import type { FieldValues } from "@/lib/custom-fields";
 import { setTicketFieldValues } from "@/db/queries/custom-fields";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
 import { dueDateToTimestamp, timestampToDueDate, type TicketPatch } from "@/lib/validation/ticket";
+import { dueFromTiming } from "@/lib/timing";
 
 /** Serializable ticket as the client sees it. */
 export type TicketRow = {
@@ -41,6 +42,11 @@ export type TicketRow = {
   attachmentCount: number;
   /** Custom field values (ADR 017): field id → value; empty fields are missing. */
   fields: FieldValues;
+  /** Timing (ADR 022): key date task and the rule in words; null = none. */
+  timingAnchorId: string | null;
+  timingRule: string | null;
+  /** Tasks that hang on this one as their key date. */
+  timingFollowers: number;
 };
 
 export type Actor = { userId: string; workspaceId: string; via?: "web" | "mcp" | "api" };
@@ -56,6 +62,7 @@ export type TicketErrorCode =
   | "start_after_due"
   | "too_many_assignees"
   | "invalid_list"
+  | "invalid_timing"
   | HierarchyProblem;
 
 export class TicketError extends Error {
@@ -120,6 +127,9 @@ function selectTickets(executor: Tx | typeof db) {
       commentCount: sql<number>`(select count(*) from "comment" c where c."ticket_id" = "ticket"."id")`.mapWith(Number),
       attachmentCount: sql<number>`(select count(*) from "attachment" a where a."ticket_id" = "ticket"."id")`.mapWith(Number),
       fields: sql<FieldValues>`coalesce((select jsonb_object_agg(v."field_id", v."value") from "ticket_field_value" v where v."ticket_id" = "ticket"."id"), '{}'::jsonb)`,
+      timingAnchorId: ticket.timingAnchorId,
+      timingRule: ticket.timingRule,
+      timingFollowers: sql<number>`(select count(*) from "ticket" f where f."timing_anchor_id" = "ticket"."id")`.mapWith(Number),
     })
     .from(ticket)
     .leftJoin(ticketLabel, eq(ticketLabel.ticketId, ticket.id))
@@ -153,6 +163,9 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     commentCount: r.commentCount,
     attachmentCount: r.attachmentCount,
     fields: r.fields ?? {},
+    timingAnchorId: r.timingAnchorId,
+    timingRule: r.timingRule,
+    timingFollowers: r.timingFollowers,
   };
 }
 
@@ -489,7 +502,58 @@ export async function updateTicket(actor: Actor, ticketId: string, patch: Ticket
   return withHierarchyErrors(() => updateTicketTx(actor, ticketId, patch));
 }
 
-async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch): Promise<TicketRow> {
+/** The key date task for a timing: same space, not the task itself and not hanging on it (no loop). */
+async function timingAnchor(tx: Tx, workspaceId: string, projectId: string, ticketId: string, anchorId: string) {
+  const [a] = await tx
+    .select({ id: ticket.id, title: ticket.title, dueAt: ticket.dueAt, anchorOf: ticket.timingAnchorId })
+    .from(ticket)
+    .where(and(eq(ticket.id, anchorId), eq(ticket.workspaceId, workspaceId), eq(ticket.projectId, projectId)))
+    .limit(1);
+  if (!a || a.id === ticketId || a.anchorOf === ticketId) throw new TicketError("invalid_timing");
+  return a;
+}
+
+/**
+ * After a key date moved (ADR 022, "mitverschieben?"): tasks hanging on it whose due date still
+ * follows their rule from the old date `from` move to the date the rule gives now. Dates changed by
+ * hand and rules that cannot be computed stay. Returns how many moved.
+ */
+export async function shiftTimingFollowers(actor: Actor, anchorId: string, from: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const [anchor] = await tx
+      .select({ id: ticket.id, title: ticket.title, dueAt: ticket.dueAt })
+      .from(ticket)
+      .where(and(eq(ticket.id, anchorId), eq(ticket.workspaceId, actor.workspaceId)))
+      .limit(1);
+    if (!anchor) throw new TicketError("not_found");
+    const to = timestampToDueDate(anchor.dueAt);
+    if (!to || to === from) return 0;
+    const followers = await tx
+      .select({ id: ticket.id, dueAt: ticket.dueAt, startAt: ticket.startAt, rule: ticket.timingRule })
+      .from(ticket)
+      .where(and(eq(ticket.timingAnchorId, anchorId), eq(ticket.workspaceId, actor.workspaceId)))
+      .for("update");
+    let moved = 0;
+    for (const f of followers) {
+      const due = timestampToDueDate(f.dueAt);
+      const was = dueFromTiming(from, f.rule, anchor.title);
+      const next = dueFromTiming(to, f.rule, anchor.title);
+      if (!was || !next || due !== was || next === due) continue;
+      // A start day after the new due date would break the rule start ≤ due: it moves along.
+      const start = timestampToDueDate(f.startAt);
+      await tx
+        .update(ticket)
+        .set({ dueAt: dueDateToTimestamp(next), ...(start && start > next ? { startAt: dueDateToTimestamp(next) } : {}) })
+        .where(and(eq(ticket.id, f.id), eq(ticket.workspaceId, actor.workspaceId)));
+      await log(tx, actor, f.id, "due", { from: due, to: next, timing: anchor.title });
+      moved++;
+    }
+    return moved;
+  });
+}
+
+async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPatch): Promise<TicketRow> {
+  let patch = patchIn;
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -500,6 +564,22 @@ async function updateTicketTx(actor: Actor, ticketId: string, patch: TicketPatch
     if (!current) throw new TicketError("not_found");
 
     const set: Partial<typeof ticket.$inferInsert> = {};
+
+    // Timing (ADR 022): a new key date or rule sets the due date by the rule, unless this patch sets one.
+    const nextAnchor = patch.timingAnchorId !== undefined ? patch.timingAnchorId : current.timingAnchorId;
+    const nextRule = patch.timingRule !== undefined ? patch.timingRule : current.timingRule;
+    if (nextAnchor !== current.timingAnchorId || nextRule !== current.timingRule) {
+      const anchor = nextAnchor ? await timingAnchor(tx, actor.workspaceId, current.projectId, ticketId, nextAnchor) : null;
+      set.timingAnchorId = nextAnchor;
+      set.timingRule = nextRule;
+      const describe = (rule: string | null, anchorTitle: string | null) => rule || anchorTitle || null;
+      const before = current.timingAnchorId ? (await timingAnchor(tx, actor.workspaceId, current.projectId, ticketId, current.timingAnchorId).catch(() => null))?.title ?? null : null;
+      await log(tx, actor, ticketId, "timing", { from: describe(current.timingRule, before), to: describe(nextRule, anchor?.title ?? null) });
+      if (patch.dueDate === undefined && anchor) {
+        const due = dueFromTiming(timestampToDueDate(anchor.dueAt), nextRule, anchor.title);
+        if (due) patch = { ...patch, dueDate: due };
+      }
+    }
 
     if (patch.title !== undefined && patch.title !== current.title) {
       set.title = patch.title;

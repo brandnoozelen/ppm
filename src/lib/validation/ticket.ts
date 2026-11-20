@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_TITLE } from "@/lib/limits";
+import { MAX_TIMING_RULE } from "@/lib/timing";
 import { TICKET_TYPES } from "@/lib/ticket-hierarchy";
 import { fieldValuesSchema } from "@/lib/validation/fields";
 
@@ -68,6 +69,13 @@ export const ticketPatchSchema = z
     listId: z.uuid().nullable(),
     /** Custom field values (ADR 017): field id → value, null clears; checked per type on the server. */
     fields: fieldValuesSchema,
+    /** Timing (ADR 022): key date task in the same space (null = none) and the rule in words. */
+    timingAnchorId: z.uuid().nullable(),
+    timingRule: z
+      .string()
+      .max(MAX_TIMING_RULE, `Höchstens ${MAX_TIMING_RULE} Zeichen.`)
+      .nullable()
+      .transform((s) => (s?.replace(/\s+/g, " ").trim() || null)),
     /** Fractional sort key (board/list drag & drop). */
     sort: z.string().min(1).max(200).regex(/^[0-9A-Za-z]+$/),
   })

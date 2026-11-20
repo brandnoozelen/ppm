@@ -32,6 +32,11 @@ export const MAX_CUSTOM_FIELD_TEXT = 5000;
 export const MAX_FOLDERS_PER_SPACE = 200;
 export const MAX_LISTS_PER_SPACE = 500;
 export const MAX_LIST_NAME = 100;
+/**
+ * "Ordner aus Vorlage" (ADR 022): tasks copied in one go. The box template of 20.11.2026 had 111
+ * tasks; the copy runs in one transaction.
+ */
+export const MAX_TEMPLATE_TASKS = 1000;
 
 /** Change log (ADR 019): entries older than this are deleted (decided 19.11.2026: 2 years). */
 export const CHANGE_LOG_RETENTION_DAYS = 730;

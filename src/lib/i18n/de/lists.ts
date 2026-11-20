@@ -17,4 +17,8 @@ export default {
   listMenu: (name: string) => `Aktionen für Liste ${name}`,
   list: "Liste",
   noList: "Direkt im Space",
+  fromTemplate: "Ordner aus Vorlage …",
+  markTemplate: "Als Vorlage markieren",
+  unmarkTemplate: "Keine Vorlage mehr",
+  templateBadge: "Vorlage",
 } as const;

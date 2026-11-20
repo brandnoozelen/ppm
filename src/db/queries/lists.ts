@@ -18,7 +18,7 @@ export class ListError extends Error {
   }
 }
 
-export type SpaceFolderRow = { id: string; projectId: string; name: string; sort: string };
+export type SpaceFolderRow = { id: string; projectId: string; name: string; sort: string; isTemplate: boolean };
 export type TaskListRow = { id: string; projectId: string; folderId: string | null; name: string; sort: string };
 export type SpaceStructure = { folders: SpaceFolderRow[]; lists: TaskListRow[] };
 
@@ -36,7 +36,7 @@ function validName(name: string): string {
 export async function listStructure(workspaceId: string, projectId?: string, exec: Exec = db): Promise<SpaceStructure> {
   const [folders, lists] = await Promise.all([
     exec
-      .select({ id: spaceFolder.id, projectId: spaceFolder.projectId, name: spaceFolder.name, sort: spaceFolder.sort })
+      .select({ id: spaceFolder.id, projectId: spaceFolder.projectId, name: spaceFolder.name, sort: spaceFolder.sort, isTemplate: spaceFolder.isTemplate })
       .from(spaceFolder)
       .where(and(eq(spaceFolder.workspaceId, workspaceId), projectId ? eq(spaceFolder.projectId, projectId) : undefined))
       .orderBy(asc(spaceFolder.sort)),
@@ -76,7 +76,7 @@ export async function createSpaceFolder(workspaceId: string, projectId: string, 
   const [row] = await exec
     .insert(spaceFolder)
     .values({ workspaceId, projectId, name: clean, sort: keyBetween(last?.sort ?? null, null) })
-    .returning({ id: spaceFolder.id, projectId: spaceFolder.projectId, name: spaceFolder.name, sort: spaceFolder.sort });
+    .returning({ id: spaceFolder.id, projectId: spaceFolder.projectId, name: spaceFolder.name, sort: spaceFolder.sort, isTemplate: spaceFolder.isTemplate });
   return row!;
 }
 

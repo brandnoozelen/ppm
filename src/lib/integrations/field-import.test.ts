@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldDefinition, isRetiredField, localFieldType, planValue, readField } from "./field-import";
+import { fieldDefinition, isRetiredField, localFieldType, planValue, readField, timingOf } from "./field-import";
 import type { ExternalField } from "./types";
 
 const field = (over: Partial<ExternalField>): ExternalField => ({ id: "f", name: "Feld", type: "text", options: [], currency: null, precision: null, value: null, ...over });
@@ -61,5 +61,15 @@ describe("values", () => {
     expect(planValue({ kind: "text", text: "viel" }, "number")).toEqual({ kind: "skip" });
     expect(planValue({ kind: "empty" }, "date")).toEqual({ kind: "clear" });
     expect(planValue({ kind: "text", text: "x".repeat(6000) }, "text")).toMatchObject({ kind: "value" });
+  });
+});
+
+describe("timingOf (ADR 022)", () => {
+  const f = (name: string, type: string, value: unknown) => ({ id: name, name, type, options: [], currency: null, precision: null, value });
+  it("reads key date and rule; both are no custom fields", () => {
+    expect(timingOf([f("Timing", "list_relationship", [{ id: "86c1", name: "Hauptversand" }]), f("Timing in Worten", "short_text", "  2 Tage   nach HV ")])).toEqual({ present: true, rule: "2 Tage nach HV", anchorExternalId: "86c1" });
+    expect(timingOf([f("Timing in Worten", "short_text", null)])).toEqual({ present: true, rule: null, anchorExternalId: null });
+    expect(timingOf([f("Monat", "drop_down", 1)])).toEqual({ present: false, rule: null, anchorExternalId: null });
+    expect(fieldDefinition(f("Timing in Worten", "short_text", "x"))).toBeNull();
   });
 });

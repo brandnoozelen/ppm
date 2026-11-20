@@ -5,7 +5,7 @@ import type { ActivityRow, TicketRow } from "@/db/queries/tickets";
 import { useToast } from "@/components/ui/toast";
 import { trackEvent } from "@/lib/analytics";
 import { keyBetween } from "@/lib/fractional";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import deCommon from "@/lib/i18n/de/common";
@@ -91,6 +91,7 @@ function trackStatusChange(statusId: string | undefined, categoryOf?: StatusCate
 /** Optimistic single-ticket update with rollback, toast and retry (KONZEPT §5.5). */
 export function useUpdateTicket(workspaceId: string, projectId: string, categoryOf?: StatusCategoryOf) {
   const t = useT(MESSAGES);
+  const locale = useLocale();
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -112,10 +113,15 @@ export function useUpdateTicket(workspaceId: string, projectId: string, category
         action: { label: t.common.retry, onClick: () => mutation.mutate(variables) },
       });
     },
-    onSuccess: (row, { patch }) => {
+    onSuccess: (row, { patch }, context) => {
       qc.setQueryData<TicketRow[]>(ticketsKey(projectId), (list) => list?.map((t) => (t.id === row.id ? row : t)));
       void qc.invalidateQueries({ queryKey: activityKey(row.id) });
       trackStatusChange(patch.statusId, categoryOf);
+      // A key date moved (ADR 022): the tasks hanging on it may follow – asked, never automatic.
+      const from = context?.previous?.find((x) => x.id === row.id)?.dueDate;
+      if (patch.dueDate && from && patch.dueDate !== from && row.timingFollowers > 0) {
+        void import("./timing-shift").then((m) => m.askTimingShift({ locale, toast, workspaceId, ticketId: row.id, from, count: row.timingFollowers, onMoved: () => void qc.invalidateQueries({ queryKey: ticketsKey(projectId) }) }));
+      }
     },
     onSettled: () => settle(qc, projectId),
   });
@@ -163,6 +169,9 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         commentCount: 0,
         attachmentCount: 0,
         fields: {},
+        timingAnchorId: null,
+        timingRule: null,
+        timingFollowers: 0,
       };
       qc.setQueryData<TicketRow[]>(ticketsKey(projectId), [temp, ...previous]);
       return { previous, tempId: temp.id };
