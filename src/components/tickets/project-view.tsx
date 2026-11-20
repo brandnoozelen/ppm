@@ -26,7 +26,6 @@ import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
-import { TicketPanel } from "./ticket-panel";
 import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deDetail from "@/lib/i18n/de/detail";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -58,6 +57,9 @@ const TicketDetail = dynamic(() => import("./ticket-detail").then((m) => m.Ticke
 const FilterBar = dynamic(() => import("./filter-bar").then((m) => m.FilterBar), {
   loading: () => <div className="h-24 animate-pulse rounded-[var(--radius-card)] bg-sidebar" aria-hidden />,
 });
+
+// The docked panel only exists while a task is open in it; its code loads then (with the details).
+const TicketPanel = dynamic(() => import("./ticket-panel").then((m) => m.TicketPanel));
 
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
