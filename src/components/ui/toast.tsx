@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import deCommon from "@/lib/i18n/de/common";
@@ -39,9 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((all) => [...all.slice(-2), { ...options, id }]);
   }, []);
 
-  return (
-    <ToastContext.Provider value={toast}>
-      {children}
+  const region = (
       <section
         aria-label={t.common.notifications}
         aria-live="polite"
@@ -51,6 +50,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <Toast key={t.id} toast={t} onDismiss={() => dismiss(t.id)} />
         ))}
       </section>
+  );
+  // An open modal window makes everything outside it inert: the toasts then live inside it, so
+  // their buttons ("Mitverschieben", "Erneut versuchen") stay usable.
+  const modal = toasts.length && typeof document !== "undefined" ? [...document.querySelectorAll("dialog[open]")].findLast((d) => d.matches(":modal")) : undefined;
+  return (
+    <ToastContext.Provider value={toast}>
+      {children}
+      {modal ? createPortal(region, modal) : region}
     </ToastContext.Provider>
   );
 }

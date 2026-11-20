@@ -24,6 +24,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
+import { MAX_TIMING_RULE } from "../lib/timing";
 import type { ThemeColors } from "../lib/theme";
 import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
@@ -298,6 +299,8 @@ export const spaceFolder = pgTable(
     projectId: uuid().notNull(),
     name: varchar({ length: MAX_LIST_NAME }).notNull(),
     sort: text().notNull(),
+    /** Template (ADR 022): "Ordner aus Vorlage" copies it with its lists and tasks. */
+    isTemplate: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -406,6 +409,13 @@ export const ticket = pgTable(
     dueAt: timestamp({ withTimezone: true }),
     /** Start day (date-only like dueAt, UTC midnight); never after dueAt. */
     startAt: timestamp({ withTimezone: true }),
+    /**
+     * Timing (ADR 022): the key date this task hangs on (another task of the space, its due date) and
+     * the rule in words ("2 Tage vor Magazin Druck", src/lib/timing.ts). FK (timing_anchor_id,
+     * project_id) with ON DELETE SET NULL (timing_anchor_id) lives in migration 0030.
+     */
+    timingAnchorId: uuid(),
+    timingRule: varchar({ length: MAX_TIMING_RULE }),
     /** Fractional index for manual ordering. */
     sort: text().notNull(),
     createdBy: text()
@@ -433,6 +443,9 @@ export const ticket = pgTable(
     // ON DELETE SET NULL (list_id) is set in migration 0027: a deleted list leaves its tasks in the space.
     foreignKey({ columns: [t.listId, t.projectId], foreignColumns: [taskList.id, taskList.projectId] }),
     index().on(t.listId),
+    foreignKey({ columns: [t.timingAnchorId, t.projectId], foreignColumns: [t.id, t.projectId] }),
+    index().on(t.timingAnchorId),
+    check("ticket_timing_not_self", sql`${t.timingAnchorId} IS NULL OR ${t.timingAnchorId} <> ${t.id}`),
     check("ticket_priority_range", sql`${t.priority} BETWEEN 0 AND 4`),
     check("ticket_title_not_blank", sql`btrim(${t.title}) <> ''`),
     index().on(t.workspaceId, t.projectId, t.statusId),
@@ -1077,6 +1090,8 @@ export const externalRef = pgTable(
     externalId: varchar({ length: 100 }).notNull(),
     localId: uuid().notNull(),
     externalParentId: varchar({ length: 100 }),
+    /** Task the source's "Timing" relation points to (ADR 022); linked after each run like parents. */
+    externalAnchorId: varchar({ length: 100 }),
     externalUpdatedAt: timestamp({ withTimezone: true }),
     /** Link to the item in the other tool ("Quelle: ClickUp"). */
     url: varchar({ length: 500 }),

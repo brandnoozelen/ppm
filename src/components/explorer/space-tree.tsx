@@ -27,6 +27,9 @@ export type SpaceTreeApi = {
   renameList: (list: ListItem) => void;
   deleteFolder: (folder: SpaceFolderItem) => void;
   deleteList: (list: ListItem) => void;
+  /** Folder templates (ADR 022). */
+  fromTemplate: (projectId: string) => void;
+  toggleTemplate: (folder: SpaceFolderItem) => void;
 };
 
 const SpaceTreeContext = createContext<SpaceTreeApi | null>(null);
@@ -108,6 +111,7 @@ function FolderNode({ folder, project }: { folder: SpaceFolderItem; project: Pro
           {open ? <ChevronDown size={14} className="shrink-0 text-muted" /> : <ChevronRight size={14} className="shrink-0 text-muted" />}
           <Folder size={14} className="shrink-0 text-muted" />
           <span className="truncate">{folder.name}</span>
+          {folder.isTemplate ? <span className="shrink-0 rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted">{t.lists.templateBadge}</span> : null}
           {!open && openCount > 0 ? <span className="ml-auto text-xs text-muted tabular-nums">{openCount}</span> : null}
         </button>
         <Dropdown
@@ -118,6 +122,7 @@ function FolderNode({ folder, project }: { folder: SpaceFolderItem; project: Pro
           items={[
             { label: t.lists.newListInFolder, onSelect: () => tree.newList(project.id, folder.id) },
             { label: t.lists.renameFolder, onSelect: () => tree.renameFolder(folder) },
+            { label: folder.isTemplate ? t.lists.unmarkTemplate : t.lists.markTemplate, onSelect: () => tree.toggleTemplate(folder) },
             ...(canAdmin ? [{ label: t.lists.deleteFolder, onSelect: () => tree.deleteFolder(folder), danger: true }] : []),
           ]}
         />

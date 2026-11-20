@@ -12,7 +12,8 @@ import { ConnectorError } from "@/lib/integrations/types";
 import { createField, FieldError, listFields, updateField } from "@/db/queries/custom-fields";
 import type { Tx } from "@/db/queries/workspaces";
 import { normalizeFieldValue, type FieldDef, type FieldValue } from "@/lib/custom-fields";
-import { fieldDefinition, planValue, readField } from "@/lib/integrations/field-import";
+import { fieldDefinition, planValue, readField, timingOf } from "@/lib/integrations/field-import";
+import { namesAnchor } from "@/lib/timing";
 import { keyBetween } from "@/lib/fractional";
 import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
@@ -558,7 +559,10 @@ export class SyncWriter {
       .limit(1);
     const { assigneeId, extraAssigneeIds } = taskPeople(task.assignees.map((a) => this.member(a)));
     const labels = taskLabels(task);
-    const refPatch = { externalParentId: task.parentId, externalUpdatedAt: task.updatedAt, url: task.url?.slice(0, 500) ?? null, pendingDetail: true };
+    // Timing (ADR 022): the rule is written with the task, the key date is linked after the run (linkTimings).
+    const timing = timingOf(task.customFields);
+    const timingSet = timing.present ? { timingRule: timing.rule } : {};
+    const refPatch = { externalParentId: task.parentId, externalUpdatedAt: task.updatedAt, url: task.url?.slice(0, 500) ?? null, pendingDetail: true, ...(timing.present ? { externalAnchorId: timing.anchorExternalId } : {}) };
 
     if (ref) {
       if (this.options.createOnly) return "unchanged";
@@ -584,6 +588,7 @@ export class SyncWriter {
           .update(ticket)
           .set({
             ...(listId ? { listId } : {}),
+            ...timingSet,
             title: fields.title,
             description: fields.description,
             statusId: st.id,
@@ -620,6 +625,7 @@ export class SyncWriter {
           projectId,
           number,
           listId,
+          ...timingSet,
           title: fields.title,
           description: fields.description,
           statusId: st.id,
@@ -686,7 +692,61 @@ export class SyncWriter {
         console.warn("integration sync: link failed", { integrationId: this.integ.id, code: errorCode(e) });
       }
     }
+    await this.linkTimings();
     return unplaced;
+  }
+
+  /**
+   * Key dates of synced tasks (ADR 022). The source's "Timing" relation wins; without one, the key
+   * date is the task of the same folder the rule names ("2 Tage vor Magazin Druck" → "Magazin
+   * Druck"), preferring a list called "Timings" – in ClickUp most tasks only have the text. A key date
+   * the rule still names stays (also one set by hand). Dates are not recomputed: they come from the source.
+   */
+  async linkTimings(): Promise<number> {
+    const rows = await db
+      .select({ localId: externalRef.localId, anchorExt: externalRef.externalAnchorId, projectId: ticket.projectId, listId: ticket.listId, rule: ticket.timingRule, anchorId: ticket.timingAnchorId })
+      .from(externalRef)
+      .innerJoin(ticket, and(eq(ticket.id, externalRef.localId), eq(ticket.workspaceId, externalRef.workspaceId)))
+      .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.workspaceId, this.ws), eq(externalRef.entityType, "task"), or(isNotNull(externalRef.externalAnchorId), isNotNull(ticket.timingRule))));
+    if (!rows.length) return 0;
+    const extIds = [...new Set(rows.map((r) => r.anchorExt).filter((x): x is string => Boolean(x)))];
+    const byExt = new Map<string, string>();
+    for (let i = 0; i < extIds.length; i += 1000) {
+      const part = await db
+        .select({ externalId: externalRef.externalId, localId: externalRef.localId })
+        .from(externalRef)
+        .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.entityType, "task"), inArray(externalRef.externalId, extIds.slice(i, i + 1000))));
+      for (const p of part) byExt.set(p.externalId, p.localId);
+    }
+    // Tasks per folder of the involved spaces, for key dates named in the rule.
+    const projects = [...new Set(rows.map((r) => r.projectId))];
+    const tasks = await db
+      .select({ id: ticket.id, projectId: ticket.projectId, title: ticket.title, folderId: taskList.folderId, listName: taskList.name, anchorId: ticket.timingAnchorId })
+      .from(ticket)
+      .innerJoin(taskList, eq(taskList.id, ticket.listId))
+      .where(and(eq(ticket.workspaceId, this.ws), inArray(ticket.projectId, projects)));
+    const folderOf = new Map(tasks.map((t) => [t.id, t.folderId]));
+    const projectOf = new Map(tasks.map((t) => [t.id, t.projectId]));
+    let linked = 0;
+    for (const r of rows) {
+      let want: string | null | undefined = r.anchorExt ? byExt.get(r.anchorExt) : undefined;
+      if (want && projectOf.get(want) !== undefined && projectOf.get(want) !== r.projectId) want = undefined;
+      const current = r.anchorId ? tasks.find((t) => t.id === r.anchorId) : undefined;
+      if (!want && r.rule && !(current && namesAnchor(r.rule, current.title))) {
+        const folder = folderOf.get(r.localId);
+        const named = tasks.filter((t) => t.id !== r.localId && t.folderId && t.folderId === folder && t.anchorId !== r.localId && namesAnchor(r.rule!, t.title));
+        named.sort((a, b) => Number(/timing/i.test(b.listName)) - Number(/timing/i.test(a.listName)) || b.title.length - a.title.length);
+        want = named[0]?.id;
+      }
+      if (!want || want === r.anchorId || want === r.localId) continue;
+      try {
+        await db.update(ticket).set({ timingAnchorId: want }).where(and(eq(ticket.id, r.localId), eq(ticket.workspaceId, this.ws)));
+        linked++;
+      } catch (e) {
+        console.warn("integration sync: timing link failed", { integrationId: this.integ.id, code: errorCode(e) });
+      }
+    }
+    return linked;
   }
 
   /**

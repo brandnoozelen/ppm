@@ -15,7 +15,7 @@ export type ProjectItem = {
 };
 
 /** A folder inside a space and a list (ADR 018) – not the sidebar group (FolderItem). */
-export type SpaceFolderItem = { id: string; projectId: string; name: string; sort: string };
+export type SpaceFolderItem = { id: string; projectId: string; name: string; sort: string; isTemplate?: boolean };
 export type ListItem = { id: string; projectId: string; folderId: string | null; name: string; sort: string; openCount: number };
 
 export const ROOT = "root";

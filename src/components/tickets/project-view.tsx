@@ -20,14 +20,12 @@ import { useT } from "@/lib/i18n/client";
 import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
 import { ListOptions } from "./list-extras";
-import { confettiBurst } from "@/lib/confetti";
 import { cn } from "@/lib/cn";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
-import { TicketPanel } from "./ticket-panel";
 import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deDetail from "@/lib/i18n/de/detail";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -59,6 +57,9 @@ const TicketDetail = dynamic(() => import("./ticket-detail").then((m) => m.Ticke
 const FilterBar = dynamic(() => import("./filter-bar").then((m) => m.FilterBar), {
   loading: () => <div className="h-24 animate-pulse rounded-[var(--radius-card)] bg-sidebar" aria-hidden />,
 });
+
+// The docked panel only exists while a task is open in it; its code loads then (with the details).
+const TicketPanel = dynamic(() => import("./ticket-panel").then((m) => m.TicketPanel));
 
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
@@ -447,7 +448,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
               const to = statuses.find((s) => s.id === move.statusId);
               update.mutate({ ticketId: move.ticketId, patch: move.statusId === from?.id ? { sort: move.sort } : { statusId: move.statusId, sort: move.sort } });
               if (confetti && to?.category === "done" && from?.category !== "done" && rect) {
-                confettiBurst(rect.left + rect.width / 2, rect.top + 40, project.color);
+                // Loaded on the first done card only (JS budget of the space page).
+                void import("@/lib/confetti").then((m) => m.confettiBurst(rect.left + rect.width / 2, rect.top + 40, project.color));
               }
             }}
           />

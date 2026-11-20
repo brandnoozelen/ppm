@@ -4,6 +4,7 @@
 
 import type { FieldConfig, FieldType } from "../custom-fields";
 import { MAX_CUSTOM_FIELD_NAME, MAX_CUSTOM_FIELD_TEXT } from "../limits";
+import { MAX_TIMING_RULE } from "../timing";
 import { berlinDay } from "./mapping";
 import type { ExternalField, ExternalPerson } from "./types";
 
@@ -51,7 +52,7 @@ export type FieldDefinition = { name: string; type: FieldType; options: Array<{ 
 export function fieldDefinition(field: ExternalField): FieldDefinition | null {
   const type = localFieldType(field.type);
   const name = field.name.replace(/\s+/g, " ").trim().slice(0, MAX_CUSTOM_FIELD_NAME).trim();
-  if (!type || !name || isRetiredField(name)) return null;
+  if (!type || !name || isRetiredField(name) || isTimingField(name)) return null;
   const config: FieldConfig = {};
   if (field.type === "currency") {
     config.unit = field.currency ? (CURRENCY_UNITS[field.currency] ?? field.currency) : "€";
@@ -204,4 +205,27 @@ export function planValue(reading: FieldReading, type: FieldType): PlannedValue 
     case "people":
       return reading.kind === "people" ? { kind: "people", people: reading.people } : { kind: "skip" };
   }
+}
+
+/**
+ * Timing (ADR 022): ClickUp's relation "Timing" (to a task in the box's "Timings" list) and the text
+ * "Timing in Worten" become the task's key date and rule instead of custom fields. `present`: the
+ * task's list has the fields at all – without them nothing is changed.
+ */
+export const TIMING_RULE_FIELD = "timing in worten";
+export const TIMING_LINK_FIELD = "timing";
+
+export function isTimingField(name: string) {
+  const n = name.replace(/\s+/g, " ").trim().toLowerCase();
+  return n === TIMING_RULE_FIELD || n === TIMING_LINK_FIELD;
+}
+
+export function timingOf(fields: ExternalField[]): { present: boolean; rule: string | null; anchorExternalId: string | null } {
+  const byName = (n: string) => fields.find((f) => f.name.replace(/\s+/g, " ").trim().toLowerCase() === n);
+  const ruleField = byName(TIMING_RULE_FIELD);
+  const linkField = byName(TIMING_LINK_FIELD);
+  const text = ruleField && typeof ruleField.value === "string" ? ruleField.value.replace(/\s+/g, " ").trim().slice(0, MAX_TIMING_RULE) : "";
+  const linked = linkField && Array.isArray(linkField.value) ? (linkField.value as unknown[]) : [];
+  const first = linked.map((v) => (v && typeof v === "object" ? (v as { id?: unknown }).id : v)).find((id) => typeof id === "string" && id.length > 0 && id.length <= 100) as string | undefined;
+  return { present: Boolean(ruleField || linkField), rule: text || null, anchorExternalId: first ?? null };
 }

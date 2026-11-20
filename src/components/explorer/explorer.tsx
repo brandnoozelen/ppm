@@ -37,6 +37,7 @@ import {
   deleteTaskListAction,
   renameSpaceFolderAction,
   renameTaskListAction,
+  setFolderTemplateAction,
 } from "@/app/(app)/[workspace]/list-actions";
 import deLists from "@/lib/i18n/de/lists";
 import deExplorer from "@/lib/i18n/de/explorer";
@@ -46,6 +47,7 @@ const MESSAGES = { explorer: deExplorer, lists: deLists };
 // Folder/list dialogs only load when one opens (JS budget of the space page).
 const NameDialog = dynamic(() => import("./list-dialogs").then((m) => m.NameDialog), { ssr: false });
 const ConfirmDialog = dynamic(() => import("./list-dialogs").then((m) => m.ConfirmDialog), { ssr: false });
+const TemplateDialog = dynamic(() => import("./template-dialog").then((m) => m.TemplateDialog), { ssr: false });
 
 export type ExplorerData = {
   folders: FolderItem[];
@@ -64,7 +66,8 @@ type ListDialog =
   | { kind: "renameFolder"; folder: SpaceFolderItem }
   | { kind: "renameList"; list: ListItem }
   | { kind: "deleteFolder"; folder: SpaceFolderItem }
-  | { kind: "deleteList"; list: ListItem };
+  | { kind: "deleteList"; list: ListItem }
+  | { kind: "fromTemplate"; projectId: string };
 
 /** Keeps local (optimistic) state in sync when the server sends fresh data. */
 function useSynced<T>(value: T): [T, (v: T | ((prev: T) => T)) => void] {
@@ -246,6 +249,12 @@ export function Explorer({ data }: { data: ExplorerData }) {
     renameList: (list) => setListDialog({ kind: "renameList", list }),
     deleteFolder: (folder) => setListDialog({ kind: "deleteFolder", folder }),
     deleteList: (list) => setListDialog({ kind: "deleteList", list }),
+    fromTemplate: (projectId) => setListDialog({ kind: "fromTemplate", projectId }),
+    toggleTemplate: (folder) =>
+      startTransition(async () => {
+        const r = await setFolderTemplateAction({ workspaceId, folderId: folder.id, isTemplate: !folder.isTemplate });
+        if (!r.ok) toast({ message: r.error, tone: "error" });
+      }),
   };
 
   function removeFolder(folder: SpaceFolderItem) {
@@ -393,6 +402,17 @@ export function Explorer({ data }: { data: ExplorerData }) {
         }}
         onClose={() => setListDialog(null)}
       />
+      {listDialog?.kind === "fromTemplate" ? (
+        <TemplateDialog
+          open
+          workspaceId={workspaceId}
+          slug={slug}
+          projectId={listDialog.projectId}
+          spaces={projects.map((p) => ({ id: p.id, name: p.name, key: p.key }))}
+          templates={spaceFolders.filter((f) => f.isTemplate).map((f) => ({ id: f.id, name: f.name, projectId: f.projectId }))}
+          onClose={() => setListDialog(null)}
+        />
+      ) : null}
       <ConfirmDialog
         open={listDialog?.kind === "deleteFolder" || listDialog?.kind === "deleteList"}
         kind={listDialog?.kind === "deleteFolder" ? "folder" : "list"}

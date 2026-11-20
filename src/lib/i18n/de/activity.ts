@@ -31,5 +31,9 @@ export default {
   parentRemoved: "hat die übergeordnete Aufgabe entfernt",
   checklist_converted: (t: string, key: string) => `hat „${t}“ in die Unteraufgabe ${key} umgewandelt`,
   deleted: "hat die Aufgabe gelöscht",
+  timing: (to: string) => `hat das Timing auf „${to}“ gesetzt`,
+  timingRemoved: "hat das Timing entfernt",
+  dueByTiming: (to: string, anchor: string) => `hat das Fälligkeitsdatum mit „${anchor}“ auf ${to} verschoben`,
+  fromTemplate: (template: string) => `hat die Aufgabe aus der Vorlage „${template}“ angelegt`,
   viaClaude: "(via Claude)",
 } as const;

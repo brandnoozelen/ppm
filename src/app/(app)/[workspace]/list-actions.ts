@@ -17,6 +17,9 @@ import { db } from "@/db/client";
 import { spaceFolder, taskList } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { hasRole, requireMember } from "@/lib/authz";
+import { createFolderFromTemplate, setFolderTemplate, templateContent, TemplateError, type TemplateContent } from "@/db/queries/templates";
+import { dueDateSchema } from "@/lib/validation/ticket";
+import { MAX_TEMPLATE_TASKS } from "@/lib/limits";
 import { getT } from "@/lib/i18n/server";
 import { MAX_LIST_NAME } from "@/lib/limits";
 
@@ -48,6 +51,7 @@ async function run(workspaceId: unknown, fn: (wsId: string, userId: string) => P
     return created ? { ok: true, id: created } : { ok: true };
   } catch (e) {
     if (e instanceof ListError) return { ok: false, error: t.listForms.errors[e.code] };
+    if (e instanceof TemplateError) return { ok: false, error: t.timing.errors[e.code] };
     if (e instanceof z.ZodError) return { ok: false, error: t.common.invalidInput };
     throw e;
   }
@@ -136,4 +140,48 @@ export async function deleteTaskListAction(input: { workspaceId: string; listId:
     },
     { admin: true },
   );
+}
+
+// Folder templates (ADR 022): every member may mark folders and create folders from templates (like
+// creating folders); the dialog computes the dates, the server only checks them.
+
+export async function setFolderTemplateAction(input: { workspaceId: string; folderId: string; isTemplate: boolean }): Promise<ListResult> {
+  return run(input.workspaceId, async (ws, userId) => {
+    const folderId = id.parse(input.folderId);
+    await setFolderTemplate(ws, folderId, z.boolean().parse(input.isTemplate));
+    const node = await nodeOf(ws, "folder", folderId);
+    if (node) await log(ws, userId, "folder", node, input.isTemplate ? "template" : "untemplate");
+  });
+}
+
+export type TemplateResult = { ok: true; data: TemplateContent } | { ok: false; error: string };
+
+export async function templateContentAction(input: { workspaceId: string; folderId: string }): Promise<TemplateResult> {
+  let data: TemplateContent | null = null;
+  const r = await run(input.workspaceId, async (ws) => {
+    data = await templateContent(ws, id.parse(input.folderId));
+  });
+  return r.ok && data ? { ok: true, data } : { ok: false, error: r.ok ? "" : r.error };
+}
+
+const fromTemplateSchema = z.object({
+  templateId: id,
+  projectId: id,
+  name,
+  tasks: z.record(id, dueDateSchema).refine((m) => Object.keys(m).length <= MAX_TEMPLATE_TASKS),
+});
+
+export async function createFromTemplateAction(input: { workspaceId: string; templateId: string; projectId: string; name: string; tasks: Record<string, string | null> }): Promise<ListResult & { created?: number }> {
+  let created = 0;
+  const r = await run(input.workspaceId, async (ws, userId) => {
+    const data = fromTemplateSchema.parse(input);
+    const result = await createFolderFromTemplate({ userId, workspaceId: ws }, data);
+    created = result.created;
+    const node = await nodeOf(ws, "folder", result.folderId);
+    const [tpl] = await db.select({ name: spaceFolder.name }).from(spaceFolder).where(and(eq(spaceFolder.id, data.templateId), eq(spaceFolder.workspaceId, ws))).limit(1);
+    if (node) await log(ws, userId, "folder", node, "created", { template: tpl?.name ?? null });
+    await expand(ws, userId, [data.projectId, result.folderId]);
+    return result.folderId;
+  });
+  return r.ok ? { ...r, created } : r;
 }

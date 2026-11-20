@@ -72,7 +72,7 @@ function ProjectRowView({ project, folders, favorite, onToggleFavorite, onMoveTo
   // The favorites list shows the space only; its folders and lists open in the main list.
   const withTree = Boolean(tree) && Boolean(handle);
   const items: DropdownItem[] = [
-    ...(tree ? [{ label: t.lists.newList, onSelect: () => tree.newList(project.id, null) }, { label: t.lists.newFolder, onSelect: () => tree.newFolder(project.id) }] : []),
+    ...(tree ? [{ label: t.lists.newList, onSelect: () => tree.newList(project.id, null) }, { label: t.lists.newFolder, onSelect: () => tree.newFolder(project.id) }, ...(tree.folders.some((f) => f.isTemplate) ? [{ label: t.lists.fromTemplate, onSelect: () => tree.fromTemplate(project.id) }] : [])] : []),
     { label: favorite ? t.explorer.unfavorite : t.explorer.favorite, onSelect: () => onToggleFavorite(project.id) },
     { label: t.explorer.settings, onSelect: () => router.push(`${href}/settings`) },
     ...folders
