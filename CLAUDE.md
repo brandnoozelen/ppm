@@ -40,7 +40,7 @@ src/
   app/                 # Routen (App Router)
     (auth)/            # Login, Verify
     (app)/[workspace]/ # Eingeloggter Bereich
-    api/               # REST + MCP-Endpunkt
+    api/               # REST + MCP-Endpunkt; api/clickup/v2 = ClickUp-kompatible API (ADR 020, docs/clickup-schnittstelle.md)
   components/
     ui/                # Primitives (Button, Badge, Avatar …)
     tickets/ board/ explorer/ dashboard/

@@ -163,6 +163,43 @@ export async function listTickets(workspaceId: string, projectId: string): Promi
   return rows.map(toRow);
 }
 
+/** Tasks of one list (ADR 018), in manual order; `topLevelOnly` leaves out subtasks. */
+export async function listTicketsInList(workspaceId: string, listId: string, options: { topLevelOnly?: boolean; openOnly?: boolean; limit?: number; offset?: number } = {}): Promise<TicketRow[]> {
+  const rows = await selectTickets(db)
+    .where(
+      and(
+        eq(ticket.workspaceId, workspaceId),
+        eq(ticket.listId, listId),
+        options.topLevelOnly ? sql`${ticket.type} <> 'subtask'` : undefined,
+        options.openOnly ? sql`not exists (select 1 from "status" s where s."id" = "ticket"."status_id" and s."category" = 'done')` : undefined,
+      ),
+    )
+    .orderBy(asc(ticket.createdAt), asc(ticket.id))
+    .limit(options.limit ?? 100)
+    .offset(options.offset ?? 0);
+  return rows.map(toRow);
+}
+
+/**
+ * Deletes a task (ClickUp-compatible API, ADR 020). Its subtasks go with it (trigger, migration 0015);
+ * the change log keeps an entry with the task's key and title (ticket_id becomes null, ADR 019).
+ */
+export async function deleteTicket(actor: Actor, ticketId: string): Promise<{ key: string } | null> {
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select({ id: ticket.id, number: ticket.number, key: project.key, title: ticket.title })
+      .from(ticket)
+      .innerJoin(project, eq(project.id, ticket.projectId))
+      .where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)))
+      .for("update")
+      .limit(1);
+    if (!cur) return null;
+    await log(tx, actor, ticketId, "deleted", { title: cur.title });
+    await tx.delete(ticket).where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)));
+    return { key: `${cur.key}-${cur.number}` };
+  });
+}
+
 async function loadTicket(executor: Tx | typeof db, workspaceId: string, ticketId: string): Promise<TicketRow | null> {
   const [row] = await selectTickets(executor).where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.id, ticketId)));
   return row ? toRow(row) : null;

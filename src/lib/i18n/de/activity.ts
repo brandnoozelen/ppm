@@ -30,5 +30,6 @@ export default {
   parent: (to: string) => `hat die Aufgabe ${to} untergeordnet`,
   parentRemoved: "hat die übergeordnete Aufgabe entfernt",
   checklist_converted: (t: string, key: string) => `hat „${t}“ in die Unteraufgabe ${key} umgewandelt`,
+  deleted: "hat die Aufgabe gelöscht",
   viaClaude: "(via Claude)",
 } as const;
