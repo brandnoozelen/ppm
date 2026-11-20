@@ -202,6 +202,7 @@ export class SyncWriter {
   private readonly listIds = new Map<string, string | null>();
   /** Custom fields by lower-case name (ADR 017/018), loaded on first use. */
   private fieldsByName: Map<string, FieldDef> | null = null;
+  private readonly fieldRefs = new Set<string>();
 
   constructor(
     private readonly integ: SyncIntegration,
@@ -495,6 +496,11 @@ export class SyncWriter {
       } catch (e) {
         if (e instanceof FieldError) continue;
         throw e;
+      }
+      // The ClickUp field id stays usable (ClickUp-compatible API, ADR 020); several ids may point to one field.
+      if (!this.fieldRefs.has(ext.id)) {
+        this.fieldRefs.add(ext.id);
+        await db.insert(externalRef).values({ workspaceId: this.ws, integrationId: this.integ.id, entityType: "field", externalId: ext.id.slice(0, 100), localId: local.id }).onConflictDoNothing();
       }
       const plan = planValue(readField(ext), local.type);
       let raw: unknown;

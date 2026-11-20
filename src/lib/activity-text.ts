@@ -10,6 +10,7 @@ export function describeTaskActivity(a: { type: string; payload: unknown }, t: P
   const str = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : String(v));
   switch (a.type) {
     case "created": return t.activity.created;
+    case "deleted": return t.activity.deleted;
     case "title": return t.activity.title(str(p.to));
     case "description": return t.activity.description;
     case "status": return t.activity.status(str(p.from), str(p.to));

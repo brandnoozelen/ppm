@@ -895,6 +895,7 @@ export const en: Messages = {
     parent: (to: string) => `moved the task under ${to}`,
     parentRemoved: "removed the parent task",
     checklist_converted: (t: string, key: string) => `converted “${t}” into the subtask ${key}`,
+    deleted: "deleted the task",
     viaClaude: "(via Claude)",
   },
   tickets: {
