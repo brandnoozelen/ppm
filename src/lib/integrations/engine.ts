@@ -148,6 +148,11 @@ export async function syncComments(integ: SyncIntegration, connector: Connector,
       const comments = [];
       try {
         for await (const c of connector.pullComments(task.externalId)) comments.push(c);
+        // Files (ADR 021) before the comments: saveComments clears the task's pending flag.
+        if (connector.pullAttachments && connector.downloadAttachment) {
+          const files = await connector.pullAttachments(task.externalId);
+          counts.attachments = (counts.attachments ?? 0) + (await writer.saveAttachments(task, files, (f) => connector.downloadAttachment!(f)));
+        }
         counts.comments += await writer.saveComments(task, comments);
       } catch (e) {
         // Token, limit or outage problems end the run (retried next time); anything about this one

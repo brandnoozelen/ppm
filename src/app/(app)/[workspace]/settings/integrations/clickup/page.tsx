@@ -213,6 +213,18 @@ async function MappingStep({ t, ws, integ, first }: { t: T; ws: string; integ: I
           {c.peopleTitle}
         </h3>
         <p className="mb-3 text-[13px] text-muted">{c.peopleHelp}</p>
+        <label className="mb-3 flex flex-col gap-1 text-[13px]">
+          <span className="font-medium">{c.fallbackLabel}</span>
+          <select name="fallbackUserId" defaultValue={integ.config.fallbackUserId ?? members.find((m) => m.email.toLowerCase().startsWith("clickup@"))?.id ?? ""} className={select}>
+            <option value="">{c.fallbackNone}</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.email})
+              </option>
+            ))}
+          </select>
+          <span className="text-muted">{c.fallbackHelp}</span>
+        </label>
         {people.length === 0 ? <p className="text-[13px] text-muted">{c.noPeople}</p> : null}
         <table className="w-full text-[13px]">
           <thead className={people.length ? undefined : "sr-only"}>
@@ -353,7 +365,7 @@ async function Overview({ t, ws, slug, integ, fmt }: { t: T; ws: string; slug: s
                       <td className="px-3 py-2 whitespace-nowrap">{fmt.format(r.startedAt)}</td>
                       <td className="px-3 py-2">{t.integrations.log.triggers[r.trigger]}</td>
                       <td className="px-3 py-2">
-                        {t.integrations.log.counts({ read: n("read"), created: n("created"), updated: n("updated"), errors: n("errors"), comments: n("comments") })}
+                        {t.integrations.log.counts({ read: n("read"), created: n("created"), updated: n("updated"), errors: n("errors"), comments: n("comments"), attachments: n("attachments") })}
                         {!r.finishedAt ? ` · ${t.integrations.log.runningNow}` : r.error ? ` · ${t.integrations.log.failed}` : ""}
                       </td>
                     </tr>

@@ -1494,7 +1494,10 @@ export const en: Messages = {
       statusTo: "Task status",
       ownStatus: "Own status",
       peopleTitle: "People",
-      peopleHelp: "Matched by email address. People who are not members stay unassigned – invite them and map them later.",
+      peopleHelp: "Matched by email address. People who are not members go to the stand-in below – or stay unassigned when none is chosen.",
+      fallbackLabel: "Stand-in for everyone without an account here (e.g. former colleagues)",
+      fallbackHelp: "Their tasks, people fields and comments go to this account; comments keep the original name.",
+      fallbackNone: "Nobody (stays unassigned)",
       personFrom: "Person in ClickUp",
       personTo: "Member",
       unassigned: "Don't map (stays unassigned)",
@@ -1553,8 +1556,8 @@ export const en: Messages = {
       result: "Result",
       triggers: { initial: "First sync", manual: "Manual", schedule: "Automatic", csv: "CSV import" },
       runningNow: "running",
-      counts: (c: { read: number; created: number; updated: number; errors: number; comments: number }) =>
-        `${c.read} read · ${c.created} created · ${c.updated} updated · ${c.comments} comments · ${c.errors} errors`,
+      counts: (c: { read: number; created: number; updated: number; errors: number; comments: number; attachments: number }) =>
+        `${c.read} read · ${c.created} created · ${c.updated} updated · ${c.comments} comments · ${c.attachments} attachments · ${c.errors} errors`,
       failed: "failed",
     },
   },

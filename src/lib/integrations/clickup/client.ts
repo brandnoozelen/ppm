@@ -59,6 +59,34 @@ export class ClickUpClient {
     this.limiter = options.limiter ?? limiterFor(options.token, options.requestsPerMinute, this.clock);
   }
 
+  /**
+   * A file from ClickUp's attachment host. The links work without the token (checked 20.11.2026) –
+   * it is never sent there; other hosts are refused.
+   */
+  async download(url: string): Promise<ReadableStream<Uint8Array>> {
+    let host = "";
+    try {
+      const u = new URL(url);
+      host = u.protocol === "https:" ? u.hostname : "";
+    } catch {}
+    if (!host.endsWith(".clickup-attachments.com")) throw new ConnectorError("bad_response");
+    let res: Response;
+    try {
+      res = await this.doFetch(url, { signal: AbortSignal.timeout(120_000), cache: "no-store", redirect: "follow" });
+    } catch {
+      throw new ConnectorError("unavailable");
+    }
+    if (res.status === 404 || res.status === 403) {
+      await res.body?.cancel();
+      throw new ConnectorError("not_found", res.status);
+    }
+    if (!res.ok || !res.body) {
+      await res.body?.cancel();
+      throw new ConnectorError(res.status >= 500 ? "unavailable" : "bad_response", res.status);
+    }
+    return res.body;
+  }
+
   get<T>(path: string, query?: Query): Promise<T> {
     return this.request<T>("GET", path, { query });
   }

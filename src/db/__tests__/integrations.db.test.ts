@@ -198,6 +198,39 @@ describe("ClickUp sync", () => {
     expect(runs.filter((r) => !r.finishedAt)).toEqual([]);
   });
 
+  it("files of tasks come along; people without an account go to the stand-in (ADR 021)", async () => {
+    // The stand-in: a member whose address starts with clickup@ is chosen automatically.
+    const standIn = `cu-standin-${run}`;
+    await db.insert(schema.user).values({ id: standIn, name: "ClickUp", email: `clickup@cu-${run}.example` });
+    await db.insert(schema.membership).values({ workspaceId: a.wsId, userId: standIn, role: "member" });
+    ids.users.push(standIn);
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const t1 = data.tasks.find((t) => t.id === "t-1")!;
+    t1.attachments = [
+      { id: "att-1", title: "foto.png", base64: png, userId: 102 },
+      { id: "att-2", title: "tool.exe", base64: btoa("MZ\x90\x00not really a program") },
+      { id: "att-3", title: "weg.png", base64: png, deleted: true },
+    ];
+    t1.updated = Date.now();
+    const t2 = data.tasks.find((t) => t.id === "t-2")!;
+    t2.updated = Date.now();
+
+    const result = await runSync(integrationId, "manual", { connector: connector() });
+    expect(result?.error).toBeNull();
+    expect(result?.counts).toMatchObject({ attachments: 1, errors: 0 });
+    const by = new Map((await tickets(a.wsId)).map((r) => [r.title, r]));
+    // Person B has no account here: the task goes to the stand-in.
+    expect(by.get("Texte schreiben (v2)")!.assigneeId).toBe(standIn);
+    const files = await db.select({ fileName: schema.attachment.fileName, uploadedBy: schema.attachment.uploadedBy, mime: schema.attachment.mime }).from(schema.attachment).where(eq(schema.attachment.ticketId, by.get("Kampagne planen")!.id));
+    expect(files).toEqual([{ fileName: "foto.png", uploadedBy: standIn, mime: "image/png" }]);
+
+    // Nothing is fetched twice: the program and the copied photo are remembered.
+    t1.updated += 10_000;
+    const again = await runSync(integrationId, "manual", { connector: connector() });
+    expect(again?.counts.attachments ?? 0).toBe(0);
+    expect(await db.select().from(schema.attachment).where(eq(schema.attachment.ticketId, by.get("Kampagne planen")!.id))).toHaveLength(1);
+  });
+
   it("stores only the sealed token and keeps workspaces apart", async () => {
     const [row] = await db.select({ credentials: schema.integration.credentials }).from(schema.integration).where(eq(schema.integration.id, integrationId));
     expect(row!.credentials).toMatch(/^v1:/);

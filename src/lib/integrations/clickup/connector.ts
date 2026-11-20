@@ -16,6 +16,7 @@ import type {
   Connector,
   ContainerNode,
   ExternalChecklist,
+  ExternalAttachment,
   ExternalComment,
   ExternalField,
   ExternalPerson,
@@ -242,6 +243,26 @@ export class ClickUpConnector implements Connector {
         if (last) break;
       }
     }
+  }
+
+  /** Files of a task: GET /task/{id} → `attachments` (the list endpoint has none). Deleted ones and folders are left out. */
+  async pullAttachments(taskId: string): Promise<ExternalAttachment[]> {
+    const res = await this.client.get<Obj>(`/task/${encodeURIComponent(taskId)}`);
+    return arr(res.attachments)
+      .map(obj)
+      .filter((a) => a.deleted !== true && a.is_folder !== true && str(a.id) && /^https:\/\//.test(str(a.url)))
+      .map((a) => ({
+        id: str(a.id),
+        name: (str(a.title) || "datei").trim(),
+        url: str(a.url),
+        bytes: Number.isFinite(Number(a.size)) ? Number(a.size) : null,
+        createdAt: clickUpDate(a.date),
+        author: toPerson(a.user),
+      }));
+  }
+
+  downloadAttachment(file: ExternalAttachment): Promise<ReadableStream<Uint8Array>> {
+    return this.client.download(file.url);
   }
 
   /** GET /task/{id} – same task shape as the list endpoint; 404 → null. */

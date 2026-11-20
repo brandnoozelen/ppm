@@ -22,7 +22,7 @@ export const INTEGRATION_STATUSES = ["setup", "active", "error"] as const;
 export type IntegrationStatus = (typeof INTEGRATION_STATUSES)[number];
 
 /** What an external_ref row points at: a space → project, a task → ticket, a comment → comment. */
-export const EXTERNAL_ENTITY_TYPES = ["space", "folder", "list", "task", "comment", "field"] as const;
+export const EXTERNAL_ENTITY_TYPES = ["space", "folder", "list", "task", "comment", "field", "attachment"] as const;
 export type ExternalEntityType = (typeof EXTERNAL_ENTITY_TYPES)[number];
 
 export const FIELD_MAPPING_KINDS = ["status", "user", "priority"] as const;

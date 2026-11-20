@@ -160,7 +160,10 @@ export async function saveMappingAction(formData: FormData) {
   await saveFieldMappings(ctx.workspace.id, integ.id, rows);
 
   const first = integ.config.step !== "done";
-  await updateIntegrationConfig(ctx.workspace.id, integ.id, { step: "done" }, first ? "active" : undefined);
+  // Stand-in for people without an account (ADR 021): a member or "" (nobody).
+  const fallback = formData.get("fallbackUserId");
+  const fallbackUserId = typeof fallback === "string" && members.has(fallback) ? fallback : "";
+  await updateIntegrationConfig(ctx.workspace.id, integ.id, { step: "done", fallbackUserId }, first ? "active" : undefined);
   if (first) {
     await startSync(ctx.workspace.id, integ.id, ctx.user.id, "initial");
     refreshWebhook(ctx.workspace.id, integ.id);

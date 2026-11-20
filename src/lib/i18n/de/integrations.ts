@@ -59,7 +59,10 @@ export default {
     statusTo: "Status in PPM",
     ownStatus: "Eigener Status",
     peopleTitle: "Personen",
-    peopleHelp: "Zuordnung per E-Mail-Adresse. Wer kein Mitglied ist, bleibt unzugewiesen – lade die Person ein und ordne sie später zu.",
+    peopleHelp: "Zuordnung per E-Mail-Adresse. Wer kein Mitglied ist, geht an die Ersatzperson unten – oder bleibt ohne Zuständige, wenn keine gewählt ist.",
+    fallbackLabel: "Ersatzperson für alle ohne Konto hier (z. B. ehemalige Kolleginnen und Kollegen)",
+    fallbackHelp: "Aufgaben, Personen-Felder und Kommentare dieser Personen gehen an dieses Konto; im Kommentar bleibt der ursprüngliche Name stehen.",
+    fallbackNone: "Niemand (bleibt ohne Zuständige)",
     personFrom: "Person in ClickUp",
     personTo: "Mitglied",
     unassigned: "Nicht zuordnen (bleibt unzugewiesen)",
@@ -118,8 +121,8 @@ export default {
     result: "Ergebnis",
     triggers: { initial: "Erstabgleich", manual: "Von Hand", schedule: "Automatisch", csv: "CSV-Import" },
     runningNow: "läuft",
-    counts: (c: { read: number; created: number; updated: number; errors: number; comments: number }) =>
-      `${c.read} gelesen · ${c.created} angelegt · ${c.updated} geändert · ${c.comments} Kommentare · ${c.errors} Fehler`,
+    counts: (c: { read: number; created: number; updated: number; errors: number; comments: number; attachments: number }) =>
+      `${c.read} gelesen · ${c.created} angelegt · ${c.updated} geändert · ${c.comments} Kommentare · ${c.attachments} Anhänge · ${c.errors} Fehler`,
     failed: "fehlgeschlagen",
   },
 } as const;
