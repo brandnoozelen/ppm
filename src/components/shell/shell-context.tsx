@@ -14,6 +14,8 @@ export type ShellInfo = {
   defaultView: "list" | "board";
   /** Legal links of this deployment (src/lib/instance.ts): ours, or the company instance's own. */
   legalLinks: LegalLink[];
+  /** Key of the person's own "Persönliche Liste" (ADR 023). */
+  personalKey?: string;
 };
 
 /** Link to a project in the person's start view; /p/KEY alone stays the list. */

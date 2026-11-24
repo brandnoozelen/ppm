@@ -692,6 +692,8 @@ export const en: Messages = {
   },
   me: {
     title: "My tasks",
+    personal: "Personal list",
+    personalHint: "Only visible to you",
     titleOf: (name: string) => `Tasks of ${name}`,
     empty: "Nothing open assigned to you. 🎉",
     emptyOther: "No open tasks assigned.",

@@ -59,7 +59,7 @@ describe("createTicket", () => {
 
   it("puts new tickets on top of the manual order", async () => {
     const t = await createTicket(a.actor, { projectId: a.projectId, title: "Neuestes" });
-    const list = await listTickets(a.actor.workspaceId, a.projectId);
+    const list = await listTickets(a.actor.workspaceId, a.projectId, a.actor.userId);
     expect(list[0]!.id).toBe(t.id);
   });
 
@@ -88,7 +88,7 @@ describe("updateTicket", () => {
     await updateTicket(a.actor, t.id, { title: "Gleich", priority: 3, dueDate: "2026-12-24" });
     const types = (await listActivity(a.actor.workspaceId, t.id)).map((l) => l.type).sort();
     expect(types).toEqual(["created", "due", "priority"]);
-    expect((await listTickets(a.actor.workspaceId, a.projectId)).find((x) => x.id === t.id)!.dueDate).toBe("2026-12-24");
+    expect((await listTickets(a.actor.workspaceId, a.projectId, a.actor.userId)).find((x) => x.id === t.id)!.dueDate).toBe("2026-12-24");
   });
 
   it("rejects assignees, statuses and labels from another workspace", async () => {

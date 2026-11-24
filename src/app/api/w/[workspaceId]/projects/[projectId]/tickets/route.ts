@@ -9,7 +9,7 @@ export async function GET(_: Request, { params }: Ctx) {
   const r = await requireApiMember(workspaceId);
   if ("error" in r) return r.error;
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) return jsonError(404, "not_found", "Nicht gefunden.");
-  return json(await listTickets(r.ctx.workspace.id, projectId));
+  return json(await listTickets(r.ctx.workspace.id, projectId, r.ctx.user.id));
 }
 
 export async function POST(request: Request, { params }: Ctx) {

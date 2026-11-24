@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: Ctx) {
   const r = await requireApiMember(workspaceId);
   if ("error" in r) return r.error;
   if (!/^[0-9a-f-]{36}$/i.test(key)) return jsonError(404, "not_found", "Nicht gefunden.");
-  const file = await getAttachmentFile(r.ctx.workspace.id, key);
+  const file = await getAttachmentFile(r.ctx.workspace.id, key, r.ctx.user.id);
   if (!file) return jsonError(404, "not_found", "Nicht gefunden.");
   const inline = isPreviewable(file.mime) && new URL(request.url).searchParams.get("download") !== "1";
   const headers = {

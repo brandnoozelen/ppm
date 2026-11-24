@@ -1,3 +1,4 @@
+import { projectOwner } from "@/db/queries/privacy";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { authenticateApiToken } from "@/db/queries/api-tokens";
@@ -66,8 +67,13 @@ function ticketProblem(e: unknown): Response {
   throw e;
 }
 
-/** Task by id: ClickUp id, PPM id or the task key ("MKT-12", ClickUp's custom task id). */
+/** Task by id: ClickUp id, PPM id or the task key ("MKT-12", ClickUp's custom task id). Never from a personal list (ADR 023). */
 async function findTask(ctx: CompatContext, id: string): Promise<TicketRow | null> {
+  const row = await findAnyTask(ctx, id);
+  return row && (await projectOwner(db, ctx.workspaceId, row.projectId)) === null ? row : null;
+}
+
+async function findAnyTask(ctx: CompatContext, id: string): Promise<TicketRow | null> {
   const key = /^([A-Z][A-Z0-9]{1,9})-(\d{1,9})$/.exec(id);
   if (key) {
     const [row] = await db
@@ -187,7 +193,7 @@ async function handle(method: string, request: Request, path: string[]): Promise
       const info = local ? await listInfo(ctx, local) : null;
       if (!info) return notFound("List");
       const page = Math.max(0, Math.min(10_000, Number(url.searchParams.get("page") ?? 0) || 0));
-      const rows = await listTicketsInList(ctx.workspaceId, info.id, {
+      const rows = await listTicketsInList(ctx.workspaceId, info.id, null, {
         topLevelOnly: url.searchParams.get("subtasks") !== "true",
         openOnly: url.searchParams.get("include_closed") !== "true",
         limit: PAGE + 1,

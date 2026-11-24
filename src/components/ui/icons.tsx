@@ -24,6 +24,7 @@ import {
   Inbox,
   Kanban as LKanban,
   List as LList,
+  Lock as LLock,
   Menu as LMenu,
   MessageSquare,
   MoreHorizontal,
@@ -104,6 +105,7 @@ export const CommentIcon = icon(MessageSquare, "CommentIcon");
 export const Paperclip = icon(LPaperclip, "Paperclip");
 export const Priority = icon(Flag, "Priority");
 export const Person = icon(LUser, "Person");
+export const Lock = icon(LLock, "Lock");
 export const Calendar = icon(LCalendar, "Calendar");
 export const ListIcon = icon(LList, "ListIcon");
 export const KanbanIcon = icon(LKanban, "KanbanIcon");

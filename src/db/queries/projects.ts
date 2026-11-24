@@ -6,11 +6,12 @@ import type { Tx } from "@/db/queries/workspaces";
 import type { Locale } from "@/lib/i18n/locale";
 import { defaultStatusesFor } from "@/lib/project-templates";
 import { initialSortKey } from "@/lib/sort-key";
+import { projectVisibleTo, sharedProject, ticketVisibleTo } from "@/db/queries/privacy";
 
 /** Creates a project with the default statuses. Returns the project and its "open" status. */
 export async function createProjectWithDefaults(
   tx: Tx,
-  input: { workspaceId: string; name: string; key: string; color: string; icon?: string; folderId?: string | null; sort?: string },
+  input: { workspaceId: string; name: string; key: string; color: string; icon?: string; folderId?: string | null; sort?: string; ownerUserId?: string },
   /** Language of the status names; the import relies on the German defaults. */
   locale: Locale = "de",
 ) {
@@ -24,6 +25,7 @@ export async function createProjectWithDefaults(
       icon: input.icon,
       folderId: input.folderId ?? null,
       sort: input.sort ?? initialSortKey(0),
+      ownerUserId: input.ownerUserId ?? null,
     })
     .returning();
   const statuses = await tx
@@ -71,28 +73,29 @@ export async function createTickets(
   }
 }
 
-/** Active projects of a workspace with their tickets (overview until the list view exists). */
+/** Active shared projects of a workspace with their tickets (personal lists stay out, ADR 023). */
 export async function listProjectsWithTickets(workspaceId: string) {
   const projects = await db
     .select({ id: project.id, name: project.name, key: project.key, color: project.color, icon: project.icon })
     .from(project)
-    .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt)))
+    .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt), sharedProject))
     .orderBy(project.sort);
   const tickets = await db
     .select({ id: ticket.id, projectId: ticket.projectId, number: ticket.number, title: ticket.title })
     .from(ticket)
-    .where(eq(ticket.workspaceId, workspaceId))
+    .where(and(eq(ticket.workspaceId, workspaceId), ticketVisibleTo(workspaceId, null)))
     .orderBy(ticket.projectId, ticket.sort);
   return projects.map((p) => ({ ...p, tickets: tickets.filter((t) => t.projectId === p.id) }));
 }
 
 export type ProjectRow = typeof project.$inferSelect;
 
-export async function findProjectByKey(workspaceId: string, key: string) {
+/** A space by key – null for someone else's personal list (ADR 023). */
+export async function findProjectByKey(workspaceId: string, key: string, viewerId: string) {
   const [row] = await db
     .select()
     .from(project)
-    .where(and(eq(project.workspaceId, workspaceId), eq(project.key, key.toUpperCase())))
+    .where(and(eq(project.workspaceId, workspaceId), eq(project.key, key.toUpperCase()), projectVisibleTo(viewerId)))
     .limit(1);
   return row ?? null;
 }
@@ -118,7 +121,7 @@ export async function listArchivedProjects(workspaceId: string) {
   return db
     .select({ id: project.id, name: project.name, key: project.key, color: project.color, archivedAt: project.archivedAt })
     .from(project)
-    .where(and(eq(project.workspaceId, workspaceId), sql`${project.archivedAt} is not null`))
+    .where(and(eq(project.workspaceId, workspaceId), sql`${project.archivedAt} is not null`, sharedProject))
     .orderBy(asc(project.name));
 }
 
@@ -153,10 +156,11 @@ export async function createStatus(
 
 export async function updateStatus(
   workspaceId: string,
+  projectId: string,
   statusId: string,
   patch: Partial<{ name: string; color: string; category: StatusCategory; sort: string; wipLimit: number | null }>,
 ) {
-  await db.update(status).set(patch).where(and(eq(status.id, statusId), eq(status.workspaceId, workspaceId)));
+  await db.update(status).set(patch).where(and(eq(status.id, statusId), eq(status.workspaceId, workspaceId), eq(status.projectId, projectId)));
 }
 
 /** Deletes a status after moving its tickets to `targetStatusId` (same project, same workspace). */
@@ -194,11 +198,11 @@ export async function listProjectTickets(workspaceId: string, projectId: string)
     .orderBy(asc(status.sort), asc(ticket.sort));
 }
 
-/** Every space of the workspace incl. archived ones, by name (change log filter and names). */
+/** Every shared space of the workspace incl. archived ones, by name (change log filter and names). */
 export async function listProjectsBasic(workspaceId: string) {
   return db
     .select({ id: project.id, name: project.name, key: project.key, archived: sql<boolean>`${project.archivedAt} is not null` })
     .from(project)
-    .where(eq(project.workspaceId, workspaceId))
+    .where(and(eq(project.workspaceId, workspaceId), sharedProject))
     .orderBy(asc(project.name));
 }

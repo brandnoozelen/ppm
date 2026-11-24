@@ -9,7 +9,7 @@ import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
-import { Chart, CheckSquare, Home, InboxIcon, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
+import { Chart, CheckSquare, Home, InboxIcon, Lock, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -210,6 +210,8 @@ function SidebarContent({ collapsed, explorer, unread, onToggle }: { collapsed: 
   const shortcut = useShortcutLabel();
 
   const me = `${home}/me`;
+  // Personal list (ADR 023): the layout makes it on first use; /personal is the fallback.
+  const personal = shell.personalKey ? `${home}/p/${shell.personalKey}` : `${home}/personal`;
   const inbox = `${home}/inbox`;
   const dashboard = `${home}/dashboard`;
   // Order wished by the owner (2026-11-18); everything else lives under Einstellungen.
@@ -217,6 +219,7 @@ function SidebarContent({ collapsed, explorer, unread, onToggle }: { collapsed: 
     { href: home, label: t.shell.overview, icon: <Home />, active: pathname === home },
     { href: dashboard, label: t.shell.pages.dashboard, icon: <Chart />, active: pathname === dashboard },
     { href: me, label: t.me.title, icon: <CheckSquare />, active: pathname === me },
+    { href: personal, label: t.me.personal, icon: <Lock />, active: pathname === personal || pathname.startsWith(`${personal}/`), aria: `${t.me.personal} (${t.me.personalHint})` },
     { href: inbox, label: t.inbox.title, icon: <InboxIcon />, active: pathname === inbox, badge: unread, aria: t.inbox.navLabel(unread) },
   ];
 

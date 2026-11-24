@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { comment, label, membership, project, status, subtask, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 import { timestampToDueDate } from "@/lib/validation/ticket";
+import { projectVisibleTo } from "@/db/queries/privacy";
 
 // Workspace-scoped lookups for the MCP tools. Inputs are human terms (keys, names, status names);
 // every miss explains what *would* be valid, so the model can correct itself.
@@ -28,14 +29,15 @@ const parentTicket = alias(ticket, "parent_ticket");
 
 const KEY = /^([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$/;
 
-export async function findTicketByKey(workspaceId: string, key: string) {
+/** A task by key – someone else's personal list (ADR 023) does not exist for `viewerId`. */
+export async function findTicketByKey(workspaceId: string, viewerId: string, key: string) {
   const m = key.trim().match(KEY);
   if (!m) throw new ToolInputError(`"${key}" ist keine Aufgaben-ID. Format: KÜRZEL-NUMMER, z. B. MKT-12.`);
   const [row] = await db
     .select({ id: ticket.id, projectId: ticket.projectId, projectKey: project.key })
     .from(ticket)
     .innerJoin(project, eq(project.id, ticket.projectId))
-    .where(and(eq(ticket.workspaceId, workspaceId), eq(project.key, m[1]!.toUpperCase()), eq(ticket.number, Number(m[2])), isNull(project.archivedAt)))
+    .where(and(eq(ticket.workspaceId, workspaceId), eq(project.key, m[1]!.toUpperCase()), eq(ticket.number, Number(m[2])), isNull(project.archivedAt), projectVisibleTo(viewerId)))
     .limit(1);
   if (!row) throw new ToolInputError(`Aufgabe ${key.toUpperCase()} gibt es nicht. Mit inhouseticket_search_tickets lassen sich Aufgaben finden.`);
   return row;
@@ -60,14 +62,14 @@ export async function resolveParent(workspaceId: string, projectId: string, proj
   return row.id;
 }
 
-export async function findProject(workspaceId: string, key: string) {
+export async function findProject(workspaceId: string, viewerId: string, key: string) {
   const [p] = await db
     .select({ id: project.id, key: project.key, name: project.name })
     .from(project)
-    .where(and(eq(project.workspaceId, workspaceId), eq(project.key, key.trim().toUpperCase()), isNull(project.archivedAt)))
+    .where(and(eq(project.workspaceId, workspaceId), eq(project.key, key.trim().toUpperCase()), isNull(project.archivedAt), projectVisibleTo(viewerId)))
     .limit(1);
   if (p) return p;
-  const all = await db.select({ key: project.key }).from(project).where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt)));
+  const all = await db.select({ key: project.key }).from(project).where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt), projectVisibleTo(viewerId)));
   throw new ToolInputError(`Space "${key}" gibt es nicht. Vorhanden: ${all.map((x) => x.key).join(", ") || "keine Spaces"}.`);
 }
 
@@ -112,8 +114,8 @@ export type SearchFilters = {
   offset: number;
 };
 
-export async function searchForTool(workspaceId: string, f: SearchFilters) {
-  const where: SQL[] = [eq(ticket.workspaceId, workspaceId), isNull(project.archivedAt)];
+export async function searchForTool(workspaceId: string, viewerId: string, f: SearchFilters) {
+  const where: SQL[] = [eq(ticket.workspaceId, workspaceId), isNull(project.archivedAt), projectVisibleTo(viewerId)];
   if (f.projectId) where.push(eq(ticket.projectId, f.projectId));
   if (f.statusName) where.push(sql`lower(${status.name}) = ${f.statusName.toLowerCase()}`);
   if (!f.includeDone && !f.statusName) where.push(sql`${status.category} <> 'done'`);

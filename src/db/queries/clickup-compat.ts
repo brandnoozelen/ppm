@@ -6,6 +6,7 @@ import { listFields } from "@/db/queries/custom-fields";
 import type { TicketRow } from "@/db/queries/tickets";
 import { appliesTo, type FieldDef, type FieldValue } from "@/lib/custom-fields";
 import { env } from "@/lib/env";
+import { sharedProject } from "@/db/queries/privacy";
 
 // ClickUp-compatible API (ADR 020): the read side – ids old and new, workspace context and the
 // ClickUp JSON shapes the B2B portal reads. Ids: an item that came from ClickUp keeps its ClickUp
@@ -40,8 +41,20 @@ export async function compatContext(workspaceId: string, userId: string): Promis
 
 export const isTeam = (ctx: CompatContext, teamId: string) => teamId === ctx.teamId || teamId === ctx.workspaceId;
 
-/** Local id for an id from the portal: a PPM id of this workspace, or a ClickUp id seen in the import. */
+/**
+ * Local id for an id from the portal: a PPM id of this workspace, or a ClickUp id seen in the import.
+ * Spaces, folders and lists of personal lists (ADR 023) do not exist here – not even for their owner.
+ */
 export async function resolveId(ctx: CompatContext, entity: CompatEntity, id: string): Promise<string | null> {
+  const local = await resolveAnyId(ctx, entity, id);
+  if (!local || entity === "task" || entity === "field") return local;
+  const shared = async (rows: Promise<Array<{ id: string }>>) => ((await rows)[0]?.id ?? null);
+  if (entity === "space") return shared(db.select({ id: project.id }).from(project).where(and(eq(project.id, local), eq(project.workspaceId, ctx.workspaceId), sharedProject)).limit(1));
+  if (entity === "folder") return shared(db.select({ id: spaceFolder.id }).from(spaceFolder).innerJoin(project, eq(project.id, spaceFolder.projectId)).where(and(eq(spaceFolder.id, local), eq(spaceFolder.workspaceId, ctx.workspaceId), sharedProject)).limit(1));
+  return shared(db.select({ id: taskList.id }).from(taskList).innerJoin(project, eq(project.id, taskList.projectId)).where(and(eq(taskList.id, local), eq(taskList.workspaceId, ctx.workspaceId), sharedProject)).limit(1));
+}
+
+async function resolveAnyId(ctx: CompatContext, entity: CompatEntity, id: string): Promise<string | null> {
   if (!id || id.length > 100) return null;
   const [ref] = await db
     .select({ localId: externalRef.localId })
@@ -137,7 +150,7 @@ export async function listSpaces(ctx: CompatContext) {
   const rows = await db
     .select({ id: project.id, name: project.name, key: project.key, color: project.color })
     .from(project)
-    .where(and(eq(project.workspaceId, ctx.workspaceId), isNull(project.archivedAt)))
+    .where(and(eq(project.workspaceId, ctx.workspaceId), isNull(project.archivedAt), sharedProject))
     .orderBy(asc(project.sort));
   const ids = await publicIds(ctx, "space", rows.map((r) => r.id));
   return Promise.all(
@@ -174,7 +187,7 @@ async function listsJson(ctx: CompatContext, lists: ListLite[], folders: Map<str
 
 /** Folders of a space with their lists (GET /space/{id}/folder). */
 export async function foldersOfSpace(ctx: CompatContext, projectId: string) {
-  const [p] = await db.select({ id: project.id, name: project.name }).from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspaceId))).limit(1);
+  const [p] = await db.select({ id: project.id, name: project.name }).from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, ctx.workspaceId), sharedProject)).limit(1);
   if (!p) return null;
   const folders = await db.select({ id: spaceFolder.id, name: spaceFolder.name }).from(spaceFolder).where(and(eq(spaceFolder.projectId, projectId), eq(spaceFolder.workspaceId, ctx.workspaceId))).orderBy(asc(spaceFolder.sort));
   const lists = await db.select({ id: taskList.id, name: taskList.name, folderId: taskList.folderId, projectId: taskList.projectId }).from(taskList).where(and(eq(taskList.projectId, projectId), eq(taskList.workspaceId, ctx.workspaceId))).orderBy(asc(taskList.sort));
@@ -208,7 +221,7 @@ export async function listInfo(ctx: CompatContext, listId: string) {
     .from(taskList)
     .innerJoin(project, eq(project.id, taskList.projectId))
     .leftJoin(spaceFolder, eq(spaceFolder.id, taskList.folderId))
-    .where(and(eq(taskList.id, listId), eq(taskList.workspaceId, ctx.workspaceId)))
+    .where(and(eq(taskList.id, listId), eq(taskList.workspaceId, ctx.workspaceId), sharedProject))
     .limit(1);
   return l ?? null;
 }

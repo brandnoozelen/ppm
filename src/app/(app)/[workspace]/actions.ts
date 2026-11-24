@@ -21,6 +21,7 @@ import {
   updateProject,
   updateStatus,
 } from "@/db/queries/projects";
+import { canSeeProject, projectOwner } from "@/db/queries/privacy";
 import { hasRole, requireMember, requireRole } from "@/lib/authz";
 import { workspace as workspaceTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -82,6 +83,8 @@ export async function updateProjectAction(_: FormState, formData: FormData): Pro
   const projectId = id.parse(formData.get("projectId"));
   const parsed = updateProjectSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: await fieldErrors(parsed.error) };
+  // Someone else's personal list does not exist for this person (ADR 023).
+  if (!(await canSeeProject(db, ctx.workspace.id, ctx.user.id, projectId))) return { error: (await getT()).common.invalidInput };
   const before = await spaceSnapshot(ctx.workspace.id, projectId);
   await updateProject(ctx.workspace.id, projectId, parsed.data);
   const changed = before ? diff(before, { ...parsed.data, icon: parsed.data.icon || null }, ["name", "color", "icon"]) : {};
@@ -94,6 +97,8 @@ export async function setProjectArchivedAction(formData: FormData) {
   const ctx = await requireRole({ workspaceId: id.parse(formData.get("workspaceId")) }, "admin");
   const projectId = id.parse(formData.get("projectId"));
   const archived = formData.get("archived") === "true";
+  // Personal lists are neither archived nor restored (ADR 023).
+  if ((await projectOwner(db, ctx.workspace.id, projectId)) !== null) return;
   const before = await spaceSnapshot(ctx.workspace.id, projectId);
   await updateProject(ctx.workspace.id, projectId, { archivedAt: archived ? new Date() : null });
   if (before) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "space", projectId, subject: before.name, type: archived ? "archived" : "restored" });
@@ -111,6 +116,8 @@ export async function moveProjectAction(input: z.input<typeof moveProjectInput>)
   if (!data.success) return { ok: false, error: t.common.invalidInput };
   const ctx = await requireMember({ workspaceId: data.data.workspaceId });
   if (data.data.folderId && !(await folderExists(ctx.workspace.id, data.data.folderId))) return { ok: false, error: t.explorer.folderGone };
+  // Only shared spaces sit in the sidebar groups (ADR 023).
+  if ((await projectOwner(db, ctx.workspace.id, data.data.projectId)) !== null) return { ok: false, error: t.common.invalidInput };
   const before = await spaceSnapshot(ctx.workspace.id, data.data.projectId);
   await updateProject(ctx.workspace.id, data.data.projectId, { folderId: data.data.folderId, sort: data.data.sort });
   const after = await spaceSnapshot(ctx.workspace.id, data.data.projectId);
@@ -204,7 +211,7 @@ export async function savePrefsAction(input: z.input<typeof prefsInput>): Promis
 
 async function projectContext(formData: FormData) {
   const ctx = await requireMember({ workspaceId: id.parse(formData.get("workspaceId")) });
-  const project = await findProjectByKey(ctx.workspace.id, String(formData.get("projectKey") ?? ""));
+  const project = await findProjectByKey(ctx.workspace.id, String(formData.get("projectKey") ?? ""), ctx.user.id);
   if (!project) throw new Error("project_not_found");
   return { ctx, project };
 }
@@ -236,7 +243,7 @@ export async function updateStatusAction(_: FormState, formData: FormData): Prom
   if (target.category === "done" && parsed.data.category !== "done" && statuses.filter((s) => s.category === "done").length === 1) {
     return { error: t.projectSettings.needsDone };
   }
-  await updateStatus(ctx.workspace.id, statusId, parsed.data);
+  await updateStatus(ctx.workspace.id, project.id, statusId, parsed.data);
   const changed = diff(target, parsed.data, ["name", "color", "category", "wipLimit"]);
   if (Object.keys(changed).length) await logChange({ workspaceId: ctx.workspace.id, actorId: ctx.user.id, entity: "status", projectId: project.id, subject: parsed.data.name, type: "updated", payload: { changes: changed } });
   refresh(ctx.workspace.slug);
@@ -254,7 +261,7 @@ export async function moveStatusAction(formData: FormData) {
   const target = direction === "up" ? i - 1 : i + 1;
   if (target < 0 || target > others.length) return;
   const sort = keyBetween(others[target - 1] ?? null, others[target] ?? null);
-  await updateStatus(ctx.workspace.id, statusId, { sort });
+  await updateStatus(ctx.workspace.id, project.id, statusId, { sort });
   refresh(ctx.workspace.slug);
 }
 
@@ -287,6 +294,7 @@ export async function createSavedViewAction(input: { workspaceId: string; projec
     .safeParse(input);
   if (!parsed.success) return { ok: false, error: t.validation(parsed.error.issues[0]?.message ?? t.common.invalidInput) };
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
+  if (!(await canSeeProject(db, ctx.workspace.id, ctx.user.id, parsed.data.projectId))) return { ok: false, error: t.common.invalidInput };
   const view = await createSavedView(ctx.workspace.id, ctx.user.id, parsed.data.projectId, parsed.data.name, parsed.data.query);
   return view ? { ok: true, view } : { ok: false, error: t.common.invalidInput };
 }

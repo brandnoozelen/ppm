@@ -274,10 +274,13 @@ export const project = pgTable(
     ticketSeq: integer().notNull().default(0),
     sort: text().notNull(),
     archivedAt: timestamp({ withTimezone: true }),
+    /** Personal list (ADR 023): set = private space, only this person sees it and its tasks. */
+    ownerUserId: text().references(() => user.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [
     unique().on(t.workspaceId, t.key),
+    uniqueIndex("project_personal_unique").on(t.workspaceId, t.ownerUserId).where(sql`${t.ownerUserId} is not null`),
     unique().on(t.id, t.workspaceId),
     // FK (folder_id, workspace_id) → folder with ON DELETE SET NULL (folder_id)
     // lives in the custom migration – drizzle cannot express column-list SET NULL.
