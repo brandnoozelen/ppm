@@ -46,7 +46,7 @@ export async function listWorkspacesForAdmin(q: string, page: number): Promise<{
       o.name as owner_name, o.email as owner_email,
       (select count(*)::int from membership m where m.workspace_id = w.id and m.status = 'active') as members,
       (select count(*)::int from invitation i where i.workspace_id = w.id and i.accepted_at is null and i.expires_at > now()) as pending_invites,
-      (select count(*)::int from project p where p.workspace_id = w.id and p.archived_at is null) as projects,
+      (select count(*)::int from project p where p.workspace_id = w.id and p.archived_at is null and p.owner_user_id is null) as projects,
       (select count(*)::int from ticket t where t.workspace_id = w.id) as tickets,
       (select count(*)::int from ticket t join status s on s.id = t.status_id
         where t.workspace_id = w.id and s.category <> 'done') as open_tickets,

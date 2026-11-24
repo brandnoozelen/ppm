@@ -8,6 +8,8 @@ import { cleanHiddenColumns } from "@/components/tickets/list-columns";
 import { isSuperadminEmail } from "@/lib/superadmin";
 import { LEGAL_LINKS } from "@/lib/site";
 import { getExplorer } from "@/db/queries/explorer";
+import { ensurePersonalList } from "@/db/queries/personal";
+import { getLocale, getT } from "@/lib/i18n/server";
 import { getNotificationPrefs, unreadCount } from "@/db/queries/notifications";
 import { hasRole, requireMember } from "@/lib/authz";
 import { NOINDEX_ROBOTS } from "@/lib/indexing";
@@ -22,10 +24,12 @@ export default async function WorkspaceLayout({ children, params }: Props) {
   const ctx = await requireMember({ slug });
   // Not onboarded yet (new owner, invited or auto-joined person): the wizard comes first (ADR 006).
   if (!ctx.onboardedAt) redirect("/onboarding");
-  const [{ folders, projects, prefs, spaceFolders, lists }, unread, notifyPrefs] = await Promise.all([
+  const [{ folders, projects, prefs, spaceFolders, lists }, unread, notifyPrefs, personalKey] = await Promise.all([
     getExplorer(ctx.workspace.id, ctx.user.id),
     unreadCount(ctx.workspace.id, ctx.user.id),
     getNotificationPrefs(ctx.workspace.id, ctx.user.id),
+    // Personal list (ADR 023): made on first use, so the navigation always links straight to it.
+    Promise.all([getT(), getLocale()]).then(([t, locale]) => ensurePersonalList(ctx.workspace.id, ctx.user.id, t.me.personal, locale)),
   ]);
 
   // Own colors, else the workspace default; nothing extra for the built-in theme (ADR 014).
@@ -45,6 +49,7 @@ export default async function WorkspaceLayout({ children, params }: Props) {
         isSuperadmin: isSuperadminEmail(ctx.user.email),
         defaultView: prefs.defaultView,
         legalLinks: LEGAL_LINKS,
+        personalKey,
       }}
       user={{ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, image: ctx.user.image }}
       explorer={{

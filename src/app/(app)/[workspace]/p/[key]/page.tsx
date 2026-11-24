@@ -16,7 +16,7 @@ type Props = { params: Promise<{ workspace: string; key: string }> };
 async function load(params: Props["params"]) {
   const { workspace, key } = await params;
   const ctx = await requireMember({ slug: workspace });
-  const project = await findProjectByKey(ctx.workspace.id, decodeURIComponent(key));
+  const project = await findProjectByKey(ctx.workspace.id, decodeURIComponent(key), ctx.user.id);
   if (!project || project.archivedAt) notFound();
   return { ctx, project };
 }
@@ -30,9 +30,10 @@ export default async function ProjectPage({ params }: Props) {
   const { ctx, project } = await load(params);
   const wsId = ctx.workspace.id;
   const [tickets, statuses, members, labels, savedViews, fields, structure] = await Promise.all([
-    listTickets(wsId, project.id),
+    listTickets(wsId, project.id, ctx.user.id),
     listStatuses(wsId, project.id),
-    listAssignableMembers(wsId),
+    // Personal list (ADR 023): only its owner can be responsible.
+    project.ownerUserId ? listAssignableMembers(wsId).then((all) => all.filter((m) => m.id === project.ownerUserId)) : listAssignableMembers(wsId),
     listLabels(wsId),
     listSavedViews(wsId, ctx.user.id, project.id),
     listFields(wsId),

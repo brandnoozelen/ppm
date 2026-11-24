@@ -80,7 +80,7 @@ describe("further people", () => {
 
   it("shows shared tickets in My Tasks of the further people", async () => {
     const t = await createTicket(actor(), { projectId, title: "Mine too", assigneeId: people[3], extraAssigneeIds: [people[4]!] });
-    expect((await listMyTasks(ws, people[4]!)).map((m) => m.id)).toContain(t.id);
+    expect((await listMyTasks(ws, people[4]!, people[4]!)).map((m) => m.id)).toContain(t.id);
   });
 
   it("database: limit, never the main assignee, and the trigger cleans up", async () => {

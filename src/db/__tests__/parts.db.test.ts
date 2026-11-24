@@ -51,7 +51,7 @@ describe("subtasks", () => {
     await parts.updateSubtask(a.actor, created[0]!.id, { done: true });
     await parts.updateSubtask(a.actor, created[1]!.id, { done: true });
     await expect(parts.createSubtask(a.actor, a.ticketId, "zu viel")).rejects.toMatchObject({ code: "max_subtasks" });
-    const row = (await listTickets(a.actor.workspaceId, a.projectId)).find((t) => t.id === a.ticketId)!;
+    const row = (await listTickets(a.actor.workspaceId, a.projectId, a.actor.userId)).find((t) => t.id === a.ticketId)!;
     expect([row.subtaskDone, row.subtaskTotal]).toEqual([2, 5]);
   });
 
@@ -69,8 +69,8 @@ describe("attachments", () => {
   it("stores a real PNG in the file store with its sniffed size, only inside the workspace", async () => {
     const row = await parts.createAttachment(a.actor, a.ticketId, { bytes: PNG, fileName: "../../etc/passwd.png" });
     expect(row).toMatchObject({ mime: "image/png", width: 3, height: 2, bytes: PNG.byteLength, fileName: "....etcpasswd.png" });
-    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key)))?.equals(Buffer.from(PNG))).toBe(true);
-    expect(await parts.getAttachmentFile(b.actor.workspaceId, row.key)).toBeNull();
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key, a.actor.userId)))?.equals(Buffer.from(PNG))).toBe(true);
+    expect(await parts.getAttachmentFile(b.actor.workspaceId, row.key, b.actor.userId)).toBeNull();
     const [stored] = await db.select({ data: schema.attachment.data }).from(schema.attachment).where(eq(schema.attachment.id, row.id));
     expect(stored!.data).toBeNull();
   });
@@ -80,7 +80,7 @@ describe("attachments", () => {
     const stream = new Blob([pdf]).stream();
     const row = await parts.createAttachment(a.actor, a.ticketId, { stream, fileName: "Briefing Q4.pdf" });
     expect(row).toMatchObject({ mime: "application/pdf", width: null, height: null, bytes: pdf.byteLength });
-    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key)))?.byteLength).toBe(pdf.byteLength);
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row.key, a.actor.userId)))?.byteLength).toBe(pdf.byteLength);
   });
 
   it("rejects fake images, programs, unknown types and files over the limit", async () => {
@@ -96,7 +96,7 @@ describe("attachments", () => {
       .insert(schema.attachment)
       .values({ workspaceId: a.actor.workspaceId, ticketId: a.ticketId, key: crypto.randomUUID(), fileName: "alt.png", data: Buffer.from(PNG), mime: "image/png", bytes: PNG.byteLength, width: 3, height: 2, uploadedBy: a.actor.userId })
       .returning();
-    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row!.key)))?.equals(Buffer.from(PNG))).toBe(true);
+    expect((await read(await parts.getAttachmentFile(a.actor.workspaceId, row!.key, a.actor.userId)))?.equals(Buffer.from(PNG))).toBe(true);
   });
 
   it("deleting removes the file; the sweep removes files whose ticket is gone", async () => {
@@ -178,9 +178,9 @@ describe("searchTickets", () => {
     const { createTicket } = await import("@/db/queries/tickets");
     const t = await createTicket(a.actor, { projectId: a.projectId, title: "Herbstkampagne Banner gestalten" });
     expect(toPrefixQuery("bann'; drop table--")).toBe("bann:* & drop:* & table:*");
-    expect((await searchTickets(a.actor.workspaceId, "herbstk")).map((h) => h.id)).toContain(t.id);
-    expect((await searchTickets(a.actor.workspaceId, "Banners")).map((h) => h.id)).toContain(t.id);
-    expect((await searchTickets(a.actor.workspaceId, `prj-${t.number}`)).map((h) => h.id)).toEqual([t.id]);
-    expect(await searchTickets(b.actor.workspaceId, "herbstk")).toEqual([]);
+    expect((await searchTickets(a.actor.workspaceId, a.actor.userId, "herbstk")).map((h) => h.id)).toContain(t.id);
+    expect((await searchTickets(a.actor.workspaceId, a.actor.userId, "Banners")).map((h) => h.id)).toContain(t.id);
+    expect((await searchTickets(a.actor.workspaceId, a.actor.userId, `prj-${t.number}`)).map((h) => h.id)).toEqual([t.id]);
+    expect(await searchTickets(b.actor.workspaceId, b.actor.userId, "herbstk")).toEqual([]);
   });
 });

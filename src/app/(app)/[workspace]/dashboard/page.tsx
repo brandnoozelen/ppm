@@ -32,7 +32,7 @@ export default async function DashboardPage({ params, searchParams }: Props) {
   const { workspace: slug } = await params;
   const { project: projectKey } = await searchParams;
   const ctx = await requireMember({ slug });
-  const project = projectKey ? await findProjectByKey(ctx.workspace.id, projectKey) : null;
+  const project = projectKey ? await findProjectByKey(ctx.workspace.id, projectKey, ctx.user.id) : null;
   const today = todayInBerlin();
   const [d, projects] = await Promise.all([
     getDashboard(ctx.workspace.id, { projectId: project && !project.archivedAt ? project.id : undefined, today }),

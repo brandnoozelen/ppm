@@ -188,6 +188,6 @@ it("exports type and parentNumber per ticket", async () => {
   expect(tickets.find((t) => t.number === epic.number)).toMatchObject({ type: "epic", parentNumber: null });
   expect(tickets.find((t) => t.number === story.number)).toMatchObject({ type: "story", parentNumber: epic.number });
   expect(data.version).toBe(2);
-  const rows = await listTickets(a.actor.workspaceId, a.projectId);
+  const rows = await listTickets(a.actor.workspaceId, a.projectId, a.actor.userId);
   expect(rows.find((r) => r.id === story.id)?.parentId).toBe(epic.id);
 });

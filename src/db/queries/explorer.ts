@@ -47,7 +47,8 @@ export async function getExplorer(workspaceId: string, userId: string) {
       .from(project)
       .leftJoin(ticket, and(eq(ticket.projectId, project.id), eq(ticket.workspaceId, workspaceId)))
       .leftJoin(status, eq(status.id, ticket.statusId))
-      .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt)))
+      // Personal lists (ADR 023) are not part of the tree – the owner reaches theirs via "Persönliche Liste".
+      .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt), isNull(project.ownerUserId)))
       .groupBy(project.id)
       .orderBy(asc(project.sort)),
     getPrefs(workspaceId, userId),

@@ -18,7 +18,7 @@ export default async function ProjectSettingsPage({ params }: Props) {
   const t = await getT();
   const { workspace, key } = await params;
   const ctx = await requireMember({ slug: workspace });
-  const project = await findProjectByKey(ctx.workspace.id, decodeURIComponent(key));
+  const project = await findProjectByKey(ctx.workspace.id, decodeURIComponent(key), ctx.user.id);
   if (!project || project.archivedAt) notFound();
   const statuses = await listStatuses(ctx.workspace.id, project.id);
   const ref = { workspaceId: ctx.workspace.id, projectKey: project.key };
@@ -50,7 +50,7 @@ export default async function ProjectSettingsPage({ params }: Props) {
         <NewStatusForm {...ref} />
       </section>
 
-      {hasRole(ctx, "admin") ? (
+      {hasRole(ctx, "admin") && !project.ownerUserId ? (
         <section aria-labelledby="archive" className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
           <h2 id="archive" className="mb-1 font-semibold">{t.projectSettings.archiveTitle}</h2>
           <p className="mb-3 text-[13px] text-muted">{t.projectSettings.archiveText}</p>

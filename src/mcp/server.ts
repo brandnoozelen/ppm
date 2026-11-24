@@ -101,9 +101,9 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const projectId = args.project_key ? (await findProject(ws, args.project_key)).id : undefined;
+        const projectId = args.project_key ? (await findProject(ws, actor.userId, args.project_key)).id : undefined;
         const assigneeId = args.assignee === undefined ? undefined : args.assignee.toLowerCase() === "none" ? null : await resolveMember(ws, args.assignee, actor.userId);
-        const res = await searchForTool(ws, {
+        const res = await searchForTool(ws, actor.userId, {
           query: args.query,
           projectId,
           statusName: args.status,
@@ -133,7 +133,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const { id } = await findTicketByKey(ws, args.key);
+        const { id } = await findTicketByKey(ws, actor.userId, args.key);
         const t = await ticketDetail(ws, id);
         const lines = [
           `# ${t.key}: ${t.title}`,
@@ -177,7 +177,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const p = await findProject(ws, args.project_key);
+        const p = await findProject(ws, actor.userId, args.project_key);
         const statusId = args.status ? (await resolveStatus(ws, p.id, args.status)).id : undefined;
         const assigneeId = args.assignee ? await resolveMember(ws, args.assignee, actor.userId) : undefined;
         const parentId = args.parent_number !== undefined ? await resolveParent(ws, p.id, p.key, args.parent_number) : undefined;
@@ -225,7 +225,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const t = await findTicketByKey(ws, args.key);
+        const t = await findTicketByKey(ws, actor.userId, args.key);
         const patch: Parameters<typeof updateTicket>[2] = {};
         if (args.title !== undefined) patch.title = args.title.trim();
         if (args.description !== undefined) patch.description = args.description.trim() === "" ? null : args.description;
@@ -255,7 +255,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const t = await findTicketByKey(ws, args.key);
+        const t = await findTicketByKey(ws, actor.userId, args.key);
         await createComment(actor, t.id, args.body.trim());
         return ok(`Kommentar an ${args.key.toUpperCase()} geschrieben.`, { key: args.key.toUpperCase() });
       }),
@@ -275,7 +275,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const t = await findTicketByKey(ws, args.key);
+        const t = await findTicketByKey(ws, actor.userId, args.key);
         const subtasks = await listSubtasks(ws, t.id);
         const target =
           typeof args.subtask === "number" ? subtasks[args.subtask - 1] : subtasks.find((s) => s.title.toLowerCase() === String(args.subtask).trim().toLowerCase());
@@ -295,7 +295,7 @@ export function createMcpServer(actor: Actor & { via: "mcp" }) {
     },
     (args) =>
       run(async () => {
-        const projectId = args.project_key ? (await findProject(ws, args.project_key)).id : undefined;
+        const projectId = args.project_key ? (await findProject(ws, actor.userId, args.project_key)).id : undefined;
         const d = await getDashboard(ws, { projectId, today: todayInBerlin() });
         const people = d.workload.map((w) => ({ name: w.name, open: w.open, points: w.score, overdue: w.overdue, level: loadLevel(w.score, d.threshold) }));
         const label = { ok: "OK", high: "viel", over: "ÜBERLASTET" } as const;

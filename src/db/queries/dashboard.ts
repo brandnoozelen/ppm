@@ -24,8 +24,10 @@ export type Dashboard = {
 const WEIGHT = sql.raw(`case t.priority when 4 then 4 when 3 then 3 when 2 then 2 else 1 end`);
 
 export async function getDashboard(workspaceId: string, opts: { projectId?: string; today: string }): Promise<Dashboard> {
-  const projectFilter = opts.projectId ? sql`and t.project_id = ${opts.projectId}` : sql``;
-  const projectFilterP = opts.projectId ? sql`and p.id = ${opts.projectId}` : sql``;
+  // Personal lists (ADR 023) never count – the dashboard is the team's view.
+  const shared = sql`and t.project_id not in (select hp.id from project hp where hp.workspace_id = ${workspaceId} and hp.owner_user_id is not null)`;
+  const projectFilter = opts.projectId ? sql`and t.project_id = ${opts.projectId} ${shared}` : shared;
+  const projectFilterP = opts.projectId ? sql`and p.id = ${opts.projectId} and p.owner_user_id is null` : sql`and p.owner_user_id is null`;
   const today = opts.today;
 
   const [workload, health, throughput, dueDays, overdue, ws] = await Promise.all([

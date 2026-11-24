@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { activity, customField, customFieldSpace, membership, project, ticket, ticketFieldValue, user } from "@/db/schema";
 import type { Tx } from "@/db/queries/workspaces";
@@ -69,19 +69,19 @@ export async function listFieldsWithCounts(workspaceId: string): Promise<FieldWi
 
 export type SpaceOption = { id: string; name: string; key: string; color: string };
 
-/** All spaces of the workspace (archived ones too: their fields keep working) for the field settings. */
+/** All shared spaces of the workspace (archived ones too: their fields keep working) for the field settings; personal lists stay out (ADR 023). */
 export async function listSpaceOptions(workspaceId: string): Promise<SpaceOption[]> {
   return db
     .select({ id: project.id, name: project.name, key: project.key, color: project.color })
     .from(project)
-    .where(eq(project.workspaceId, workspaceId))
+    .where(and(eq(project.workspaceId, workspaceId), isNull(project.ownerUserId)))
     .orderBy(asc(sql`lower(${project.name})`));
 }
 
 async function assertSpaces(tx: Tx, workspaceId: string, spaceIds: string[] | null) {
   if (!spaceIds) return;
   if (spaceIds.length === 0) throw new FieldError("invalid_space");
-  const found = await tx.select({ id: project.id }).from(project).where(and(eq(project.workspaceId, workspaceId), inArray(project.id, spaceIds)));
+  const found = await tx.select({ id: project.id }).from(project).where(and(eq(project.workspaceId, workspaceId), inArray(project.id, spaceIds), isNull(project.ownerUserId)));
   if (found.length !== new Set(spaceIds).size) throw new FieldError("invalid_space");
 }
 

@@ -35,6 +35,8 @@ async function openTask(page: Page, title: string) {
 }
 
 test("timing and folder templates: key date, template copy with computed dates, move along", async ({ page }) => {
+  // Long flow (two folders, template copy, two moves): close to the 60 s default on a slow CI runner.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const path = await createWorkspace(page, `tim@${uniqueDomain("timing")}`, "timing GmbH");
   await page.goto(`${path}/p/MKT?view=list`);

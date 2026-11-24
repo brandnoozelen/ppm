@@ -24,7 +24,7 @@ export default async function MyTasksPage({ params, searchParams }: Props) {
   // ?user= shows someone else's open tickets (from the dashboard); only members of this workspace.
   const members = userParam && userParam !== ctx.user.id ? await listAssignableMembers(ctx.workspace.id) : [];
   const other = members.find((m) => m.id === userParam) ?? null;
-  const all = await listMyTasks(ctx.workspace.id, other?.id ?? ctx.user.id);
+  const all = await listMyTasks(ctx.workspace.id, other?.id ?? ctx.user.id, ctx.user.id);
   const tasks = projectKey ? all.filter((t) => t.projectKey === projectKey) : all;
   const today = todayInBerlin();
   const groups = ORDER.map((bucket) => ({ bucket, tasks: tasks.filter((t) => dueBucket(t.dueDate, today) === bucket) })).filter((g) => g.tasks.length > 0);

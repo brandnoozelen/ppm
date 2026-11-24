@@ -5,10 +5,13 @@ import { project, spaceFolder, taskList, ticket } from "@/db/schema";
 import type { Tx } from "@/db/queries/workspaces";
 import { keyBetween } from "@/lib/fractional";
 import { MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE, MAX_LIST_NAME } from "@/lib/limits";
+import { hiddenProjectIds } from "@/db/queries/privacy";
 
 // Folders and lists inside a space (ADR 018), named and nested like ClickUp: Space → Ordner →
 // Liste → Aufgabe. A list may sit directly in the space; a task may sit directly in the space too
 // (ticket.list_id null – everything created before lists existed).
+// A personal list (ADR 023) is a space without folders and lists: none can be made, renamed or
+// deleted there, and the sidebar never shows its structure.
 
 export type ListErrorCode = "not_found" | "too_many_folders" | "too_many_lists" | "invalid_name" | "invalid_folder";
 
@@ -32,18 +35,18 @@ function validName(name: string): string {
   return clean;
 }
 
-/** Folders and lists of the whole workspace (sidebar) or of one space. */
+/** Folders and lists of the whole workspace (sidebar, shared spaces only) or of one space. */
 export async function listStructure(workspaceId: string, projectId?: string, exec: Exec = db): Promise<SpaceStructure> {
   const [folders, lists] = await Promise.all([
     exec
       .select({ id: spaceFolder.id, projectId: spaceFolder.projectId, name: spaceFolder.name, sort: spaceFolder.sort, isTemplate: spaceFolder.isTemplate })
       .from(spaceFolder)
-      .where(and(eq(spaceFolder.workspaceId, workspaceId), projectId ? eq(spaceFolder.projectId, projectId) : undefined))
+      .where(and(eq(spaceFolder.workspaceId, workspaceId), projectId ? eq(spaceFolder.projectId, projectId) : sql`${spaceFolder.projectId} not in ${hiddenProjectIds(workspaceId, null)}`))
       .orderBy(asc(spaceFolder.sort)),
     exec
       .select({ id: taskList.id, projectId: taskList.projectId, folderId: taskList.folderId, name: taskList.name, sort: taskList.sort })
       .from(taskList)
-      .where(and(eq(taskList.workspaceId, workspaceId), projectId ? eq(taskList.projectId, projectId) : undefined))
+      .where(and(eq(taskList.workspaceId, workspaceId), projectId ? eq(taskList.projectId, projectId) : sql`${taskList.projectId} not in ${hiddenProjectIds(workspaceId, null)}`))
       .orderBy(asc(taskList.sort)),
   ]);
   return { folders, lists };
@@ -53,7 +56,7 @@ async function activeSpace(exec: Exec, workspaceId: string, projectId: string) {
   const [p] = await exec
     .select({ id: project.id })
     .from(project)
-    .where(and(eq(project.id, projectId), eq(project.workspaceId, workspaceId), isNull(project.archivedAt)))
+    .where(and(eq(project.id, projectId), eq(project.workspaceId, workspaceId), isNull(project.archivedAt), isNull(project.ownerUserId)))
     .limit(1);
   if (!p) throw new ListError("not_found");
 }
@@ -62,10 +65,13 @@ async function folderOf(exec: Exec, workspaceId: string, folderId: string) {
   const [f] = await exec
     .select({ id: spaceFolder.id, projectId: spaceFolder.projectId })
     .from(spaceFolder)
-    .where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId)))
+    .where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), sharedFolder(workspaceId)))
     .limit(1);
   return f ?? null;
 }
+
+const sharedFolder = (workspaceId: string) => sql`${spaceFolder.projectId} not in ${hiddenProjectIds(workspaceId, null)}`;
+const sharedList = (workspaceId: string) => sql`${taskList.projectId} not in ${hiddenProjectIds(workspaceId, null)}`;
 
 export async function createSpaceFolder(workspaceId: string, projectId: string, name: string, exec: Exec = db): Promise<SpaceFolderRow> {
   const clean = validName(name);
@@ -82,13 +88,13 @@ export async function createSpaceFolder(workspaceId: string, projectId: string, 
 
 export async function renameSpaceFolder(workspaceId: string, folderId: string, name: string) {
   const clean = validName(name);
-  const rows = await db.update(spaceFolder).set({ name: clean }).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId))).returning({ id: spaceFolder.id });
+  const rows = await db.update(spaceFolder).set({ name: clean }).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), sharedFolder(workspaceId))).returning({ id: spaceFolder.id });
   if (!rows.length) throw new ListError("not_found");
 }
 
 /** Its lists stay, directly in the space (FK ON DELETE SET NULL (folder_id), migration 0027). */
 export async function deleteSpaceFolder(workspaceId: string, folderId: string) {
-  const rows = await db.delete(spaceFolder).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId))).returning({ id: spaceFolder.id });
+  const rows = await db.delete(spaceFolder).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), sharedFolder(workspaceId))).returning({ id: spaceFolder.id });
   if (!rows.length) throw new ListError("not_found");
 }
 
@@ -117,13 +123,13 @@ export async function createTaskList(workspaceId: string, input: { projectId: st
 
 export async function renameTaskList(workspaceId: string, listId: string, name: string) {
   const clean = validName(name);
-  const rows = await db.update(taskList).set({ name: clean }).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId))).returning({ id: taskList.id });
+  const rows = await db.update(taskList).set({ name: clean }).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId), sharedList(workspaceId))).returning({ id: taskList.id });
   if (!rows.length) throw new ListError("not_found");
 }
 
 /** Its tasks stay, directly in the space (FK ON DELETE SET NULL (list_id), migration 0027). */
 export async function deleteTaskList(workspaceId: string, listId: string) {
-  const rows = await db.delete(taskList).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId))).returning({ id: taskList.id });
+  const rows = await db.delete(taskList).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId), sharedList(workspaceId))).returning({ id: taskList.id });
   if (!rows.length) throw new ListError("not_found");
 }
 

@@ -10,6 +10,7 @@ import { classifyFile } from "@/lib/file-types";
 import { discard, freeDiskBytes, openFile, place, receive, removeFile, sweepOrphans } from "@/lib/file-store";
 import { MAX_ATTACHMENTS_PER_TICKET, MAX_FILE_BYTES, MIN_FREE_DISK_BYTES, MAX_SUBTASKS } from "@/lib/limits";
 import { mentionedUserIds } from "@/lib/markdown";
+import { canSeeTicket, ticketOwner, ticketVisibleTo } from "@/db/queries/privacy";
 
 // Subtasks, attachments and comments – always scoped to the actor's workspace.
 
@@ -21,9 +22,9 @@ export class PartError extends Error {
   }
 }
 
-async function ticketInWorkspace(tx: Tx | typeof db, workspaceId: string, ticketId: string) {
-  const [t] = await tx.select({ id: ticket.id }).from(ticket).where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, workspaceId))).limit(1);
-  if (!t) throw new PartError("not_found");
+/** The task exists in the workspace and is not someone else's personal list (ADR 023). */
+async function ticketInWorkspace(tx: Tx | typeof db, actor: Actor, ticketId: string) {
+  if (!(await canSeeTicket(tx, actor.workspaceId, actor.userId, ticketId))) throw new PartError("not_found");
 }
 
 async function log(tx: Tx, actor: Actor, ticketId: string, type: string, payload: Record<string, unknown>) {
@@ -49,7 +50,7 @@ export async function listSubtasks(workspaceId: string, ticketId: string): Promi
 export async function createSubtask(actor: Actor, ticketId: string, title: string): Promise<SubtaskRow> {
   try {
     return await db.transaction(async (tx) => {
-      await ticketInWorkspace(tx, actor.workspaceId, ticketId);
+      await ticketInWorkspace(tx, actor, ticketId);
       const existing = await tx.select({ sort: subtask.sort }).from(subtask).where(eq(subtask.ticketId, ticketId)).orderBy(asc(subtask.sort));
       if (existing.length >= MAX_SUBTASKS) throw new PartError("max_subtasks");
       const [row] = await tx
@@ -75,6 +76,7 @@ export async function updateSubtask(actor: Actor, subtaskId: string, patch: { ti
       .for("update")
       .limit(1);
     if (!current) throw new PartError("not_found");
+    await ticketInWorkspace(tx, actor, current.ticketId);
     const [row] = await tx
       .update(subtask)
       .set(patch)
@@ -92,6 +94,7 @@ export async function deleteSubtask(actor: Actor, subtaskId: string) {
   await db.transaction(async (tx) => {
     const [current] = await tx.select().from(subtask).where(and(eq(subtask.id, subtaskId), eq(subtask.workspaceId, actor.workspaceId))).limit(1);
     if (!current) throw new PartError("not_found");
+    await ticketInWorkspace(tx, actor, current.ticketId);
     await tx.delete(subtask).where(eq(subtask.id, subtaskId));
     await log(tx, actor, current.ticketId, "subtask_removed", { title: current.title });
     await touch(tx, current.ticketId);
@@ -135,7 +138,7 @@ export async function createAttachment(
 ): Promise<AttachmentRow> {
   const fileName = file.fileName.replace(/[\u0000-\u001f\u007f/\\]/g, "").slice(0, 255).trim() || "datei";
   // Cheap checks before receiving anything.
-  await ticketInWorkspace(db, actor.workspaceId, ticketId);
+  await ticketInWorkspace(db, actor, ticketId);
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(attachment).where(and(eq(attachment.ticketId, ticketId), eq(attachment.workspaceId, actor.workspaceId)));
   if (n >= MAX_ATTACHMENTS_PER_TICKET) throw new PartError("max_attachments");
   if ((await freeDiskBytes()) < MIN_FREE_DISK_BYTES) throw new PartError("disk_full");
@@ -151,7 +154,7 @@ export async function createAttachment(
   const key = randomUUID();
   try {
     return await db.transaction(async (tx) => {
-      await ticketInWorkspace(tx, actor.workspaceId, ticketId);
+      await ticketInWorkspace(tx, actor, ticketId);
       const [row] = await tx
         .insert(attachment)
         .values({
@@ -183,12 +186,13 @@ export async function createAttachment(
 
 export type AttachmentFile = { mime: string; fileName: string } & ({ data: Buffer; stream?: undefined; size?: undefined } | { data?: undefined; stream: ReadableStream<Uint8Array>; size: number });
 
-/** The bytes of an attachment: old images from Postgres, everything else from the file store. */
-export async function getAttachmentFile(workspaceId: string, key: string): Promise<AttachmentFile | null> {
+/** The bytes of an attachment: old images from Postgres, everything else from the file store. Not from someone else's personal list. */
+export async function getAttachmentFile(workspaceId: string, key: string, viewerId: string): Promise<AttachmentFile | null> {
   const [row] = await db
     .select({ data: attachment.data, mime: attachment.mime, fileName: attachment.fileName })
     .from(attachment)
-    .where(and(eq(attachment.workspaceId, workspaceId), eq(attachment.key, key)))
+    .innerJoin(ticket, eq(ticket.id, attachment.ticketId))
+    .where(and(eq(attachment.workspaceId, workspaceId), eq(attachment.key, key), ticketVisibleTo(workspaceId, viewerId)))
     .limit(1);
   if (!row) return null;
   if (row.data) return { data: row.data, mime: row.mime, fileName: row.fileName };
@@ -228,6 +232,7 @@ export async function deleteAttachment(actor: Actor, attachmentId: string, isAdm
       .where(and(eq(attachment.id, attachmentId), eq(attachment.workspaceId, actor.workspaceId)))
       .limit(1);
     if (!current) throw new PartError("not_found");
+    await ticketInWorkspace(tx, actor, current.ticketId);
     if (!isAdmin && current.uploadedBy !== actor.userId && current.ticketAuthor !== actor.userId) throw new PartError("forbidden");
     await tx.delete(attachment).where(eq(attachment.id, attachmentId));
     await log(tx, actor, current.ticketId, "attachment_removed", { fileName: current.fileName });
@@ -274,10 +279,12 @@ async function mentionable(tx: Tx, workspaceId: string, ids: string[], actorId: 
 
 export async function createComment(actor: Actor, ticketId: string, body: string): Promise<CommentRow> {
   return db.transaction(async (tx) => {
-    await ticketInWorkspace(tx, actor.workspaceId, ticketId);
+    await ticketInWorkspace(tx, actor, ticketId);
     const [row] = await tx.insert(comment).values({ workspaceId: actor.workspaceId, ticketId, authorId: actor.userId, body }).returning({ id: comment.id });
     // Mentions → in-app notifications (inbox UI arrives in Sprint 7).
-    const mentioned = await mentionable(tx, actor.workspaceId, mentionedUserIds(body), actor.userId);
+    // Nobody else hears of a task in a personal list (ADR 023).
+    const personal = await ticketOwner(tx, actor.workspaceId, ticketId);
+    const mentioned = personal ? [] : await mentionable(tx, actor.workspaceId, mentionedUserIds(body), actor.userId);
     if (mentioned.length > 0) {
       await tx.insert(notification).values(mentioned.map((userId) => ({ userId, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "mention" })));
     }
@@ -288,15 +295,17 @@ export async function createComment(actor: Actor, ticketId: string, body: string
 
 /** Only the author may edit; author or admins may delete (checked by the caller via `isAdmin`). */
 export async function updateComment(actor: Actor, commentId: string, body: string) {
-  const [current] = await db.select({ authorId: comment.authorId }).from(comment).where(and(eq(comment.id, commentId), eq(comment.workspaceId, actor.workspaceId))).limit(1);
+  const [current] = await db.select({ authorId: comment.authorId, ticketId: comment.ticketId }).from(comment).where(and(eq(comment.id, commentId), eq(comment.workspaceId, actor.workspaceId))).limit(1);
   if (!current) throw new PartError("not_found");
+  await ticketInWorkspace(db, actor, current.ticketId);
   if (current.authorId !== actor.userId) throw new PartError("forbidden");
   await db.update(comment).set({ body, editedAt: new Date() }).where(eq(comment.id, commentId));
 }
 
 export async function deleteComment(actor: Actor, commentId: string, isAdmin: boolean) {
-  const [current] = await db.select({ authorId: comment.authorId }).from(comment).where(and(eq(comment.id, commentId), eq(comment.workspaceId, actor.workspaceId))).limit(1);
+  const [current] = await db.select({ authorId: comment.authorId, ticketId: comment.ticketId }).from(comment).where(and(eq(comment.id, commentId), eq(comment.workspaceId, actor.workspaceId))).limit(1);
   if (!current) throw new PartError("not_found");
+  await ticketInWorkspace(db, actor, current.ticketId);
   if (current.authorId !== actor.userId && !isAdmin) throw new PartError("forbidden");
   await db.delete(comment).where(eq(comment.id, commentId));
 }

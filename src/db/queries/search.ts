@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { project, status, ticket } from "@/db/schema";
+import { projectVisibleTo } from "@/db/queries/privacy";
 
 export type SearchHit = {
   id: string;
@@ -26,7 +27,8 @@ export function toPrefixQuery(q: string): string | null {
   return words.length ? words.map((w) => `${w}:*`).join(" & ") : null;
 }
 
-export async function searchTickets(workspaceId: string, q: string, limit = 20): Promise<SearchHit[]> {
+/** Full-text and key search; someone else's personal list stays out (ADR 023). */
+export async function searchTickets(workspaceId: string, viewerId: string, q: string, limit = 20): Promise<SearchHit[]> {
   const query = q.trim().slice(0, 200);
   if (!query) return [];
   const base = db
@@ -44,7 +46,7 @@ export async function searchTickets(workspaceId: string, q: string, limit = 20):
     .innerJoin(project, eq(project.id, ticket.projectId))
     .innerJoin(status, eq(status.id, ticket.statusId))
     .$dynamic();
-  const scope = and(eq(ticket.workspaceId, workspaceId), isNull(project.archivedAt));
+  const scope = and(eq(ticket.workspaceId, workspaceId), isNull(project.archivedAt), projectVisibleTo(viewerId));
 
   const key = query.match(KEY);
   let rows;

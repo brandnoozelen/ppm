@@ -8,6 +8,8 @@ import { listFields } from "@/db/queries/custom-fields";
 
 // Full data export of one workspace (KONZEPT §5: "Datenexport CSV/JSON pro Workspace").
 // Every query is scoped to the workspace id. Attachment bytes are not included (metadata only).
+// Personal lists (ADR 023) are private: their space, statuses and tasks stay out (everything else
+// hangs on the tasks and is picked per task).
 
 const PRIORITY = ["keine", "niedrig", "mittel", "hoch", "dringend"] as const;
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
@@ -26,8 +28,9 @@ export async function exportWorkspace(workspaceId: string) {
       where m.workspace_id = ${workspaceId} order by u.name`),
     rows(sql`select id, name from folder where workspace_id = ${workspaceId} order by sort collate "C"`),
     rows(sql`select id, key, name, color, icon, folder_id, ticket_seq, archived_at, created_at from project
-      where workspace_id = ${workspaceId} order by sort collate "C"`),
-    rows(sql`select project_id, name, category, color, wip_limit from status where workspace_id = ${workspaceId} order by sort collate "C"`),
+      where workspace_id = ${workspaceId} and owner_user_id is null order by sort collate "C"`),
+    rows(sql`select s.project_id, s.name, s.category, s.color, s.wip_limit from status s join project sp on sp.id = s.project_id
+      where s.workspace_id = ${workspaceId} and sp.owner_user_id is null order by s.sort collate "C"`),
     rows(sql`select name, color from label where workspace_id = ${workspaceId} order by lower(name)`),
     rows(sql`select t.id, t.project_id, p.key || '-' || t.number as key, t.number, t.sort, t.title, t.description, s.name as status,
         t.priority, a.email as assignee,
@@ -39,7 +42,7 @@ export async function exportWorkspace(workspaceId: string) {
       left join task_list tl on tl.id = t.list_id left join space_folder sf on sf.id = tl.folder_id
       left join "user" a on a.id = t.assignee_id left join "user" c on c.id = t.created_by
       left join ticket pt on pt.id = t.parent_id and pt.project_id = t.project_id
-      where t.workspace_id = ${workspaceId} order by p.key, t.number`),
+      where t.workspace_id = ${workspaceId} and p.owner_user_id is null order by p.key, t.number`),
     rows(sql`select tl.ticket_id, l.name from ticket_label tl join label l on l.id = tl.label_id
       join ticket t on t.id = tl.ticket_id where t.workspace_id = ${workspaceId} order by l.name`),
     rows(sql`select ticket_id, title, done from subtask where workspace_id = ${workspaceId} order by sort collate "C"`),
@@ -54,7 +57,7 @@ export async function exportWorkspace(workspaceId: string) {
       left join "user" u on u.id = a.actor_id where a.workspace_id = ${workspaceId} and a.ticket_id is not null order by a.created_at`),
     rows(sql`select u.email as owner, p.key as project, v.name, v.filters, v.created_at from saved_view v
       join "user" u on u.id = v.user_id join project p on p.id = v.project_id
-      where v.workspace_id = ${workspaceId} order by v.created_at`),
+      where v.workspace_id = ${workspaceId} and p.owner_user_id is null order by v.created_at`),
     rows(sql`select u.email, up.favorites from user_pref up join "user" u on u.id = up.user_id
       where up.workspace_id = ${workspaceId}`),
   ]);

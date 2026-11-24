@@ -12,6 +12,7 @@ import { setTicketFieldValues } from "@/db/queries/custom-fields";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
 import { dueDateToTimestamp, timestampToDueDate, type TicketPatch } from "@/lib/validation/ticket";
 import { dueFromTiming } from "@/lib/timing";
+import { projectOwner, ticketVisibleTo } from "@/db/queries/privacy";
 
 /** Serializable ticket as the client sees it. */
 export type TicketRow = {
@@ -169,20 +170,22 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
   };
 }
 
-export async function listTickets(workspaceId: string, projectId: string): Promise<TicketRow[]> {
+/** All tasks of a space – none when it is someone else's personal list (`viewerId` null: shared spaces only). */
+export async function listTickets(workspaceId: string, projectId: string, viewerId: string | null): Promise<TicketRow[]> {
   const rows = await selectTickets(db)
-    .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.projectId, projectId)))
+    .where(and(eq(ticket.workspaceId, workspaceId), eq(ticket.projectId, projectId), ticketVisibleTo(workspaceId, viewerId)))
     .orderBy(asc(ticket.sort));
   return rows.map(toRow);
 }
 
 /** Tasks of one list (ADR 018), in manual order; `topLevelOnly` leaves out subtasks. */
-export async function listTicketsInList(workspaceId: string, listId: string, options: { topLevelOnly?: boolean; openOnly?: boolean; limit?: number; offset?: number } = {}): Promise<TicketRow[]> {
+export async function listTicketsInList(workspaceId: string, listId: string, viewerId: string | null, options: { topLevelOnly?: boolean; openOnly?: boolean; limit?: number; offset?: number } = {}): Promise<TicketRow[]> {
   const rows = await selectTickets(db)
     .where(
       and(
         eq(ticket.workspaceId, workspaceId),
         eq(ticket.listId, listId),
+        ticketVisibleTo(workspaceId, viewerId),
         options.topLevelOnly ? sql`${ticket.type} <> 'subtask'` : undefined,
         options.openOnly ? sql`not exists (select 1 from "status" s where s."id" = "ticket"."status_id" and s."category" = 'done')` : undefined,
       ),
@@ -200,13 +203,13 @@ export async function listTicketsInList(workspaceId: string, listId: string, opt
 export async function deleteTicket(actor: Actor, ticketId: string): Promise<{ key: string } | null> {
   return db.transaction(async (tx) => {
     const [cur] = await tx
-      .select({ id: ticket.id, number: ticket.number, key: project.key, title: ticket.title })
+      .select({ id: ticket.id, number: ticket.number, key: project.key, title: ticket.title, owner: project.ownerUserId })
       .from(ticket)
       .innerJoin(project, eq(project.id, ticket.projectId))
       .where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)))
-      .for("update")
+      .for("update", { of: ticket })
       .limit(1);
-    if (!cur) return null;
+    if (!cur || !ownerAllows(cur.owner, actor.userId)) return null;
     await log(tx, actor, ticketId, "deleted", { title: cur.title });
     await tx.delete(ticket).where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)));
     return { key: `${cur.key}-${cur.number}` };
@@ -264,6 +267,16 @@ async function userNames(tx: Tx, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await tx.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids));
   return ids.map((id) => rows.find((r) => r.id === id)?.name ?? "?");
+}
+
+/** Personal list (ADR 023): only its owner may touch it. */
+function ownerAllows(owner: string | null | undefined, userId: string) {
+  return owner === null || owner === userId;
+}
+
+/** Personal list (ADR 023): only its owner can be responsible – nobody else may learn of the task. */
+function assertPersonalPeople(owner: string | null, ids: Array<string | null | undefined>) {
+  if (owner && ids.some((id) => id && id !== owner)) throw new TicketError("invalid_assignee");
 }
 
 /** Start day must not lie after the due day (both date-only strings, so string order works). */
@@ -360,11 +373,14 @@ export async function createTicket(actor: Actor, input: NewTicket): Promise<Tick
 async function insertTicket(tx: Tx, actor: Actor, input: NewTicket): Promise<string> {
   {
     const [p] = await tx
-      .select({ id: project.id, archivedAt: project.archivedAt })
+      .select({ id: project.id, archivedAt: project.archivedAt, owner: project.ownerUserId })
       .from(project)
       .where(and(eq(project.id, input.projectId), eq(project.workspaceId, actor.workspaceId)))
       .limit(1);
-    if (!p) throw new TicketError("not_found");
+    if (!p || !ownerAllows(p.owner, actor.userId)) throw new TicketError("not_found");
+    assertPersonalPeople(p.owner, [input.assigneeId, ...(input.extraAssigneeIds ?? [])]);
+    // In a personal list a new task is its owner's (so it shows under "Meine Aufgaben", as in ClickUp).
+    if (p.owner && !input.assigneeId) input = { ...input, assigneeId: p.owner };
     if (p.archivedAt) throw new TicketError("project_archived");
 
     let statusRow = input.statusId ? await statusOf(tx, actor.workspaceId, p.id, input.statusId) : null;
@@ -451,6 +467,8 @@ export async function convertChecklistItem(actor: Actor, checklistItemId: string
         .limit(1);
       if (!parent) throw new TicketError("not_found");
       if (parent.type !== "story" && parent.type !== "task") throw new TicketError("checklist_needs_story_or_task");
+      const owner = (await projectOwner(tx, actor.workspaceId, parent.projectId)) ?? null;
+      if (!ownerAllows(owner, actor.userId)) throw new TicketError("not_found");
 
       const [doneStatus] = item.done
         ? await tx
@@ -461,7 +479,8 @@ export async function convertChecklistItem(actor: Actor, checklistItemId: string
             .limit(1)
         : [];
       // A person who left the workspace is dropped instead of failing the conversion.
-      const [assignee] = item.assigneeId
+      // In a personal list only its owner can be responsible (ADR 023).
+      const [assignee] = item.assigneeId && (!owner || item.assigneeId === owner)
         ? await tx
             .select({ id: membership.userId })
             .from(membership)
@@ -521,11 +540,11 @@ async function timingAnchor(tx: Tx, workspaceId: string, projectId: string, tick
 export async function shiftTimingFollowers(actor: Actor, anchorId: string, from: string): Promise<number> {
   return db.transaction(async (tx) => {
     const [anchor] = await tx
-      .select({ id: ticket.id, title: ticket.title, dueAt: ticket.dueAt })
+      .select({ id: ticket.id, title: ticket.title, dueAt: ticket.dueAt, projectId: ticket.projectId })
       .from(ticket)
       .where(and(eq(ticket.id, anchorId), eq(ticket.workspaceId, actor.workspaceId)))
       .limit(1);
-    if (!anchor) throw new TicketError("not_found");
+    if (!anchor || !ownerAllows(await projectOwner(tx, actor.workspaceId, anchor.projectId), actor.userId)) throw new TicketError("not_found");
     const to = timestampToDueDate(anchor.dueAt);
     if (!to || to === from) return 0;
     const followers = await tx
@@ -562,6 +581,9 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
       .for("update")
       .limit(1);
     if (!current) throw new TicketError("not_found");
+    const owner = (await projectOwner(tx, actor.workspaceId, current.projectId)) ?? null;
+    if (!ownerAllows(owner, actor.userId)) throw new TicketError("not_found");
+    assertPersonalPeople(owner, [patch.assigneeId, ...(patch.extraAssigneeIds ?? [])]);
 
     const set: Partial<typeof ticket.$inferInsert> = {};
 
@@ -755,8 +777,11 @@ export type MyTask = {
   projectColor: string;
 };
 
-/** Open tickets assigned to a user across all active projects of the workspace (KONZEPT §2.4). */
-export async function listMyTasks(workspaceId: string, userId: string): Promise<MyTask[]> {
+/**
+ * Open tickets assigned to a user across all active projects of the workspace (KONZEPT §2.4).
+ * `viewerId`: who looks – someone else's personal list stays out (ADR 023).
+ */
+export async function listMyTasks(workspaceId: string, userId: string, viewerId: string): Promise<MyTask[]> {
   const rows = await db
     .select({
       id: ticket.id,
@@ -779,6 +804,7 @@ export async function listMyTasks(workspaceId: string, userId: string): Promise<
         or(eq(ticket.assigneeId, userId), sql`exists (select 1 from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id" and ta."user_id" = ${userId})`),
         sql`${status.category} <> 'done'`,
         isNull(project.archivedAt),
+        ticketVisibleTo(workspaceId, viewerId),
       ),
     )
     .orderBy(sql`${ticket.dueAt} asc nulls last`, desc(ticket.priority), asc(ticket.createdAt));

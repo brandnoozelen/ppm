@@ -57,6 +57,8 @@ export type ChangeFilter = { projectId?: string; actorId?: string; from?: string
 function where(workspaceId: string, f: ChangeFilter) {
   return and(
     eq(activity.workspaceId, workspaceId),
+    // Personal lists (ADR 023) stay private – also after their space is gone (only shared spaces remain listed).
+    sql`(${activity.projectId} is null or ${activity.projectId} in (select sp.id from project sp where sp.workspace_id = ${workspaceId} and sp.owner_user_id is null))`,
     f.projectId ? eq(activity.projectId, f.projectId) : undefined,
     f.actorId ? eq(activity.actorId, f.actorId) : undefined,
     // Days in Berlin time, both inclusive.
