@@ -47,7 +47,8 @@ test("rail: gear menu and the picture lead to profile and settings; profile name
 
   await page.getByRole("button", { name: "Bild entfernen" }).click();
   await expect(page.getByRole("button", { name: "Bild hochladen" })).toBeVisible();
-  expect((await page.request.get(src!)).status()).toBe(404);
+  // The button can show before the next request sees the removal (slow CI server): poll.
+  await expect.poll(async () => (await page.request.get(src!)).status()).toBe(404);
 });
 
 test("appearance: dark mode per device, preset and own colors with contrast correction", async ({ page }) => {
@@ -100,7 +101,7 @@ test("notifications: quiet time and desktop switch are saved", async ({ page }) 
 test("sidebar order, settings tabs, tags for members, clickable overview", async ({ page }) => {
   const path = await start(page, "hub");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
-  await expect(nav.getByRole("link")).toHaveText(["Übersicht", "Dashboard", "Meine Aufgaben", /^Inbox/]);
+  await expect(nav.getByRole("link")).toHaveText(["Übersicht", "Dashboard", "Meine Aufgaben", "Persönliche Liste", /^Inbox/]);
 
   // Overview: a ticket opens in its project.
   await page.getByRole("link", { name: /MKT-2/ }).click();

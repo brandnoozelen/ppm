@@ -169,6 +169,8 @@ test("someone else's registration cannot be completed without its password; a ne
 });
 
 test("an invited person registers and continues to the invitation", async ({ browser }) => {
+  // Two people, two mails and the joiner wizard: close to the 60 s default on a slow CI runner.
+  test.setTimeout(120_000);
   const domain = uniqueDomain("reginvite");
   const owner = await browser.newPage();
   const since = new Date(Date.now() - 1000);
