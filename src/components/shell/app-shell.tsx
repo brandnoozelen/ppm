@@ -3,12 +3,13 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { savePrefsAction } from "@/app/(app)/[workspace]/actions";
 import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
+
 import { Chart, CheckSquare, Home, InboxIcon, Lock, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
 import { clampSidebarWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP } from "@/lib/sidebar-width";
@@ -50,6 +51,8 @@ type Props = {
 };
 
 // Loaded on first use – kept out of every page's initial JS (budget ≤ 200 KB gzip).
+// The sidebar's resize handle is invisible until hovered: it may arrive after hydration.
+const ResizeHandle = dynamic(() => import("@/components/ui/resize-handle").then((m) => m.ResizeHandle), { ssr: false });
 const CommandPalette = dynamic(() => import("./command-palette").then((m) => m.CommandPalette));
 const ShortcutHelp = dynamic(() => import("./command-palette").then((m) => m.ShortcutHelp));
 
@@ -104,6 +107,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
   // Sidebar width: dragged at its right edge or set with the arrow keys, saved when let go.
   const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
   const [resizing, setResizing] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
   const saveSidebarWidth = useCallback(
     (px: number) => {
       const width = clampSidebarWidth(px, window.innerWidth);
@@ -112,38 +116,6 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
     },
     [shell.workspaceId],
   );
-  const startSidebarDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const handle = e.currentTarget;
-    const left = handle.parentElement!.getBoundingClientRect().left;
-    handle.setPointerCapture(e.pointerId);
-    setResizing(true);
-    let current = sidebarWidth;
-    const move = (ev: PointerEvent) => {
-      current = clampSidebarWidth(ev.clientX - left, window.innerWidth);
-      setSidebarWidth(current);
-    };
-    const up = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-      setResizing(false);
-      saveSidebarWidth(current);
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
-  };
-  const onSidebarHandleKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const by = { ArrowRight: SIDEBAR_STEP, ArrowLeft: -SIDEBAR_STEP } as Record<string, number>;
-    if (e.key in by) {
-      e.preventDefault();
-      saveSidebarWidth(sidebarWidth + by[e.key]!);
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      saveSidebarWidth(e.key === "Home" ? SIDEBAR_MIN : SIDEBAR_MAX);
-    }
-  };
   const [drawer, setDrawer] = useState(false);
   const pathname = usePathname();
 
@@ -209,6 +181,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
         <div className="flex h-dvh">
           <Rail user={user} menuOptions={menuOptions} />
           <aside
+            ref={sidebarRef}
             aria-label={t.shell.sidebar}
             data-collapsed={collapsed}
             style={collapsed ? undefined : { width: sidebarWidth }}
@@ -220,17 +193,19 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
           >
             <SidebarContent collapsed={collapsed} explorer={explorer} unread={unread} onToggle={toggle} />
             {collapsed ? null : (
-              <div
-                role="separator"
-                aria-orientation="vertical"
-                aria-label={t.shell.sidebarWidth}
-                aria-valuemin={SIDEBAR_MIN}
-                aria-valuemax={SIDEBAR_MAX}
-                aria-valuenow={sidebarWidth}
-                tabIndex={0}
-                onPointerDown={startSidebarDrag}
-                onKeyDown={onSidebarHandleKey}
-                className="absolute top-0 -right-1.5 bottom-0 z-10 w-3 cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-accent after:absolute after:inset-y-0 after:left-1.5 after:w-px after:bg-transparent hover:after:bg-accent focus-visible:after:bg-accent"
+              <ResizeHandle
+                label={t.shell.sidebarWidth}
+                value={sidebarWidth}
+                min={SIDEBAR_MIN}
+                max={SIDEBAR_MAX}
+                step={SIDEBAR_STEP}
+                edge="right"
+                widthAt={(x) => clampSidebarWidth(x - (sidebarRef.current?.getBoundingClientRect().left ?? 0), window.innerWidth)}
+                onDrag={(px) => {
+                  setResizing(px !== null);
+                  if (px !== null) setSidebarWidth(px);
+                }}
+                onCommit={saveSidebarWidth}
               />
             )}
           </aside>

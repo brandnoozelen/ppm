@@ -4,8 +4,9 @@
 // bar, the list stays visible and usable. The left edge is a resize handle (mouse/touch and arrow
 // keys); the width is saved per person. Not modal: no focus trap, Esc inside closes it.
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Close } from "@/components/ui/icons";
+import { ResizeHandle } from "@/components/ui/resize-handle";
 import { useT } from "@/lib/i18n/client";
 import { clampPanelWidth, PANEL_MAX, PANEL_MIN, PANEL_STEP } from "@/lib/ticket-view";
 import deCommon from "@/lib/i18n/de/common";
@@ -54,42 +55,6 @@ export function TicketPanel({ title, width, onWidthChange, onClose, actions, chi
     ref.current?.focus();
   }, [title]);
 
-  const commit = (px: number) => {
-    setDrag(null);
-    onWidthChange(clampPanelWidth(px, window.innerWidth));
-  };
-
-  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
-    let current = live;
-    const move = (ev: PointerEvent) => {
-      current = clampPanelWidth(window.innerWidth - ev.clientX, window.innerWidth);
-      setDrag(current);
-    };
-    const up = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-      commit(current);
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
-  };
-
-  const onHandleKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const by = { ArrowLeft: PANEL_STEP, ArrowRight: -PANEL_STEP } as Record<string, number>;
-    if (e.key in by) {
-      e.preventDefault();
-      commit(live + by[e.key]!);
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      commit(e.key === "Home" ? PANEL_MAX : PANEL_MIN);
-    }
-  };
-
   return (
     <aside
       ref={ref}
@@ -105,17 +70,16 @@ export function TicketPanel({ title, width, onWidthChange, onClose, actions, chi
       style={{ width: live, top }}
       className="fixed right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface text-text shadow-float outline-none max-md:left-0 max-md:w-full!"
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t.ticket.panelWidth}
-        aria-valuemin={PANEL_MIN}
-        aria-valuemax={PANEL_MAX}
-        aria-valuenow={live}
-        tabIndex={0}
-        onPointerDown={startDrag}
-        onKeyDown={onHandleKey}
-        className="absolute top-0 bottom-0 -left-1.5 w-3 cursor-col-resize max-md:hidden touch-none focus-visible:outline-2 focus-visible:outline-accent after:absolute after:inset-y-0 after:left-1.5 after:w-px after:bg-transparent hover:after:bg-accent focus-visible:after:bg-accent"
+      <ResizeHandle
+        label={t.ticket.panelWidth}
+        value={live}
+        min={PANEL_MIN}
+        max={PANEL_MAX}
+        step={PANEL_STEP}
+        edge="left"
+        widthAt={(x) => clampPanelWidth(window.innerWidth - x, window.innerWidth)}
+        onDrag={setDrag}
+        onCommit={(px) => onWidthChange(clampPanelWidth(px, window.innerWidth))}
       />
       <div className="flex items-center justify-end gap-1 px-4 pt-3">
         {actions}

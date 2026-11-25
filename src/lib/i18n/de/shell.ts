@@ -1,6 +1,6 @@
 export default {
   sidebar: "Seitenleiste",
-  sidebarWidth: "Breite der Seitenleiste ändern",
+  sidebarWidth: "Seitenleiste: Breite ändern",
   overview: "Übersicht",
   collapse: "Einklappen",
   expand: "Seitenleiste ausklappen",

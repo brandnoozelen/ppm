@@ -8,7 +8,7 @@ test("sidebar: drag the edge, width stays after reload", async ({ page }) => {
   const path = await createWorkspace(page, `sb@${uniqueDomain("sidebar")}`, "Breite AG");
   await page.goto(path);
   const sidebar = page.getByRole("complementary", { name: "Seitenleiste" });
-  const handle = page.getByRole("separator", { name: "Breite der Seitenleiste ändern" });
+  const handle = page.getByRole("separator", { name: "Seitenleiste: Breite ändern" });
   await waitForHydration(handle);
   const before = (await sidebar.boundingBox())!.width;
 
@@ -33,5 +33,5 @@ test("sidebar: drag the edge, width stays after reload", async ({ page }) => {
   await expect(handle).toHaveAttribute("aria-valuenow", String(dragged - 40));
 
   await page.reload();
-  await expect(page.getByRole("separator", { name: "Breite der Seitenleiste ändern" })).toHaveAttribute("aria-valuenow", String(dragged - 40));
+  await expect(page.getByRole("separator", { name: "Seitenleiste: Breite ändern" })).toHaveAttribute("aria-valuenow", String(dragged - 40));
 });
