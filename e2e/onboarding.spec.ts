@@ -68,7 +68,7 @@ test("owner: magic link → wizard by keyboard → board with tutorial tickets",
   await expect(group.getByRole("radio", { name: "Marketing" })).toBeFocused();
   await page.keyboard.press("Enter");
 
-  // 4 · Start view: Board is pre-selected. Reload here comes back to step 4 (stored in the database).
+  // 4 · Start view: List is pre-selected. Reload here comes back to step 4 (stored in the database).
   await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
   await page.reload();
   await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
@@ -77,12 +77,16 @@ test("owner: magic link → wizard by keyboard → board with tutorial tickets",
   // ?step= may go back, never ahead.
   await page.goto("/onboarding?step=6");
   await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /^Board/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: /^Liste/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Zurück" }).click();
   await expect(heading(page, "Wofür nutzt ihr inhouseticket?")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Marketing" })).toHaveAttribute("aria-checked", "true");
   await next(page).click();
   await expect(heading(page, "Wie möchtest du deine Aufgaben sehen?")).toBeVisible();
+  // List is pre-selected; this owner picks the board by keyboard.
+  await page.getByRole("radio", { name: /^Board/ }).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("radio", { name: /^Board/ })).toHaveAttribute("aria-checked", "true");
   await next(page).click();
 
   // 5 · Two questions: toggle buttons (aria-pressed) and a radiogroup; import hint for Jira.

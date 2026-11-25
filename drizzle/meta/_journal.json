@@ -225,6 +225,13 @@
       "when": 1795527897798,
       "tag": "0031_personal_list",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795616357808,
+      "tag": "0032_list_default_view",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { invitation, membership, onboardingAnswer, user, userPref, workspace } from "@/db/schema";
 import { DEFAULT_PREFS } from "@/db/queries/explorer";
-import type { PreviousTool, Source, TeamType, View } from "@/lib/onboarding/options";
+import { DEFAULT_VIEW, type PreviousTool, type Source, type TeamType, type View } from "@/lib/onboarding/options";
 
 // Onboarding wizard (docs/ONBOARDING.md, ADR 006). Every write is idempotent: repeating a step
 // (reload, double click, second device) overwrites, it never duplicates.
@@ -92,7 +92,7 @@ export async function saveWizardPrefs(workspaceId: string, userId: string, patch
   else if (patch.advanceTo !== undefined) set.onboardingStep = sql`greatest(coalesce(${userPref.onboardingStep}, 0), ${patch.advanceTo})` as unknown as number;
   await db
     .insert(userPref)
-    .values({ workspaceId, userId, ...DEFAULT_PREFS, defaultView: patch.defaultView ?? "board", onboardingStep: patch.advanceTo ?? null })
+    .values({ workspaceId, userId, ...DEFAULT_PREFS, defaultView: patch.defaultView ?? DEFAULT_VIEW, onboardingStep: patch.advanceTo ?? null })
     .onConflictDoUpdate({ target: [userPref.userId, userPref.workspaceId], set });
 }
 

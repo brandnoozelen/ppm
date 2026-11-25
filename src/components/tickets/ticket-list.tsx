@@ -185,7 +185,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                             />
                           </td>
                           <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td>
-                          <td className="py-1 pr-3 max-md:w-full max-md:max-w-0">
+                          <td className="w-full max-w-0 py-1 pr-3">
                             <div className="flex min-w-0 items-center gap-2">
                               <button
                                 type="button"

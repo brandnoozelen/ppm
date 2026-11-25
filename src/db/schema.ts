@@ -750,7 +750,7 @@ export const userPref = pgTable(
     /** Berlin date of the last digest sent – makes the daily job idempotent. */
     lastDigestOn: varchar({ length: 10 }),
     /** Start view chosen in the onboarding wizard; project links open it. */
-    defaultView: text().notNull().default("board"),
+    defaultView: text().notNull().default("list"),
     /** Next onboarding step (docs/ONBOARDING.md §2.1 numbering) – the wizard resumes here. */
     onboardingStep: smallint(),
     /** List columns the person switched off (docs/ONBOARDING.md §4), e.g. ["due", "comments"]. */

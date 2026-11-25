@@ -1630,8 +1630,6 @@ export const en: Messages = {
   },
   settingsNav: {
     label: "Settings",
-    personal: "Personal",
-    workspace: "Workspace",
     preferences: "Appearance & notifications",
   },
   preferences: {
