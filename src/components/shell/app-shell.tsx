@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { savePrefsAction } from "@/app/(app)/[workspace]/actions";
 import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
@@ -11,6 +11,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Chart, CheckSquare, Home, InboxIcon, Lock, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
+import { clampSidebarWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP } from "@/lib/sidebar-width";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
@@ -41,6 +42,7 @@ type Props = {
   initialHiddenColumns: ListColumn[];
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
+  initialSidebarWidth: number;
   unread: number;
   /** Browser notifications switched on (ADR 015). */
   desktopNotifications: boolean;
@@ -62,7 +64,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, desktopNotifications, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialSidebarWidth, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -99,6 +101,49 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
     },
     [shell.workspaceId],
   );
+  // Sidebar width: dragged at its right edge or set with the arrow keys, saved when let go.
+  const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
+  const [resizing, setResizing] = useState(false);
+  const saveSidebarWidth = useCallback(
+    (px: number) => {
+      const width = clampSidebarWidth(px, window.innerWidth);
+      setSidebarWidth(width);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, sidebarWidth: width }));
+    },
+    [shell.workspaceId],
+  );
+  const startSidebarDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const left = handle.parentElement!.getBoundingClientRect().left;
+    handle.setPointerCapture(e.pointerId);
+    setResizing(true);
+    let current = sidebarWidth;
+    const move = (ev: PointerEvent) => {
+      current = clampSidebarWidth(ev.clientX - left, window.innerWidth);
+      setSidebarWidth(current);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      setResizing(false);
+      saveSidebarWidth(current);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+  const onSidebarHandleKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowRight: SIDEBAR_STEP, ArrowLeft: -SIDEBAR_STEP } as Record<string, number>;
+    if (e.key in by) {
+      e.preventDefault();
+      saveSidebarWidth(sidebarWidth + by[e.key]!);
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      saveSidebarWidth(e.key === "Home" ? SIDEBAR_MIN : SIDEBAR_MAX);
+    }
+  };
   const [drawer, setDrawer] = useState(false);
   const pathname = usePathname();
 
@@ -166,12 +211,28 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
           <aside
             aria-label={t.shell.sidebar}
             data-collapsed={collapsed}
+            style={collapsed ? undefined : { width: sidebarWidth }}
             className={cn(
-              "hidden shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-micro ease-out-quick md:flex",
-              collapsed ? "w-14" : "w-60",
+              "relative hidden shrink-0 flex-col border-r border-border bg-sidebar md:flex",
+              !resizing && "transition-[width] duration-micro ease-out-quick",
+              collapsed && "w-14",
             )}
           >
             <SidebarContent collapsed={collapsed} explorer={explorer} unread={unread} onToggle={toggle} />
+            {collapsed ? null : (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t.shell.sidebarWidth}
+                aria-valuemin={SIDEBAR_MIN}
+                aria-valuemax={SIDEBAR_MAX}
+                aria-valuenow={sidebarWidth}
+                tabIndex={0}
+                onPointerDown={startSidebarDrag}
+                onKeyDown={onSidebarHandleKey}
+                className="absolute top-0 -right-1.5 bottom-0 z-10 w-3 cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-accent after:absolute after:inset-y-0 after:left-1.5 after:w-px after:bg-transparent hover:after:bg-accent focus-visible:after:bg-accent"
+              />
+            )}
           </aside>
 
           <div className="flex min-w-0 flex-1 flex-col">

@@ -1030,6 +1030,7 @@ export const en: Messages = {
   },
   shell: {
     sidebar: "Sidebar",
+    sidebarWidth: "Resize the sidebar",
     overview: "Overview",
     collapse: "Collapse",
     expand: "Expand sidebar",
