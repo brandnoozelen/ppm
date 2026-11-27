@@ -23,7 +23,7 @@ export function BulkBar({ count, onApply, onClear }: { count: number; onApply: (
   const { statuses, members } = useProjectInfo();
   if (count === 0) return null;
   return (
-    <div role="region" aria-label={t.list.bulkRegion} className="sticky bottom-4 z-20 mx-auto mt-4 flex w-fit flex-wrap items-center gap-1 rounded-[var(--radius-card)] border border-border bg-surface px-3 py-1.5 shadow-float">
+    <div role="region" aria-label={t.list.bulkRegion} className="fixed bottom-6 left-1/2 z-30 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-1 rounded-[var(--radius-card)] border border-border bg-surface px-3 py-1.5 shadow-float">
       <span className="mr-2 text-[13px] font-semibold" aria-live="polite">{t.list.selected(count)}</span>
       <Dropdown triggerClassName={trigger} trigger={<>{t.project.colStatus}{caret}</>} items={statuses.map((s) => ({ label: s.name, icon: <StatusSwatch status={s} />, onSelect: () => onApply({ statusId: s.id }) }))} />
       <Dropdown triggerClassName={trigger} trigger={<>{t.project.colPriority}{caret}</>} items={[4, 3, 2, 1, 0].map((p) => ({ label: t.priority[priorityKey(p)], icon: <PriorityIcon priority={p} />, onSelect: () => onApply({ priority: p }) }))} />

@@ -189,15 +189,48 @@ export function CustomFieldRows({ ticket, ticketKey, onPatch }: { ticket: Ticket
   const t = useT(MESSAGES);
   const { fields } = useProjectInfo();
   const mine = fieldsForSpace(fields, ticket.projectId);
+  // Only filled fields are shown (feedback 2026-11-27); "+ Feld hinzufügen" reveals another one. A
+  // field stays visible while this task is open, even when its value is cleared again.
+  const [shown, setShown] = useState<{ ticketId: string; ids: Set<string> }>({ ticketId: ticket.id, ids: new Set() });
+  const revealed = shown.ticketId === ticket.id ? shown.ids : new Set<string>();
+  const filled = mine.filter((f) => hasValue(ticket.fields[f.id])).map((f) => f.id);
+  const missing = filled.filter((id) => !revealed.has(id));
+  if (missing.length > 0) setShown({ ticketId: ticket.id, ids: new Set([...revealed, ...missing]) });
+  const visible = mine.filter((f) => revealed.has(f.id) || filled.includes(f.id));
+  const hidden = mine.filter((f) => !visible.includes(f));
   if (mine.length === 0) return null;
   return (
     <>
       <dt className="col-span-2 mt-3 border-t border-border-subtle pt-3 text-xs font-semibold tracking-wide text-muted uppercase">{t.fields.section}</dt>
-      {mine.map((f) => (
+      {visible.map((f) => (
         <FieldRow key={f.id} field={f} value={ticket.fields[f.id]} label={t.fields.valueOf(f.name, ticketKey)} onSave={(value) => onPatch({ fields: { [f.id]: value } })} />
       ))}
+      {hidden.length > 0 ? (
+        <dd className="col-span-2">
+          <select
+            value=""
+            aria-label={t.fields.addFieldLabel}
+            onChange={(e) => {
+              const id = e.target.value;
+              if (id) setShown({ ticketId: ticket.id, ids: new Set([...revealed, id]) });
+            }}
+            className="h-7 cursor-pointer rounded-[var(--radius-badge)] bg-transparent px-1 text-sm text-accent-strong hover:bg-hover"
+          >
+            <option value="">{t.fields.addField}</option>
+            {hidden.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+        </dd>
+      ) : null}
     </>
   );
+}
+
+/** A value worth showing: not empty, not an empty list, not an unticked checkbox. */
+function hasValue(v: FieldValue | undefined): boolean {
+  if (v === undefined || v === null || v === false || v === "") return false;
+  return !Array.isArray(v) || v.length > 0;
 }
 
 function FieldRow({ field, value, label, onSave }: { field: FieldDef; value: FieldValue | undefined; label: string; onSave: Save }) {

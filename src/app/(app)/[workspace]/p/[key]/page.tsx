@@ -48,7 +48,7 @@ export default async function ProjectPage({ params }: Props) {
     <div className="mx-auto max-w-6xl p-4 md:p-6">
       <Suspense>
         <ProjectView
-          info={{ workspaceId: wsId, slug: ctx.workspace.slug, project: { id: project.id, key: project.key, name: project.name, color: project.color, icon: project.icon }, fields: fieldsForSpace(fields, project.id), spaceFolders: structure.folders.map((f) => ({ id: f.id, name: f.name })), lists, currentUserId: ctx.user.id }}
+          info={{ workspaceId: wsId, slug: ctx.workspace.slug, project: { id: project.id, key: project.key, name: project.name, color: project.color, icon: project.icon }, fields: fieldsForSpace(fields, project.id), spaceFolders: structure.folders.map((f) => ({ id: f.id, name: f.name, isTemplate: f.isTemplate })), lists, currentUserId: ctx.user.id }}
           statuses={statuses.map((s) => ({ id: s.id, name: s.name, color: s.color, category: s.category, sort: s.sort, wipLimit: s.wipLimit }))}
           members={members}
           labels={labels}

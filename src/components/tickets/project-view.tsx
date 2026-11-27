@@ -11,7 +11,6 @@ import type { SavedViewRow } from "@/db/queries/views";
 import { trackEvent } from "@/lib/analytics";
 import { announceOpenCount } from "@/lib/explorer-events";
 import { cleanViewQuery } from "@/lib/view-query";
-import { BulkBar } from "./bulk-bar";
 import { applyFilters, hasFilters, readFilters } from "./filters";
 import { Button } from "@/components/ui/button";
 import { DockRight, Filter as FilterIcon, KanbanIcon, ListIcon, Maximize, Person, Plus, Settings } from "@/components/ui/icons";
@@ -41,7 +40,9 @@ import type { TicketType } from "@/lib/ticket-hierarchy";
 const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, lists: deLists, priority: dePriority, ticket: deTicket, view: deView };
 
 /** Types offered for new top-level tickets (a subtask is created from its story or task). */
-const NEW_TYPES = ["task", "story", "epic"] as const satisfies readonly TicketType[];
+// Feedback 2026-11-27: new tasks are "Aufgabe" (epics/stories are no longer offered); the type picker
+// next to the quick add shows only when there is more than one type to choose.
+const NEW_TYPES = ["task"] as const satisfies readonly TicketType[];
 
 // Loaded on demand to keep the list view within the JS budget (≤ 200 KB gzip): the board pulls in
 // dnd-kit, the detail panel Markdown, uploads and comments.
@@ -62,6 +63,8 @@ const FilterBar = dynamic(() => import("./filter-bar").then((m) => m.FilterBar),
 const TicketPanel = dynamic(() => import("./ticket-panel").then((m) => m.TicketPanel));
 
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
+// Only needed once something is selected.
+const BulkBar = dynamic(() => import("./bulk-bar").then((m) => m.BulkBar), { ssr: false });
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
 
 const GROUPS: GroupBy[] = ["status", "priority", "assignee", "label", "due", "none"];
@@ -191,6 +194,13 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   );
   const listed = useMemo(() => (showDone ? filtered : filtered.filter((x) => !doneStatusIds.has(x.statusId))), [filtered, showDone, doneStatusIds]);
   const hiddenDone = filtered.length - listed.length;
+  // Per status group, so "Erledigt" shows "10 ausgeblendet" instead of a bare 0.
+  const hiddenByGroup = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (showDone || groupBy !== "status") return counts;
+    for (const x of filtered) if (doneStatusIds.has(x.statusId)) counts.set(x.statusId, (counts.get(x.statusId) ?? 0) + 1);
+    return counts;
+  }, [filtered, showDone, groupBy, doneStatusIds]);
   const compare = useMemo(() => (sortField ? (a: TicketRow, b: TicketRow) => compareFieldValues(sortField, a.fields[sortField.id], b.fields[sortField.id]) : undefined), [sortField]);
   const groups = useMemo(() => groupTickets(listed, { groupBy, sortBy, compare, statuses, members, labels, today, t }), [listed, groupBy, sortBy, compare, statuses, members, labels, today, t]);
   const visibleOrder = groups.flatMap((g) => g.tickets).filter((t) => !t.id.startsWith("temp-"));
@@ -335,15 +345,19 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         </header>
 
         <div className="flex flex-wrap items-start gap-2">
-          <label className="sr-only" htmlFor="new-ticket-type">{t.hierarchy.newTicketType}</label>
-          <select
-            id="new-ticket-type"
-            value={newType}
-            onChange={(e) => setNewType(NEW_TYPES.find((x) => x === e.target.value) ?? "task")}
-            className="h-10 cursor-pointer rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm text-secondary hover:bg-hover"
-          >
-            {NEW_TYPES.map((type) => <option key={type} value={type}>{t.hierarchy.types[type]}</option>)}
-          </select>
+          {NEW_TYPES.length > 1 ? (
+            <>
+              <label className="sr-only" htmlFor="new-ticket-type">{t.hierarchy.newTicketType}</label>
+              <select
+                id="new-ticket-type"
+                value={newType}
+                onChange={(e) => setNewType(NEW_TYPES.find((x) => x === e.target.value) ?? "task")}
+                className="h-10 cursor-pointer rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm text-secondary hover:bg-hover"
+              >
+                {NEW_TYPES.map((type) => <option key={type} value={type}>{t.hierarchy.types[type]}</option>)}
+              </select>
+            </>
+          ) : null}
           <div className="min-w-56 flex-1">
             <QuickAdd ref={quickAdd} onCreate={({ title, assigneeId, priority, dueDate }) => create.mutate({ title, assigneeId, priority, dueDate, type: newType, listId: newListId })} />
           </div>
@@ -467,6 +481,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             hidden={hiddenColumns}
             fieldColumns={fieldColumns}
             showSubtasks={showSubtasks}
+            hiddenByGroup={hiddenByGroup}
+            onShowHidden={() => setParams({ done: "1" })}
             onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId, listId: newListId }) : undefined}
             onToggleSelect={(ids, select) =>
               setSelected((prev) => {
@@ -494,14 +510,16 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
           </div>
         ) : null}
 
-        <BulkBar
-          count={selected.size}
-          onClear={() => setSelected(new Set())}
-          onApply={(patch) => {
-            bulk.mutate({ ticketIds: [...selected], patch });
-            setSelected(new Set());
-          }}
-        />
+        {selected.size > 0 ? (
+          <BulkBar
+            count={selected.size}
+            onClear={() => setSelected(new Set())}
+            onApply={(patch) => {
+              bulk.mutate({ ticketIds: [...selected], patch });
+              setSelected(new Set());
+            }}
+          />
+        ) : null}
       </div>
 
       {docked && openTicket ? (

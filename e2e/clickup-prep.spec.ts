@@ -6,7 +6,7 @@ import { waitForHydration } from "./helpers/hydration";
 import { ticketSaved } from "./helpers/saved";
 
 const table = (page: Page) => page.getByRole("table", { name: /Aufgaben in/ });
-const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByText(key, { exact: true }) });
+const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByRole("button", { name: new RegExp(`^${key} öffnen:`) }) });
 // Screenshots for a visual check when SHOTS is set (e.g. SHOTS=/tmp/shots pnpm test:e2e clickup-prep).
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: false });
@@ -69,12 +69,12 @@ test("docked panel: list stays usable, width by keyboard, choice is remembered",
   const handle = page.getByRole("separator", { name: "Breite der Seitenleiste" });
   const before = Number(await handle.getAttribute("aria-valuenow"));
   await handle.focus();
-  await page.keyboard.press("ArrowLeft");
+  // The width is saved by a server action (POST with a Next-Action header).
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && Boolean(r.request().headers()["next-action"])), page.keyboard.press("ArrowLeft")]);
   await expect(handle).toHaveAttribute("aria-valuenow", String(before + 40));
   await shot(page, "ticket-panel");
 
   // Remembered per person: after a reload the ticket opens docked again.
-  await page.waitForTimeout(500);
   await page.reload();
   await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   await expect(page.getByRole("complementary", { name: "MKT-2" })).toBeVisible();
@@ -90,10 +90,16 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   const path = await openList(page, "labels");
   for (const [key, name] of [["MKT-1", "Herbstaktion"], ["MKT-2", "Messe"]] as const) {
     await row(page, key).getByRole("button").first().click();
-    const input = page.getByRole("dialog").getByRole("combobox", { name: "Tag hinzufügen" });
+    // "+ Tag" opens the picker: search or create, ticked tags apply at once; Esc closes the picker first.
+    await page.getByRole("dialog").getByRole("button", { name: "+ Tag" }).click();
+    const input = page.getByRole("dialog").getByRole("textbox", { name: "Tag suchen oder neu anlegen …" });
     await input.fill(name);
     await Promise.all([ticketSaved(page), input.press("Enter")]);
     await expect(page.getByRole("dialog").getByRole("button", { name: `Tag ${name} entfernen` })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("checkbox", { name })).toBeChecked();
+    await input.press("Escape");
+    await expect(input).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
   }

@@ -4,7 +4,7 @@ import { waitForHydration } from "./helpers/hydration";
 import { ticketSaved } from "./helpers/saved";
 
 const table = (page: Page) => page.getByRole("table", { name: /Aufgaben in/ });
-const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByText(key, { exact: true }) });
+const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByRole("button", { name: new RegExp(`^${key} öffnen:`) }) });
 const detail = (page: Page) => page.getByRole("dialog");
 
 async function openProject(page: Page, label: string) {
@@ -31,8 +31,8 @@ test("create with C, counter, inline edits persist", async ({ page }) => {
   await expect(quick).toHaveValue("");
 
   // New tickets are on top of their status group.
-  const firstKey = table(page).locator("tbody").first().locator("tr").nth(1).locator("td").nth(1);
-  await expect(firstKey).toHaveText("MKT-6");
+  const firstRow = table(page).locator("tbody").first().locator("tr").nth(1);
+  await expect(firstRow.getByRole("button", { name: /^MKT-6 öffnen:/ })).toBeVisible();
 
   // Inline: priority and assignee.
   await page.getByRole("button", { name: /^Priorität von MKT-6/ }).click();
@@ -118,10 +118,12 @@ test("detail: edit title and description, labels, activity, keyboard navigation"
   await expect(detail(page).getByText("Themen: Herbstaktion, Messe.")).toBeVisible();
 
   // Labels: create on Enter, shown in the list.
-  const labelInput = detail(page).getByRole("combobox", { name: "Tag hinzufügen" });
+  await detail(page).getByRole("button", { name: "+ Tag" }).click();
+  const labelInput = detail(page).getByRole("textbox", { name: "Tag suchen oder neu anlegen …" });
   await labelInput.fill("Newsletter");
   await labelInput.press("Enter");
   await expect(detail(page).getByRole("button", { name: "Tag Newsletter entfernen" })).toBeVisible();
+  await labelInput.press("Escape");
 
   // Activity shows what happened.
   await detail(page).getByRole("tab", { name: "Aktivität" }).click();
@@ -172,7 +174,8 @@ test("bulk change, grouping and sorting", async ({ page }) => {
 
   await page.getByRole("combobox", { name: "Gruppieren" }).selectOption("none");
   await page.getByRole("combobox", { name: "Sortieren" }).selectOption("number");
-  const keys = await table(page).locator("tbody tr td:nth-child(2)").allInnerTexts();
+  // The ID column is off by default; the key is the start of each row's "öffnen" button name.
+  const keys = await table(page).locator('tbody tr button[aria-label*=" öffnen: "]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.split(" ")[0]));
   expect(keys).toEqual(["MKT-5", "MKT-4", "MKT-3", "MKT-2", "MKT-1"]);
 
   // Group "select all" + reload keeps the URL view state.
@@ -203,7 +206,7 @@ test("ticket API is workspace-scoped", async ({ browser }) => {
 test("on phones the list shows status and priority under the title, without sideways scrolling", async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
   await openProject(page, "phone");
-  const row = page.locator("tr", { has: page.getByText("MKT-1", { exact: true }) });
+  const row = page.locator("tr", { has: page.getByRole("button", { name: /^MKT-1 öffnen:/ }) });
   await expect(row).toContainText("Offen");
   await expect(row).toContainText("Hoch");
   await expect(page.getByRole("button", { name: /^Status von MKT-1/ })).toBeHidden(); // column hidden, edit in the detail

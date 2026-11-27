@@ -54,18 +54,22 @@ test("timing and folder templates: key date, template copy with computed dates, 
   await newList(page, "Box Vorlage", "Vermarktung");
   await addTask(page, "Shooting");
 
+  // "Timing" only shows in template folders (feedback 2026-11-27): not yet here.
   let detail = await openTask(page, "Shooting");
+  await expect(detail.getByRole("combobox", { name: /^Stichtag von / })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Mark the folder as a template; now the task can hang on the key date.
+  await sidebar.getByRole("button", { name: "Aktionen für Ordner Box Vorlage" }).click();
+  await page.getByRole("menuitem", { name: "Als Vorlage markieren" }).click();
+  await expect(sidebar.getByRole("button", { name: /Box Vorlage/ }).getByText("Vorlage", { exact: true })).toBeVisible();
+  detail = await openTask(page, "Shooting");
   await Promise.all([ticketSaved(page), detail.getByRole("combobox", { name: /^Stichtag von / }).selectOption({ label: "Hauptversand · Timings" })]);
   const rule = detail.getByRole("textbox", { name: /^Timing-Regel von / });
   await rule.fill("2 Tage nach HV");
   await Promise.all([ticketSaved(page), rule.press("Enter")]);
   await expect(detail.getByText("Der Stichtag hat noch kein Datum")).toBeVisible();
   await page.keyboard.press("Escape");
-
-  // Mark the folder as a template.
-  await sidebar.getByRole("button", { name: "Aktionen für Ordner Box Vorlage" }).click();
-  await page.getByRole("menuitem", { name: "Als Vorlage markieren" }).click();
-  await expect(sidebar.getByRole("button", { name: /Box Vorlage/ }).getByText("Vorlage", { exact: true })).toBeVisible();
 
   // Folder from the template: the key date gives the task's date (Wed 13.01. + 2 = Fri 15.01.).
   await sidebar.getByRole("button", { name: "Aktionen für Marketing" }).click();

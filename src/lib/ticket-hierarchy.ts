@@ -7,6 +7,9 @@ export type TicketType = (typeof TICKET_TYPES)[number];
 
 export const DEFAULT_TICKET_TYPE: TicketType = "task";
 
+/** Types offered in the pickers (feedback 2026-11-27): epics and stories stay valid and readable, but are not offered. */
+export const PICKABLE_TYPES: readonly TicketType[] = ["task", "subtask"];
+
 export const isTicketType = (v: unknown): v is TicketType => typeof v === "string" && (TICKET_TYPES as readonly string[]).includes(v);
 
 export type HierarchyProblem =

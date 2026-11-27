@@ -755,7 +755,7 @@ export const userPref = pgTable(
     /** Next onboarding step (docs/ONBOARDING.md §2.1 numbering) – the wizard resumes here. */
     onboardingStep: smallint(),
     /** List columns the person switched off (docs/ONBOARDING.md §4), e.g. ["due", "comments"]. */
-    hiddenColumns: jsonb().$type<string[]>().notNull().default([]),
+    hiddenColumns: jsonb().$type<string[]>().notNull().default(["key"]),
     /** How a ticket opens: big window (default) or docked panel (src/lib/ticket-view.ts). */
     ticketView: text().notNull().default(DEFAULT_TICKET_VIEW),
     /** Width of the docked panel in px; null = default. */

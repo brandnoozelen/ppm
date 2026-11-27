@@ -16,7 +16,7 @@ export type ProjectInfo = {
   /** Custom fields that apply to this space (ADR 017). */
   fields: FieldDef[];
   /** Folders and lists of this space (ADR 018), in sidebar order. */
-  spaceFolders: Array<{ id: string; name: string }>;
+  spaceFolders: Array<{ id: string; name: string; isTemplate?: boolean }>;
   lists: Array<{ id: string; name: string; folderId: string | null }>;
   currentUserId: string;
 };

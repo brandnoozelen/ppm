@@ -9,7 +9,7 @@ const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 const table = (page: Page) => page.getByRole("table", { name: /Aufgaben in/ });
-const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByText(key, { exact: true }) });
+const row = (page: Page, key: string) => table(page).locator("tr", { has: page.getByRole("button", { name: new RegExp(`^${key} öffnen:`) }) });
 
 test("custom fields: create in settings, fill in the task, list column, filter and sort", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -44,7 +44,12 @@ test("custom fields: create in settings, fill in the task, list column, filter a
   await row(page, "MKT-2").getByRole("button").first().click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByText("Benutzerdefinierte Felder")).toBeVisible();
+  // Only filled fields are listed; "+ Feld hinzufügen" brings in the others.
+  await expect(detail.getByRole("combobox", { name: "Monat von MKT-2" })).toHaveCount(0);
+  const addField = detail.getByRole("combobox", { name: "Benutzerdefiniertes Feld hinzufügen" });
+  await addField.selectOption({ label: "Monat" });
   await Promise.all([ticketSaved(page), detail.getByRole("combobox", { name: "Monat von MKT-2" }).selectOption({ label: "März" })]);
+  await addField.selectOption({ label: "UVP" });
   const uvp = detail.getByRole("textbox", { name: "UVP von MKT-2" });
   await uvp.fill("3,49");
   await Promise.all([ticketSaved(page), uvp.press("Enter")]);
@@ -55,6 +60,7 @@ test("custom fields: create in settings, fill in the task, list column, filter a
 
   // A second task in January.
   await row(page, "MKT-3").getByRole("button").first().click();
+  await page.getByRole("dialog").getByRole("combobox", { name: "Benutzerdefiniertes Feld hinzufügen" }).selectOption({ label: "Monat" });
   await Promise.all([ticketSaved(page), page.getByRole("dialog").getByRole("combobox", { name: "Monat von MKT-3" }).selectOption({ label: "Januar" })]);
   await page.keyboard.press("Escape");
 

@@ -42,13 +42,16 @@ type Props = {
   onAddToGroup?: (statusId: string, title: string) => void;
   /** Unfold the subtasks under each ticket that has some. */
   showSubtasks?: boolean;
+  /** Done tickets left out per status group ("Erledigte anzeigen" off) and how to show them. */
+  hiddenByGroup?: ReadonlyMap<string, number>;
+  onShowHidden?: () => void;
 };
 
 /**
  * The list (Redesign X2, like emuchat): grouped, each group header with its colored label, the count
  * and a collapse toggle; 40 px rows with only a subtle bottom line; values are borderless chips.
  */
-export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, showSubtasks }: Props) {
+export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
   const t = useT(MESSAGES);
   const tl = t.list; // `t` is the ticket inside the row loop
   const tm = t.meta;
@@ -60,7 +63,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   const show = (c: ListColumn) => !hidden.includes(c);
   const dataCols = (["status", "assignee", "due", "priority", "comments"] as const).filter(show);
   // Everything after the checkbox: key, title and the visible data columns.
-  const span = 2 + dataCols.length + fieldColumns.length;
+  const span = 1 + (show("key") ? 1 : 0) + dataCols.length + fieldColumns.length;
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const head = "py-2 text-left text-xs font-medium text-muted";
 
@@ -92,7 +95,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
             <th scope="col" className="w-9 py-2 pr-2 pl-1">
               <span className="sr-only">{t.list.select}</span>
             </th>
-            <th scope="col" className={cn(head, "w-20")}>{t.project.colKey}</th>
+            {show("key") ? <th scope="col" className={cn(head, "w-20")}>{t.project.colKey}</th> : null}
             <th scope="col" className={head}>{t.project.colTitle}</th>
             {show("status") ? <th scope="col" className={cn(head, "hidden w-36 md:table-cell")}>{t.project.colStatus}</th> : null}
             {show("assignee") ? <th scope="col" className={cn(head, "hidden w-40 md:table-cell")}>{t.list.colAssignee}</th> : null}
@@ -141,6 +144,11 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                       {groupLabel(g)}
                       <span className="text-sm text-muted tabular-nums">{g.tickets.length}</span>
                     </button>
+                    {hiddenByGroup?.get(g.key) ? (
+                      <button type="button" onClick={onShowHidden} className="ml-2 text-xs text-muted underline-offset-2 hover:text-text hover:underline">
+                        {tl.hiddenInGroup(hiddenByGroup.get(g.key)!)} · {tl.showHidden}
+                      </button>
+                    ) : null}
                   </th>
                 </tr>
               ) : null}
@@ -184,7 +192,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               className="size-4 accent-[var(--accent)]"
                             />
                           </td>
-                          <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td>
+                          {show("key") ? <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td> : null}
                           <td className="w-full max-w-0 py-1 pr-3">
                             <div className="flex min-w-0 items-center gap-2">
                               <button

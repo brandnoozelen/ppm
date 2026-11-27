@@ -58,6 +58,8 @@ export default {
   typeFixed: "Der Feldtyp lässt sich nachträglich nicht ändern.",
   // Ticket detail
   section: "Benutzerdefinierte Felder",
+  addField: "+ Feld hinzufügen",
+  addFieldLabel: "Benutzerdefiniertes Feld hinzufügen",
   empty_value: "Leer",
   yes: "Ja",
   choose: "Auswählen …",
