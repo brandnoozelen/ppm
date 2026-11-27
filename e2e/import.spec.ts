@@ -163,7 +163,7 @@ test("ways in: landing section, help page, onboarding and the new workspace", as
   await expect(page.getByText(/Tipp: Aufgaben aus Jira, ClickUp, Notion und monday\.com/)).toBeVisible();
   await page.getByRole("button", { name: "Weiter" }).click();
   await page.getByRole("button", { name: "Überspringen" }).click();
-  await expect(page).toHaveURL(/\/p\/ALL\?view=board$/);
+  await expect(page).toHaveURL(/\/p\/ALL$/);
 
   // The new workspace (only the template project) offers the import.
   const path = `/${new URL(page.url()).pathname.split("/")[1]}`;

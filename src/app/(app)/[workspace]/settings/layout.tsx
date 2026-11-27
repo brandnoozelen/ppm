@@ -34,7 +34,7 @@ export default async function SettingsLayout({ children, params }: Props) {
   ];
   return (
     <div className="flex flex-col">
-      <SettingsNav label={t.settingsNav.label} groups={[{ title: t.settingsNav.personal, links: personal }, { title: t.settingsNav.workspace, links: workspace }]} />
+      <SettingsNav label={t.settingsNav.label} links={[...personal, ...workspace]} />
       {children}
     </div>
   );

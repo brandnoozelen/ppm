@@ -1030,6 +1030,7 @@ export const en: Messages = {
   },
   shell: {
     sidebar: "Sidebar",
+    sidebarWidth: "Resize the sidebar",
     overview: "Overview",
     collapse: "Collapse",
     expand: "Expand sidebar",
@@ -1630,8 +1631,6 @@ export const en: Messages = {
   },
   settingsNav: {
     label: "Settings",
-    personal: "Personal",
-    workspace: "Workspace",
     preferences: "Appearance & notifications",
   },
   preferences: {

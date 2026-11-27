@@ -9,8 +9,10 @@ import { Explorer, type ExplorerData } from "@/components/explorer/explorer";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
+
 import { Chart, CheckSquare, Home, InboxIcon, Lock, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
 import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
+import { clampSidebarWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP } from "@/lib/sidebar-width";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
@@ -41,6 +43,7 @@ type Props = {
   initialHiddenColumns: ListColumn[];
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
+  initialSidebarWidth: number;
   unread: number;
   /** Browser notifications switched on (ADR 015). */
   desktopNotifications: boolean;
@@ -48,6 +51,8 @@ type Props = {
 };
 
 // Loaded on first use – kept out of every page's initial JS (budget ≤ 200 KB gzip).
+// The sidebar's resize handle is invisible until hovered: it may arrive after hydration.
+const ResizeHandle = dynamic(() => import("@/components/ui/resize-handle").then((m) => m.ResizeHandle), { ssr: false });
 const CommandPalette = dynamic(() => import("./command-palette").then((m) => m.CommandPalette));
 const ShortcutHelp = dynamic(() => import("./command-palette").then((m) => m.ShortcutHelp));
 
@@ -62,7 +67,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, unread, desktopNotifications, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialSidebarWidth, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -96,6 +101,18 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
       const width = clampPanelWidth(px);
       setTicketPanelWidthState(width);
       startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, ticketPanelWidth: width }));
+    },
+    [shell.workspaceId],
+  );
+  // Sidebar width: dragged at its right edge or set with the arrow keys, saved when let go.
+  const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
+  const [resizing, setResizing] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const saveSidebarWidth = useCallback(
+    (px: number) => {
+      const width = clampSidebarWidth(px, window.innerWidth);
+      setSidebarWidth(width);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, sidebarWidth: width }));
     },
     [shell.workspaceId],
   );
@@ -164,14 +181,33 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
         <div className="flex h-dvh">
           <Rail user={user} menuOptions={menuOptions} />
           <aside
+            ref={sidebarRef}
             aria-label={t.shell.sidebar}
             data-collapsed={collapsed}
+            style={collapsed ? undefined : { width: sidebarWidth }}
             className={cn(
-              "hidden shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-micro ease-out-quick md:flex",
-              collapsed ? "w-14" : "w-60",
+              "relative hidden shrink-0 flex-col border-r border-border bg-sidebar md:flex",
+              !resizing && "transition-[width] duration-micro ease-out-quick",
+              collapsed && "w-14",
             )}
           >
             <SidebarContent collapsed={collapsed} explorer={explorer} unread={unread} onToggle={toggle} />
+            {collapsed ? null : (
+              <ResizeHandle
+                label={t.shell.sidebarWidth}
+                value={sidebarWidth}
+                min={SIDEBAR_MIN}
+                max={SIDEBAR_MAX}
+                step={SIDEBAR_STEP}
+                edge="right"
+                widthAt={(x) => clampSidebarWidth(x - (sidebarRef.current?.getBoundingClientRect().left ?? 0), window.innerWidth)}
+                onDrag={(px) => {
+                  setResizing(px !== null);
+                  if (px !== null) setSidebarWidth(px);
+                }}
+                onCommit={saveSidebarWidth}
+              />
+            )}
           </aside>
 
           <div className="flex min-w-0 flex-1 flex-col">

@@ -1,0 +1,2 @@
+ALTER TABLE "user_pref" ADD COLUMN "sidebar_width" smallint;--> statement-breakpoint
+ALTER TABLE "user_pref" ADD CONSTRAINT "user_pref_sidebar_width" CHECK ("user_pref"."sidebar_width" is null or "user_pref"."sidebar_width" between 200 and 560);

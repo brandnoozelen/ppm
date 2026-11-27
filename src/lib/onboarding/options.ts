@@ -20,7 +20,7 @@ export type Source = (typeof SOURCES)[number];
 /** Start view (step 4), stored per user in user_pref.default_view. */
 export const VIEWS = ["board", "list"] as const;
 export type View = (typeof VIEWS)[number];
-export const DEFAULT_VIEW: View = "board";
+export const DEFAULT_VIEW: View = "list";
 
 /**
  * Wizard steps as numbered in docs/ONBOARDING.md §2.1. user_pref.onboarding_step stores the number
