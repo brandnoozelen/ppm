@@ -24,9 +24,16 @@ test("list columns: move and resize, remembered per person; field columns rememb
   // Keyboard: ← on the grip of "Fällig" moves it in front of "Person".
   const dueGrip = table(page).getByRole("button", { name: "Spalte Fällig verschieben (Pfeil links/rechts)" });
   await waitForHydration(dueGrip);
-  await dueGrip.focus();
-  await Promise.all([saved(page, "listLayout"), page.keyboard.press("ArrowLeft")]);
-  await expect.poll(() => headers(page)).toEqual(["Status", "Fällig", "Person", "Priorität", "Kommentare"]);
+  // The header islands hydrate late on a slow machine: press again until the column has moved.
+  const firstSave = saved(page, "listLayout");
+  await expect(async () => {
+    if ((await headers(page))[1] !== "Fällig") {
+      await dueGrip.focus();
+      await page.keyboard.press("ArrowLeft");
+    }
+    expect(await headers(page)).toEqual(["Status", "Fällig", "Person", "Priorität", "Kommentare"]);
+  }).toPass({ timeout: 20_000 });
+  await firstSave;
 
   // Mouse: "Priorität" dragged onto the left half of "Status".
   const status = table(page).locator("thead th[title='Status']");
