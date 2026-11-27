@@ -260,10 +260,22 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Inbox: Filter (Erwähnungen, Mir zugewiesen, Ungelesen), als ungelesen markieren (F18)
 - [x] Benachrichtigungen pro Ereignis ein/aus, „Später erinnern“ (F18) – Trigger verwirft ausgeschaltete Arten beim Anlegen (Migration 0041)
 
-### Offen – Entscheidung nötig
-- „Story“ (F6): mit Marketing klären; bis dahin ausgeblendet, vorhandene Storys bleiben lesbar
-- „Hinzufügen zu“ (eine Aufgabe in mehreren Listen) und „Zusammenführen“ (F13): je L – erst nach dem Umstieg,
-  wenn wirklich gebraucht
+### Entscheidungen 27.11.2026 (Len)
+- „Story“ (F6): bleibt ausgeblendet (Auswahl: Aufgabe, Unteraufgabe, Meilenstein); vorhandene Storys bleiben lesbar
+- „Hinzufügen zu“ und „Zusammenführen“ (F13, F17): werden gebraucht → Sprint 12
+
+## Sprint 12 – Hinzufügen zu und Zusammenführen (geplant ab 28.11.2026)
+- [ ] „Hinzufügen zu“: eine Aufgabe zusätzlich in weiteren Listen (bleibt eine Aufgabe, wie ClickUp „Tasks in Multiple Lists“);
+  im „…“-Menü und als Sammel-Aktion; Listenansicht und Zähler der Seitenleiste berücksichtigen die zusätzlichen Listen
+- [ ] „Zusammenführen“: mehrere Aufgaben in eine Ziel-Aufgabe – Kommentare, Dateien, Checkliste, Unteraufgaben, Tags,
+  Personen wandern mit, Beschreibungen werden angehängt, die übrigen Aufgaben werden gelöscht (Aktivität vermerkt es);
+  im „…“-Menü und als Sammel-Aktion
+- ClickUp-Abgleich bleibt unverändert (nur ClickUp → PPM)
+
+### Offen bei Len
+- 78 Aufgaben „Ramadan AK 2027“ (Space Adventskalender 2026, A2-3394 … A2-3468, A2-3520, A2-3532, A2-3533): in PPM vorhanden,
+  in ClickUp gelöscht (404). 71 haben einen gleichnamigen Zwilling, der noch existiert (vermutlich doppelt aus Vorlage angelegt
+  und Kopie gelöscht). Entscheidung: in PPM löschen (Doppelungen) oder in ClickUp aus dem Papierkorb holen (30 Tage)
 
 ---
 
