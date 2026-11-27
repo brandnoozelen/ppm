@@ -87,4 +87,35 @@ test("inbox: assignment notifies the colleague, badge, mark read, e-mail setting
   await expect(kim.locator("#notifications").getByText("Gespeichert.")).toBeVisible();
   await kim.reload();
   await expect(kim.getByRole("radio", { name: /^Keine E-Mails/ })).toBeChecked();
+
+  // Inbox tools (Sprint 11e): unread again, filters, remind later, switch a kind off.
+  await kim.goto(`${path}/inbox`);
+  const actions = kim.getByRole("button", { name: /^Aktionen: Owner hat dir MKT-2/ });
+  await waitForHydration(actions);
+  await actions.click();
+  await kim.getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  await expect(kim.getByRole("link", { name: "Inbox, 1 ungelesen" })).toBeVisible();
+  await kim.getByRole("checkbox", { name: "Nur ungelesene" }).check();
+  await expect(kim.getByRole("link", { name: /Owner hat dir MKT-2/ })).toBeVisible();
+  await kim.getByRole("combobox", { name: "Art" }).selectOption({ label: "Erwähnungen" });
+  await expect(kim.getByText("Keine Benachrichtigungen für diesen Filter.")).toBeVisible();
+  await kim.getByRole("combobox", { name: "Art" }).selectOption({ label: "Zuweisungen" });
+  await actions.click();
+  await kim.getByRole("menuitem", { name: "Später erinnern: Morgen, 9 Uhr" }).click();
+  await expect(kim.getByText("Wir erinnern dich daran.")).toBeVisible();
+  await kim.reload();
+  await expect(kim.getByRole("link", { name: /Owner hat dir MKT-2/ })).toHaveCount(0);
+  await expect(kim.getByRole("link", { name: "Inbox", exact: true })).toBeVisible();
+
+  await kim.goto(`${path}/settings/preferences#notifications`);
+  await waitForHydration(kim.locator("#notifications").getByRole("checkbox", { name: "Zuweisungen", exact: true }));
+  await kim.locator("#notifications").getByRole("checkbox", { name: "Zuweisungen", exact: true }).uncheck();
+  await kim.locator("#notifications").getByRole("button", { name: "Speichern" }).click();
+  await expect(kim.locator("#notifications").getByText("Gespeichert.")).toBeVisible();
+  await owner.goto(`${path}/p/MKT`);
+  await waitForHydration(owner.getByRole("button", { name: /^Zuständig für MKT-3/ }));
+  await owner.getByRole("button", { name: /^Zuständig für MKT-3/ }).click();
+  await Promise.all([patched(owner), owner.getByRole("menuitem", { name: "Kim" }).click()]);
+  await kim.goto(`${path}/inbox`);
+  await expect(kim.getByRole("link", { name: /MKT-3/ })).toHaveCount(0);
 });

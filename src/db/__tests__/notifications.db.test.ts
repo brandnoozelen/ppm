@@ -10,7 +10,7 @@ const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, updateTicket } = await import("@/db/queries/tickets");
-const { DEFAULT_NOTIFICATION_PREFS, listNotifications, markRead, setNotificationPrefs, unreadCount } = await import("@/db/queries/notifications");
+const { DEFAULT_NOTIFICATION_PREFS, listNotifications, markRead, markUnread, setNotificationPrefs, snooze, unreadCount } = await import("@/db/queries/notifications");
 const { runDailyDigest, runInstantMails } = await import("@/lib/digest");
 
 const run = `n${Date.now().toString(36)}`;
@@ -55,6 +55,31 @@ describe("notifications", () => {
 
     await markRead(ids.ws, anna);
     expect(await unreadCount(ids.ws, anna)).toBe(0);
+  });
+});
+
+describe("inbox: unread again, remind later, muted kinds (Sprint 11e)", () => {
+  it("marks unread, hides a reminder until its time, drops muted kinds on insert", async () => {
+    await markRead(ids.ws, cleo);
+    await createTicket(asAnna(), { projectId, title: "für Cleo", assigneeId: cleo });
+    const [n] = await listNotifications(ids.ws, cleo);
+    await markRead(ids.ws, cleo);
+    await markUnread(ids.ws, cleo, [n!.id]);
+    expect(await unreadCount(ids.ws, cleo)).toBe(1);
+
+    await snooze(ids.ws, cleo, [n!.id], new Date(Date.now() + 3600_000));
+    expect(await unreadCount(ids.ws, cleo)).toBe(0);
+    expect((await listNotifications(ids.ws, cleo)).some((x) => x.id === n!.id)).toBe(false);
+    await snooze(ids.ws, cleo, [n!.id], new Date(Date.now() - 1000));
+    expect((await listNotifications(ids.ws, cleo)).find((x) => x.id === n!.id)?.readAt).toBeNull();
+
+    await setNotificationPrefs(ids.ws, cleo, { ...DEFAULT_NOTIFICATION_PREFS, muted: ["assigned"] });
+    const before = (await listNotifications(ids.ws, cleo)).length;
+    await createTicket(asAnna(), { projectId, title: "stumm", assigneeId: cleo });
+    expect((await listNotifications(ids.ws, cleo)).length).toBe(before);
+    await setNotificationPrefs(ids.ws, cleo, DEFAULT_NOTIFICATION_PREFS);
+    await createTicket(asAnna(), { projectId, title: "wieder laut", assigneeId: cleo });
+    expect((await listNotifications(ids.ws, cleo)).length).toBe(before + 1);
   });
 });
 

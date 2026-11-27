@@ -19,6 +19,7 @@ import deMembers from "./de/members";
 import deExplorer from "./de/explorer";
 import deDashboard from "./de/dashboard";
 import deInbox from "./de/inbox";
+import deInboxTools from "./de/inboxTools";
 import deNotifications from "./de/notifications";
 import deCommand from "./de/command";
 import deHelp from "./de/help";
@@ -83,6 +84,7 @@ export const de = {
   explorer: deExplorer,
   dashboard: deDashboard,
   inbox: deInbox,
+  inboxTools: deInboxTools,
   notifications: deNotifications,
   command: deCommand,
   help: deHelp,

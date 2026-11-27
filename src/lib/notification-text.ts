@@ -15,6 +15,8 @@ export function describeNotification(l: NotificationLine, t: NotificationMessage
       return t.notifications.assigned(who, what);
     case "mention":
       return t.notifications.mention(who, what);
+    case "reply":
+      return t.notifications.reply(who, what);
     case "status":
       return t.notifications.status(who, what, String(l.payload.to ?? ""));
     case "due_tomorrow":

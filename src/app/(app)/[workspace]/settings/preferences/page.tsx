@@ -48,7 +48,7 @@ export default async function PreferencesPage({ params }: Props) {
       </section>
       <section id="notifications" aria-labelledby="notifications-heading" className="flex scroll-mt-4 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 md:p-6">
         <h2 id="notifications-heading" className="text-lg font-semibold">{t.preferences.notifications}</h2>
-        <NotificationsForm workspaceId={ctx.workspace.id} prefs={{ email: notify.email, desktop: notify.desktop, quietStart: notify.quietStart, quietEnd: notify.quietEnd }} />
+        <NotificationsForm workspaceId={ctx.workspace.id} prefs={{ email: notify.email, desktop: notify.desktop, quietStart: notify.quietStart, quietEnd: notify.quietEnd, muted: notify.muted }} />
       </section>
     </div>
   );
