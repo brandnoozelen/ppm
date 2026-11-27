@@ -21,6 +21,10 @@ function inline(nodes: Inline[]): ReactNode[] {
         return <strong key={i}>{inline(n.c)}</strong>;
       case "em":
         return <em key={i}>{inline(n.c)}</em>;
+      case "u":
+        return <u key={i}>{inline(n.c)}</u>;
+      case "del":
+        return <del key={i}>{inline(n.c)}</del>;
       case "code":
         return <code key={i} className="rounded bg-bg px-1 py-0.5 font-mono text-[0.9em]">{n.v}</code>;
       case "link":
@@ -47,6 +51,11 @@ export function Markdown({ source, className }: { source: string; className?: st
         switch (b.t) {
           case "p":
             return <p key={i}>{inline(b.c)}</p>;
+          case "h": {
+            // Headings inside a task stay below the window's own heading levels.
+            const Tag = b.level === 1 ? "h3" : b.level === 2 ? "h4" : "h5";
+            return <Tag key={i} className={cn("font-semibold", b.level === 1 ? "text-base" : "text-sm")}>{inline(b.c)}</Tag>;
+          }
           case "ul":
             return (
               <ul key={i} className="ml-5 list-disc">

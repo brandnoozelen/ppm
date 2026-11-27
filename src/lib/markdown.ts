@@ -1,17 +1,21 @@
-// Light Markdown (KONZEPT §2.3): **bold**, *italic*/_italic_, `code`, ```code blocks```,
-// - / * lists, 1. lists, [links](https://…), bare URLs and @[Name](userId) mentions.
+// Light Markdown (KONZEPT §2.3): **bold**, *italic*/_italic_, ++underline++, ~~strike~~, `code`,
+// ```code blocks```, # headings (1–3), - / * lists, 1. lists, [links](https://…), bare URLs and
+// @[Name](userId) mentions. The toolbar (src/lib/format-text.ts) writes the same syntax.
 // Produces a small AST – rendering never uses raw HTML, so user text cannot inject markup.
 
 export type Inline =
   | { t: "text"; v: string }
   | { t: "strong"; c: Inline[] }
   | { t: "em"; c: Inline[] }
+  | { t: "u"; c: Inline[] }
+  | { t: "del"; c: Inline[] }
   | { t: "code"; v: string }
   | { t: "link"; href: string; c: Inline[] }
   | { t: "mention"; userId: string; name: string };
 
 export type Block =
   | { t: "p"; c: Inline[] }
+  | { t: "h"; level: 1 | 2 | 3; c: Inline[] }
   | { t: "ul"; items: Inline[][] }
   | { t: "ol"; items: Inline[][] }
   | { t: "pre"; v: string };
@@ -43,6 +47,12 @@ export function parseInline(src: string): Inline[] {
     } else if ((m = rest.match(/^\[([^\]\n]+)\]\(([^)\s]+)\)/)) && isSafeUrl(m[2]!)) {
       flush();
       out.push({ t: "link", href: m[2]!, c: parseInline(m[1]!) });
+    } else if ((m = rest.match(/^~~(?=\S)([^\n]*?\S)~~/))) {
+      flush();
+      out.push({ t: "del", c: parseInline(m[1]!) });
+    } else if ((m = rest.match(/^\+\+(?=\S)([^\n]*?\S)\+\+/))) {
+      flush();
+      out.push({ t: "u", c: parseInline(m[1]!) });
     } else if ((m = rest.match(/^\*\*(?=\S)([^\n]*?\S)\*\*/))) {
       flush();
       out.push({ t: "strong", c: parseInline(m[1]!) });
@@ -79,6 +89,12 @@ export function parseMarkdown(src: string): Block[] {
       i++;
       while (i < lines.length && !lines[i]!.trim().startsWith("```")) code.push(lines[i++]!);
       blocks.push({ t: "pre", v: code.join("\n") });
+      continue;
+    }
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) {
+      endPara();
+      blocks.push({ t: "h", level: heading[1]!.length as 1 | 2 | 3, c: parseInline(heading[2]!) });
       continue;
     }
     const bullet = line.match(/^\s*[-*]\s+(.*)$/);

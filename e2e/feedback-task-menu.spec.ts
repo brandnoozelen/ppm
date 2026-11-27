@@ -74,3 +74,40 @@ test("task menu: duplicate, move to another space with its subtask, delete", asy
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "VT-2 öffnen: Mitnehmen" }).or(page.getByRole("button", { name: "1 Unteraufgabe von VT-1" }))).toBeVisible();
 });
+
+test("formatting toolbar: description and comment get bold, strike-through and a heading", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `eva@${uniqueDomain("format")}`, "Format GmbH");
+  await page.goto(`${path}/p/MKT?t=MKT-2`);
+  const task = page.getByRole("dialog");
+  await waitForHydration(task.getByRole("button", { name: /Beschreibung/ }).first());
+  await task.getByRole("button", { name: /Beschreibung/ }).first().click();
+  const description = task.getByRole("textbox", { name: "Beschreibung" });
+  await description.fill("Wichtig");
+  await description.press("ControlOrMeta+a");
+  // The toolbar keeps the field open and the selection in place.
+  await task.getByRole("toolbar", { name: "Formatierung" }).first().getByRole("button", { name: /^Fett/ }).click();
+  await expect(description).toHaveValue("**Wichtig**");
+  // To the end of the text ("End" does not move the caret in a macOS text field).
+  const toEnd = (el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length);
+  await description.evaluate(toEnd);
+  await description.press("Enter");
+  await description.pressSequentially("Plan");
+  await task.getByRole("toolbar", { name: "Formatierung" }).first().getByRole("button", { name: "Überschrift" }).click();
+  await expect(description).toHaveValue("**Wichtig**\n## Plan");
+  await description.blur();
+  await expect(task.locator("strong", { hasText: "Wichtig" })).toBeVisible();
+  await expect(task.getByRole("heading", { name: "Plan" })).toBeVisible();
+  await shot(page, "format-description");
+
+  // A comment with Ctrl/⌘ + B and the strike-through button.
+  const comment = task.getByRole("combobox", { name: /Kommentar/ });
+  await comment.fill("alt");
+  await comment.press("ControlOrMeta+a");
+  await task.getByRole("toolbar", { name: "Formatierung" }).last().getByRole("button", { name: "Durchgestrichen" }).click();
+  await expect(comment).toHaveValue("~~alt~~");
+  await comment.evaluate(toEnd);
+  await comment.pressSequentially(" neu");
+  await comment.press("ControlOrMeta+Enter");
+  await expect(task.locator("del", { hasText: "alt" })).toBeVisible();
+});
