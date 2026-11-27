@@ -59,3 +59,19 @@ describe("mentionedUserIds", () => {
     expect(mentionedUserIds("@[A](u1) und @[B](u2) und nochmal @[A](u1)")).toEqual(["u1", "u2"]);
   });
 });
+
+describe("toolbar formats (Sprint 11d)", () => {
+  it("underline, strike and headings", () => {
+    expect(parseInline("++unter++ und ~~weg~~")).toEqual([
+      { t: "u", c: [{ t: "text", v: "unter" }] },
+      { t: "text", v: " und " },
+      { t: "del", c: [{ t: "text", v: "weg" }] },
+    ]);
+    expect(parseMarkdown("# Titel\n## Unter\nText\n#### kein Titel")).toEqual([
+      { t: "h", level: 1, c: [{ t: "text", v: "Titel" }] },
+      { t: "h", level: 2, c: [{ t: "text", v: "Unter" }] },
+      { t: "p", c: [{ t: "text", v: "Text\n#### kein Titel" }] },
+    ]);
+    expect(parseInline("a ++ b ++ c")).toEqual([{ t: "text", v: "a ++ b ++ c" }]);
+  });
+});

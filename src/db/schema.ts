@@ -387,7 +387,7 @@ export const label = pgTable(
 // ---------------------------------------------------------------------------
 
 /** Hierarchy like Jira – rules in src/lib/ticket-hierarchy.ts and the trigger enforce_ticket_hierarchy. */
-export const ticketType = pgEnum("ticket_type", ["epic", "story", "task", "subtask"]);
+export const ticketType = pgEnum("ticket_type", ["epic", "story", "task", "subtask", "milestone"]);
 
 export const ticket = pgTable(
   "ticket",
@@ -412,6 +412,8 @@ export const ticket = pgTable(
     priority: smallint().notNull().default(0),
     assigneeId: text().references(() => user.id, { onDelete: "set null" }),
     dueAt: timestamp({ withTimezone: true }),
+    /** Time of day for the due date, "HH:MM" Berlin time (feedback 2026-11-27, Sprint 11d); null = all day. */
+    dueTime: varchar({ length: 5 }),
     /** Start day (date-only like dueAt, UTC midnight); never after dueAt. */
     startAt: timestamp({ withTimezone: true }),
     /**
@@ -457,6 +459,8 @@ export const ticket = pgTable(
     index().on(t.assigneeId, t.dueAt),
     index().on(t.parentId),
     check("ticket_parent_not_self", sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
+    // Format only: the ClickUp sync may clear the date without knowing the time (the UI ignores a time without date).
+    check("ticket_due_time", sql`${t.dueTime} IS NULL OR ${t.dueTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
     check("ticket_start_not_after_due", sql`${t.startAt} IS NULL OR ${t.dueAt} IS NULL OR ${t.startAt} <= ${t.dueAt}`),
     index("ticket_search_idx").using("gin", t.search),
   ],

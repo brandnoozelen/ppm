@@ -159,6 +159,7 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         extraAssigneeIds: input.extraAssigneeIds ?? [],
         startDate: input.startDate ?? null,
         dueDate: input.dueDate ?? null,
+        dueTime: null,
         sort: keyBetween(null, firstSort),
         createdAt: now,
         updatedAt: now,

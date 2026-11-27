@@ -1,6 +1,6 @@
 // Ticket hierarchy (epic → story/task → subtask): type names and the detail sections.
 export default {
-  types: { epic: "Epic", story: "Story", task: "Aufgabe", subtask: "Unteraufgabe" },
+  types: { epic: "Epic", story: "Story", task: "Aufgabe", subtask: "Unteraufgabe", milestone: "Meilenstein" },
   type: "Typ",
   typeOf: (type: string) => `Typ: ${type}`,
   parent: "Übergeordnet",

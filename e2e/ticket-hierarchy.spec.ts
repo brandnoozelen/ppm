@@ -22,7 +22,7 @@ test("hierarchy: task → subtasks, checklist item becomes a subtask, a task bec
   await taskRow.getByRole("button", { name: "MKT-6 öffnen: Launch vorbereiten" }).click();
   const type = detail(page).getByLabel("Typ", { exact: true });
   await expect(type).toHaveValue("task");
-  await expect(type.locator("option")).toHaveText(["Aufgabe", "Unteraufgabe"]);
+  await expect(type.locator("option")).toHaveText(["Aufgabe", "Unteraufgabe", "Meilenstein"]);
 
   // 2. A subtask under it; the subtask links back to its parent at the top.
   const subtasks = detail(page).getByRole("region", { name: "Unteraufgaben" });

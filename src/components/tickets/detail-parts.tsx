@@ -5,6 +5,7 @@ import type { CommentRow } from "@/db/queries/ticket-parts";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Close, OpenOut, Plus } from "@/components/ui/icons";
+import { FormatBar, handleFormatKey } from "./format-bar";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -33,6 +34,7 @@ export function DescriptionField({ value, onSave }: { value: string; onSave: (v:
   const t = useT(MESSAGES);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
+  const area = useRef<HTMLTextAreaElement>(null);
   const commit = () => {
     setEditing(false);
     if (draft !== value) onSave(draft);
@@ -44,16 +46,24 @@ export function DescriptionField({ value, onSave }: { value: string; onSave: (v:
         {editing ? <span className={cn("text-xs tabular-nums", draft.length > MAX_DESCRIPTION * 0.9 ? "text-prio-high-ink" : "text-muted")}>{draft.length}/{MAX_DESCRIPTION}</span> : null}
       </div>
       {editing ? (
-        <>
+        // Saved when the focus leaves field and toolbar together (the toolbar keeps the field open).
+        <div
+          className="flex flex-col gap-1"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit();
+          }}
+        >
+          <FormatBar area={area} value={draft} onChange={setDraft} />
           <textarea
+            ref={area}
             aria-labelledby="desc-label"
             aria-label={t.detail.description}
             autoFocus
             value={draft}
             maxLength={MAX_DESCRIPTION}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
             onKeyDown={(e) => {
+              if (handleFormatKey(e, draft, setDraft)) return;
               if (e.key === "Escape") {
                 e.stopPropagation();
                 commit();
@@ -63,7 +73,7 @@ export function DescriptionField({ value, onSave }: { value: string; onSave: (v:
             className="field-sizing-content min-h-28 resize-y rounded-[var(--radius-field)] border border-accent bg-content p-2 text-sm placeholder:text-muted"
           />
           <p className="text-xs text-muted">{t.detail.markdownHint}</p>
-        </>
+        </div>
       ) : (
         <button
           type="button"
@@ -313,6 +323,7 @@ export function CommentComposer({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (handleFormatKey(e, body, setBody)) return;
     if (open) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -354,6 +365,7 @@ export function CommentComposer({
   return (
     <div className="relative flex flex-col gap-1 rounded-[var(--radius-field)] border border-border bg-content p-2 focus-within:border-accent">
       <label htmlFor={`${listId}-input`} className="sr-only">{t.detail.commentLabel}</label>
+      <FormatBar area={area} value={body} onChange={setBody} />
       <textarea
         ref={area}
         id={`${listId}-input`}

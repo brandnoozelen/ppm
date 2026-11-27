@@ -3,6 +3,7 @@ export default {
   priorityOf: (ticket: string, p: string) => `Priorität von ${ticket}: ${p}`,
   assigneeOf: (ticket: string, name: string) => `Zuständig für ${ticket}: ${name}`,
   dueOf: (ticket: string) => `Fälligkeit von ${ticket}`,
+  dueTimeOf: (ticket: string) => `Uhrzeit von ${ticket}`,
   startOf: (ticket: string) => `Start von ${ticket}`,
   start: "Start",
   extraAssignees: "Weitere Personen",

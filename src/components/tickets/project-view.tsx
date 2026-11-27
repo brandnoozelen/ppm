@@ -281,6 +281,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
       onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
       onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
       onNavigate={navigate}
+      onClose={close}
+      onOpenKey={(k) => setParams({ t: k }, "replace")}
       onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
     />
   ) : null;
@@ -294,7 +296,6 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
       "inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-badge)] px-2.5 text-[13px] whitespace-nowrap",
       active ? "bg-accent-soft font-medium text-accent-strong" : "text-secondary hover:bg-hover hover:text-text",
     );
-  const selectInChip = "h-7 cursor-pointer rounded-[var(--radius-badge)] bg-transparent px-1 font-medium text-text";
 
   return (
     <ProjectInfoProvider value={providerValue}>
@@ -384,21 +385,15 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             </button>
             {view === "list" ? (
               <>
-                <label className={cn(chip(groupBy !== "status"), "pr-1")}>
-                  {t.list.groupBy}
-                  <select value={groupBy} onChange={(e) => setParams({ group: e.target.value === "status" ? null : e.target.value })} className={selectInChip}>
-                    {GROUPS.map((g) => <option key={g} value={g}>{t.list.groups[g]}</option>)}
-                  </select>
-                </label>
-                <label className={cn(chip(sortBy !== "manual"), "pr-1")}>
-                  {t.list.sortBy}
-                  <select value={sortValue} onChange={(e) => setParams({ sort: e.target.value === "manual" ? null : e.target.value })} className={selectInChip}>
-                    {SORTS.map((s) => <option key={s} value={s}>{t.list.sorts[s]}</option>)}
-                    {info.fields.filter((f) => f.type !== "checkbox").map((f) => <option key={f.id} value={`f.${f.id}`}>{t.list.sortByField(f.name)}</option>)}
-                  </select>
-                </label>
                 <ListOptions
                   chip={chip}
+                  groups={GROUPS}
+                  groupBy={groupBy}
+                  onGroupBy={(g) => setParams({ group: g === "status" ? null : g })}
+                  sorts={SORTS}
+                  sortValue={sortValue}
+                  sortFields={info.fields.filter((f) => f.type !== "checkbox")}
+                  onSort={(v) => setParams({ sort: v === "manual" ? null : v })}
                   showDone={showDone}
                   onShowDone={(on) => setParams({ done: on ? "1" : null })}
                   showSubtasks={showSubtasks}

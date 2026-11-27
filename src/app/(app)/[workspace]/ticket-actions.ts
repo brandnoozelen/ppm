@@ -16,6 +16,8 @@ import {
   type SubtaskRow,
 } from "@/db/queries/ticket-parts";
 import { hasRole, requireMember } from "@/lib/authz";
+import { listProjectsBasic } from "@/db/queries/projects";
+import { listStructure } from "@/db/queries/lists";
 import { MAX_COMMENT } from "@/lib/limits";
 import { getT } from "@/lib/i18n/server";
 import { labelSchema, ticketTitleSchema } from "@/lib/validation/ticket";
@@ -153,6 +155,30 @@ export async function deleteCommentAction(input: { workspaceId: string; commentI
   try {
     await deleteComment({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.commentId, hasRole(ctx, "admin"));
     return { ok: true, data: null };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export type MoveTarget = { id: string; name: string; key: string; lists: Array<{ id: string; name: string; folder: string | null }> };
+
+/** Spaces (shared, not archived) and their lists for "In anderen Space verschieben" (Sprint 11d). */
+export async function moveTargetsAction(input: { workspaceId: string }): Promise<ActionResult<MoveTarget[]>> {
+  try {
+    const ctx = await requireMember({ workspaceId: z.uuid().parse(input.workspaceId) });
+    const [projects, structure] = await Promise.all([listProjectsBasic(ctx.workspace.id), listStructure(ctx.workspace.id)]);
+    const folderName = new Map(structure.folders.map((f) => [f.id, f.name]));
+    return {
+      ok: true,
+      data: projects
+        .filter((p) => !p.archived)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          key: p.key,
+          lists: structure.lists.filter((l) => l.projectId === p.id).map((l) => ({ id: l.id, name: l.name, folder: l.folderId ? (folderName.get(l.folderId) ?? null) : null })),
+        })),
+    };
   } catch (e) {
     return fail(e);
   }

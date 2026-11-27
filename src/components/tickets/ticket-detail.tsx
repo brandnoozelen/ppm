@@ -24,6 +24,7 @@ import { TypeIcon } from "./type-icon";
 import { Attachments } from "./attachments";
 import { Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields, ParentLink } from "./hierarchy-parts";
+import { TicketMenu } from "./ticket-menu";
 import { ExtraAssignees } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
@@ -50,6 +51,10 @@ type Props = {
   onPatch: (patch: TicketPatch) => void;
   onNavigate: (direction: 1 | -1) => void;
   onLabelCreated: (label: LabelRow) => void;
+  /** Closes the task window ("…" → move or delete). Without it there is no "…" menu. */
+  onClose?: () => void;
+  /** Opens a task of this space by its key (e.g. a copy that is not in the list yet). */
+  onOpenKey?: (key: string) => void;
   /** Big centered window: content left, comments/activity/files right (from lg on). */
   wide?: boolean;
   /**
@@ -84,7 +89,7 @@ function useDraft(initial: string, save: (value: string) => void) {
   return { draft, setDraft, commit };
 }
 
-export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, wide = false, scopedShortcuts = false }: Props) {
+export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, onClose, onOpenKey, wide = false, scopedShortcuts = false }: Props) {
   const t = useT(MESSAGES);
   const { project, workspaceId, statuses, lists, spaceFolders } = useProjectInfo();
   const key = `${project.key}-${ticket.number}`;
@@ -199,6 +204,11 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
             <span className="font-mono text-sm text-muted">{key}</span>
             <TypeIcon type={ticket.type} withLabel className="text-xs" />
             <ParentLink ticket={ticket} tickets={tickets} onOpen={onOpen} />
+            {onClose && onOpenKey ? (
+              <span className="ml-auto">
+                <TicketMenu ticket={ticket} ticketKey={key} onOpenKey={onOpenKey} onClose={onClose} />
+              </span>
+            ) : null}
           </div>
           {parts.data?.source ? <TicketSourceLine source={parts.data.source} /> : null}
           <label htmlFor="ticket-title" className="sr-only">{t.detail.title}</label>
@@ -268,6 +278,19 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
               }}
               className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueDate && "text-muted", dueUrgent && "font-medium text-prio-urgent-ink")}
             />
+            {/* Time of day (feedback 2026-11-27, Sprint 11d): only with a date; empty = all day. */}
+            {ticket.dueDate ? (
+              <input
+                type="time"
+                value={ticket.dueTime ?? ""}
+                aria-label={t.ticket.dueTimeOf(key)}
+                onChange={(e) => {
+                  const next = e.target.value || null;
+                  if (next !== ticket.dueTime) onPatch({ dueTime: next });
+                }}
+                className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueTime && "text-muted")}
+              />
+            ) : null}
             {ticket.dueDate ? (
               <span className={cn("text-xs", dueUrgent ? "text-prio-urgent-ink" : "text-muted")}>
                 {overdue ? <span className="sr-only">{t.list.due.overdue}: </span> : null}
@@ -292,7 +315,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         <ChildTickets ticket={ticket} tickets={tickets} onOpen={onOpen} onCreate={onCreateChild} />
 
         {parts.data ? (
-          <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task"} />
+          <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task" || ticket.type === "milestone"} />
         ) : parts.isError ? (
           <p className="text-xs text-prio-urgent-ink">{t.detail.activityError}</p>
         ) : (

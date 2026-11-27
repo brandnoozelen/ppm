@@ -53,3 +53,12 @@ describe("due dates", () => {
     expect(timestampToDueDate(null)).toBeNull();
   });
 });
+
+describe("due time", () => {
+  it.each(["09:30", "23:59", null])("accepts %j", (v) => {
+    expect(ticketPatchSchema.safeParse({ dueTime: v }).success).toBe(true);
+  });
+  it.each(["9:30", "24:00", "12:60", "12:00:00"])("rejects %j", (v) => {
+    expect(ticketPatchSchema.safeParse({ dueTime: v }).success).toBe(false);
+  });
+});

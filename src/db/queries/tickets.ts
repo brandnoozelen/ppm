@@ -32,6 +32,8 @@ export type TicketRow = {
   extraAssigneeIds: string[];
   startDate: string | null;
   dueDate: string | null;
+  /** "HH:MM" on the due date (Berlin time); null = all day. */
+  dueTime: string | null;
   sort: string;
   createdAt: string;
   updatedAt: string;
@@ -64,6 +66,7 @@ export type TicketErrorCode =
   | "too_many_assignees"
   | "invalid_list"
   | "invalid_timing"
+  | "same_space"
   | HierarchyProblem;
 
 export class TicketError extends Error {
@@ -117,6 +120,7 @@ function selectTickets(executor: Tx | typeof db) {
       extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
       startAt: ticket.startAt,
       dueAt: ticket.dueAt,
+      dueTime: ticket.dueTime,
       sort: ticket.sort,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
@@ -154,6 +158,7 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     extraAssigneeIds: r.extraAssigneeIds,
     startDate: timestampToDueDate(r.startAt),
     dueDate: timestampToDueDate(r.dueAt),
+    dueTime: r.dueTime,
     sort: r.sort,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -214,6 +219,88 @@ export async function deleteTicket(actor: Actor, ticketId: string): Promise<{ ke
     await tx.delete(ticket).where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)));
     return { key: `${cur.key}-${cur.number}` };
   });
+}
+
+/**
+ * Moves a task with its subtasks into another space ("…" → Verschieben, feedback 2026-11-27, Sprint 11d).
+ * Each moved task gets the next number there (MKT-5 → IT-12, the activity keeps the old key); the
+ * status carries over by name, else by kind (open/active/done), else the space's first open status.
+ * A subtask moved on its own becomes a task there. Key dates (timings) do not cross spaces: links to
+ * and from the moved tasks are removed. Comments, attachments, checklist, tags and fields stay.
+ */
+export async function moveTicketToProject(actor: Actor, ticketId: string, projectId: string, listId: string | null = null): Promise<TicketRow> {
+  return withHierarchyErrors(() =>
+    db.transaction(async (tx) => {
+      const [cur] = await tx
+        .select({ id: ticket.id, projectId: ticket.projectId, number: ticket.number, type: ticket.type, parentId: ticket.parentId, statusId: ticket.statusId, assigneeId: ticket.assigneeId, key: project.key, owner: project.ownerUserId })
+        .from(ticket)
+        .innerJoin(project, eq(project.id, ticket.projectId))
+        .where(and(eq(ticket.id, ticketId), eq(ticket.workspaceId, actor.workspaceId)))
+        .for("update", { of: ticket })
+        .limit(1);
+      if (!cur || !ownerAllows(cur.owner, actor.userId)) throw new TicketError("not_found");
+      const [target] = await tx
+        .select({ id: project.id, key: project.key, archivedAt: project.archivedAt, owner: project.ownerUserId })
+        .from(project)
+        .where(and(eq(project.id, projectId), eq(project.workspaceId, actor.workspaceId)))
+        .limit(1);
+      if (!target || !ownerAllows(target.owner, actor.userId)) throw new TicketError("not_found");
+      if (target.archivedAt) throw new TicketError("project_archived");
+      if (target.id === cur.projectId) throw new TicketError("same_space");
+      if (listId && !(await listInSpace(tx, actor.workspaceId, target.id, listId))) throw new TicketError("invalid_list");
+
+      const children = await tx
+        .select({ id: ticket.id, number: ticket.number, statusId: ticket.statusId, assigneeId: ticket.assigneeId })
+        .from(ticket)
+        .where(and(eq(ticket.parentId, cur.id), eq(ticket.workspaceId, actor.workspaceId)));
+      const moving = [cur, ...children];
+      const ids = moving.map((x) => x.id);
+      // A personal list only holds its owner's tasks (ADR 023).
+      if (target.owner) {
+        const extras = await tx.select({ userId: ticketAssignee.userId }).from(ticketAssignee).where(inArray(ticketAssignee.ticketId, ids));
+        assertPersonalPeople(target.owner, [...moving.map((x) => x.assigneeId), ...extras.map((e) => e.userId)]);
+      }
+
+      const fromStatuses = await tx.select({ id: status.id, name: status.name, category: status.category }).from(status).where(eq(status.projectId, cur.projectId));
+      const toStatuses = await tx
+        .select({ id: status.id, name: status.name, category: status.category })
+        .from(status)
+        .where(eq(status.projectId, target.id))
+        .orderBy(sql`case when ${status.category} = 'open' then 0 else 1 end`, asc(status.sort));
+      if (toStatuses.length === 0) throw new TicketError("invalid_status");
+      const mapStatus = (statusId: string) => {
+        const from = fromStatuses.find((x) => x.id === statusId);
+        return (
+          toStatuses.find((x) => from && x.name.toLocaleLowerCase("de") === from.name.toLocaleLowerCase("de")) ??
+          toStatuses.find((x) => from && x.category === from.category) ??
+          toStatuses[0]!
+        );
+      };
+
+      // Timings stay inside a space: drop the links that would cross over.
+      await tx.update(ticket).set({ timingAnchorId: null }).where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.timingAnchorId, ids)));
+      await tx.update(ticket).set({ timingAnchorId: null }).where(inArray(ticket.id, ids));
+
+      const [top] = await tx.select({ sort: ticket.sort }).from(ticket).where(eq(ticket.projectId, target.id)).orderBy(asc(ticket.sort)).limit(1);
+      for (const [i, x] of moving.entries()) {
+        const st = mapStatus(x.statusId);
+        const number = await nextTicketNumber(tx, target.id);
+        const main = i === 0;
+        await tx
+          .update(ticket)
+          .set({
+            projectId: target.id,
+            number,
+            statusId: st.id,
+            listId,
+            ...(main ? { parentId: null, ...(cur.type === "subtask" ? { type: "task" as const } : {}), sort: keyBetween(null, top?.sort ?? null) } : {}),
+          })
+          .where(eq(ticket.id, x.id));
+        await log(tx, actor, x.id, "space", { from: `${cur.key}-${x.number}`, to: `${target.key}-${number}` });
+      }
+      return (await loadTicket(tx, actor.workspaceId, cur.id))!;
+    }),
+  );
 }
 
 async function loadTicket(executor: Tx | typeof db, workspaceId: string, ticketId: string): Promise<TicketRow | null> {
@@ -466,7 +553,7 @@ export async function convertChecklistItem(actor: Actor, checklistItemId: string
         .for("update")
         .limit(1);
       if (!parent) throw new TicketError("not_found");
-      if (parent.type !== "story" && parent.type !== "task") throw new TicketError("checklist_needs_story_or_task");
+      if (parent.type !== "story" && parent.type !== "task" && parent.type !== "milestone") throw new TicketError("checklist_needs_story_or_task");
       const owner = (await projectOwner(tx, actor.workspaceId, parent.projectId)) ?? null;
       if (!ownerAllows(owner, actor.userId)) throw new TicketError("not_found");
 
@@ -643,6 +730,12 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
     if (patch.dueDate !== undefined && patch.dueDate !== timestampToDueDate(current.dueAt)) {
       set.dueAt = dueDateToTimestamp(patch.dueDate);
       await log(tx, actor, ticketId, "due", { from: timestampToDueDate(current.dueAt), to: patch.dueDate });
+    }
+    // The time belongs to a due date: without a date there is no time.
+    const nextTime = nextDue === null ? null : patch.dueTime !== undefined ? patch.dueTime : current.dueTime;
+    if (nextTime !== current.dueTime) {
+      set.dueTime = nextTime;
+      if (patch.dueTime !== undefined) await log(tx, actor, ticketId, "due_time", { from: current.dueTime, to: nextTime });
     }
 
     // Type and parent are checked together: the final state must follow the hierarchy rules

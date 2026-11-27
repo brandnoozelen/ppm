@@ -1,14 +1,15 @@
-// Ticket hierarchy like Jira (same rules in emuchat): epic → story/task → subtask.
+// Ticket hierarchy like Jira (same rules in emuchat): epic → story/task → subtask. A milestone
+// (feedback 2026-11-27, Sprint 11d, as in ClickUp) follows the rules of a task.
 // Pure and shared by client and server; the database enforces the same rules in the trigger
 // `enforce_ticket_hierarchy` (drizzle/0015_ticket_hierarchy_rules.sql) as a second line of defence.
 
-export const TICKET_TYPES = ["epic", "story", "task", "subtask"] as const;
+export const TICKET_TYPES = ["epic", "story", "task", "subtask", "milestone"] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
 
 export const DEFAULT_TICKET_TYPE: TicketType = "task";
 
 /** Types offered in the pickers (feedback 2026-11-27): epics and stories stay valid and readable, but are not offered. */
-export const PICKABLE_TYPES: readonly TicketType[] = ["task", "subtask"];
+export const PICKABLE_TYPES: readonly TicketType[] = ["task", "subtask", "milestone"];
 
 export const isTicketType = (v: unknown): v is TicketType => typeof v === "string" && (TICKET_TYPES as readonly string[]).includes(v);
 
@@ -23,14 +24,14 @@ export type HierarchyProblem =
 /** Which parent types a ticket of `type` may have (empty: none allowed). */
 export function allowedParentTypes(type: TicketType): readonly TicketType[] {
   if (type === "epic") return [];
-  if (type === "subtask") return ["story", "task"];
+  if (type === "subtask") return ["story", "task", "milestone"];
   return ["epic"];
 }
 
 /** Which child types a ticket of `type` may have. */
 export function allowedChildTypes(type: TicketType): readonly TicketType[] {
-  if (type === "epic") return ["story", "task"];
-  if (type === "story" || type === "task") return ["subtask"];
+  if (type === "epic") return ["story", "task", "milestone"];
+  if (type === "story" || type === "task" || type === "milestone") return ["subtask"];
   return [];
 }
 
@@ -41,7 +42,7 @@ export function parentProblem(type: TicketType, parentType: TicketType | null): 
   if (type === "epic") return parentType === null ? null : "epic_no_parent";
   if (type === "subtask") {
     if (parentType === null) return "subtask_needs_parent";
-    return parentType === "story" || parentType === "task" ? null : "parent_must_be_story_or_task";
+    return parentType === "story" || parentType === "task" || parentType === "milestone" ? null : "parent_must_be_story_or_task";
   }
   return parentType === null || parentType === "epic" ? null : "parent_must_be_epic";
 }

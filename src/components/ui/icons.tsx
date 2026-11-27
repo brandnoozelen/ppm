@@ -26,6 +26,7 @@ import {
   List as LList,
   Lock as LLock,
   Menu as LMenu,
+  Milestone as LMilestone,
   MessageSquare,
   MoreHorizontal,
   Maximize2,
@@ -55,7 +56,7 @@ import type { ComponentType } from "react";
 export type IconProps = Omit<LucideProps, "ref">;
 export type Icon = ComponentType<IconProps>;
 
-function icon(Lucide: LucideIcon, name: string): Icon {
+export function icon(Lucide: LucideIcon, name: string): Icon {
   function AppIcon({ size = 16, strokeWidth = 1.75, ...props }: IconProps) {
     return <Lucide size={size} strokeWidth={strokeWidth} aria-hidden={props["aria-label"] ? undefined : true} focusable="false" {...props} />;
   }
@@ -119,3 +120,5 @@ export const IconEpic = icon(Diamond, "IconEpic");
 export const IconStory = icon(SquareStack, "IconStory");
 export const IconTask = icon(Square, "IconTask");
 export const IconSubtask = icon(LCheckSquare, "IconSubtask");
+/** Milestone (Sprint 11d), like ClickUp's milestone task type. */
+export const IconMilestone = icon(LMilestone, "IconMilestone");

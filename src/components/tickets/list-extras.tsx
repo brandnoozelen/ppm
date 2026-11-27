@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { ColumnMenuProps } from "./column-menu";
 import type { ListColumn } from "./list-columns";
+import type { GroupBy, SortBy } from "./list-model";
 import deList from "@/lib/i18n/de/list";
 import deProject from "@/lib/i18n/de/project";
 
@@ -63,6 +64,15 @@ export function AddTicketRow({ statusName, colSpan, onCreate, label, placeholder
 /** Toolbar switches of the list as borderless chips: done tickets, subtasks, columns. */
 export function ListOptions(props: {
   chip: (active: boolean) => string;
+  /** "Gruppieren" and "Sortieren" (moved here from the space page to keep its JS within budget). */
+  groups: readonly GroupBy[];
+  groupBy: GroupBy;
+  onGroupBy: (group: string) => void;
+  sorts: readonly SortBy[];
+  /** Sort key or "f.<field id>". */
+  sortValue: string;
+  sortFields: FieldDef[];
+  onSort: (value: string) => void;
   showDone: boolean;
   onShowDone: (on: boolean) => void;
   showSubtasks: boolean;
@@ -86,8 +96,22 @@ export function ListOptions(props: {
   // menu would reach under the sidebar – open it towards the right there.
   const [alignLeft, setAlignLeft] = useState(false);
   const [open, setOpen] = useState(false);
+  const selectInChip = "h-7 cursor-pointer rounded-[var(--radius-badge)] bg-transparent px-1 font-medium text-text";
   return (
     <>
+      <label className={cn(props.chip(props.groupBy !== "status"), "pr-1")}>
+        {t.list.groupBy}
+        <select value={props.groupBy} onChange={(e) => props.onGroupBy(e.target.value)} className={selectInChip}>
+          {props.groups.map((g) => <option key={g} value={g}>{t.list.groups[g]}</option>)}
+        </select>
+      </label>
+      <label className={cn(props.chip(props.sortValue !== "manual"), "pr-1")}>
+        {t.list.sortBy}
+        <select value={props.sortValue} onChange={(e) => props.onSort(e.target.value)} className={selectInChip}>
+          {props.sorts.map((s) => <option key={s} value={s}>{t.list.sorts[s]}</option>)}
+          {props.sortFields.map((f) => <option key={f.id} value={`f.${f.id}`}>{t.list.sortByField(f.name)}</option>)}
+        </select>
+      </label>
       <label className={cn(props.chip(props.showDone), "cursor-pointer")}>
         <input type="checkbox" checked={props.showDone} onChange={(e) => props.onShowDone(e.target.checked)} className="size-4 accent-[var(--accent)]" />
         {t.list.showDone}
