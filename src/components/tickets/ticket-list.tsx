@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
-import { ChevronDown, ChevronRight, CommentIcon, Grip, Pencil, Plus } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, CommentIcon } from "@/components/ui/icons";
 import { keyForIndex } from "@/lib/fractional";
 import { moveColumn, orderColumns, type ListLayout } from "@/lib/list-layout";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ import type { ListColumn } from "./list-columns";
 import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
 import { AssigneePicker, DueDateInput, PriorityPicker, StatusPicker } from "./pickers";
-import { DueValue, PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
+import { PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
 import { TicketMeta } from "./ticket-meta";
 import { TypeIcon } from "./type-icon";
 import deList from "@/lib/i18n/de/list";
@@ -25,6 +25,9 @@ import deProject from "@/lib/i18n/de/project";
 const MESSAGES = { list: deList, meta: deMeta, project: deProject };
 
 const AddTicketRow = dynamic(() => import("./list-extras").then((m) => m.AddTicketRow));
+const MobileMeta = dynamic(() => import("./list-row-parts").then((m) => m.MobileMeta));
+const RowActions = dynamic(() => import("./list-row-parts").then((m) => m.RowActions));
+const RowGrip = dynamic(() => import("./list-row-parts").then((m) => m.RowGrip));
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));
 const FieldValueCell = dynamic(() => import("./list-field-cells").then((m) => m.FieldValueCell));
 const SumRow = dynamic(() => import("./list-field-cells").then((m) => m.SumRow));
@@ -189,31 +192,16 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                       <td className="py-1 pr-2 pl-1 whitespace-nowrap">
                         {onMove ? (
                           g && !pending ? (
-                            <button
-                              type="button"
-                              draggable
-                              onDragStart={(e) => {
-                                e.dataTransfer.effectAllowed = "move";
-                                e.dataTransfer.setData("text/plain", key);
-                                const row = e.currentTarget.closest("tr");
-                                if (row) e.dataTransfer.setDragImage(row, 16, 20);
-                                setDrag({ id: t.id });
-                              }}
-                              onDragEnd={() => setDrag(null)}
-                              onKeyDown={(e) => {
-                                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-                                e.preventDefault();
+                            <RowGrip
+                              ticketKey={key}
+                              onStart={() => setDrag({ id: t.id })}
+                              onEnd={() => setDrag(null)}
+                              onStep={(by) => {
                                 const list = top(g);
                                 const i = list.findIndex((x) => x.id === t.id);
-                                if (e.key === "ArrowUp" ? i > 0 : i < list.length - 1) moveTo(t, g.key, list, e.key === "ArrowUp" ? i - 1 : i + 1);
+                                if (list[i + by]) moveTo(t, g.key, list, i + by);
                               }}
-                              aria-label={tl.dragHandle(key)}
-                              aria-keyshortcuts="ArrowUp ArrowDown"
-                              title={tl.dragHint}
-                              className="mr-0.5 inline-flex cursor-grab rounded-[var(--radius-badge)] align-middle text-muted opacity-0 group-hover:opacity-100 hover:text-text focus-visible:opacity-100"
-                            >
-                              <Grip size={14} />
-                            </button>
+                            />
                           ) : (
                             <span aria-hidden className="mr-0.5 inline-block w-3.5" />
                           )
@@ -247,39 +235,15 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                             <TypeIcon type={t.type} id={`type-${t.id}`} />
                             <span className={cn("truncate", done ? "text-muted line-through" : isOpen ? "font-semibold" : "font-medium")}>{t.title}</span>
                           </button>
-                          {kids.length > 0 ? (
-                            <button
-                              type="button"
-                              aria-expanded={unfolded}
-                              onClick={() => toggleExpanded(t.id)}
-                              aria-label={tl.subtaskCount(key, kids.length)}
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-badge)] px-1 text-xs text-muted tabular-nums hover:bg-content hover:text-text"
-                            >
-                              {unfolded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                              {kids.length}
-                            </button>
-                          ) : null}
-                          {pending || nested || t.type === "subtask" || !onAddSubtask ? null : (
-                            <button
-                              type="button"
-                              onClick={() => toggleExpanded(t.id, true)}
-                              aria-label={tl.addSubtaskTo(key)}
-                              title={tl.addSubtaskTo(key)}
-                              className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
-                            >
-                              <Plus size={14} />
-                            </button>
-                          )}
                           {pending ? null : (
-                            <button
-                              type="button"
-                              onClick={() => setEditing(`${t.id}:title`)}
-                              aria-label={tl.rename(key)}
-                              title={tl.rename(key)}
-                              className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
-                            >
-                              <Pencil size={14} />
-                            </button>
+                            <RowActions
+                              ticketKey={key}
+                              subtasks={kids.length}
+                              unfolded={unfolded}
+                              canAddSubtask={!nested && t.type !== "subtask" && Boolean(onAddSubtask)}
+                              onToggle={(open) => toggleExpanded(t.id, open)}
+                              onRename={() => setEditing(`${t.id}:title`)}
+                            />
                           )}
                           </>
                           )}
@@ -449,21 +413,6 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
           );
         })}
       </table>
-    </div>
-  );
-}
-
-function MobileMeta({ ticket, today, done }: { ticket: TicketRow; today: string; done: boolean }) {
-  const { statuses, members } = useProjectInfo();
-  const status = statuses.find((x) => x.id === ticket.statusId);
-  const assignee = members.find((m) => m.id === ticket.assigneeId);
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs md:hidden">
-      {status ? <StatusLabel status={status} /> : null}
-      {ticket.priority > 0 ? <PriorityValue value={ticket.priority} /> : null}
-      {assignee ? <PersonValue person={assignee} /> : null}
-      <ExtraAssigneeStack ids={ticket.extraAssigneeIds} />
-      {ticket.dueDate ? <DueValue date={ticket.dueDate} today={today} done={done} /> : null}
     </div>
   );
 }
