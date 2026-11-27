@@ -1,12 +1,13 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { CommentRow } from "@/db/queries/ticket-parts";
+import type { AttachmentRow, CommentRow } from "@/db/queries/ticket-parts";
+import { deleteAttachmentAction } from "@/app/(app)/[workspace]/ticket-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Close, OpenOut, Plus } from "@/components/ui/icons";
 import { FormatBar, handleFormatKey } from "./format-bar";
-import { EmojiInsert, Reactions } from "./comment-extras";
+import { CommentFilePicker, CommentFiles, EmojiInsert, Reactions } from "./comment-extras";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -215,7 +216,7 @@ function SubtaskItem({ subtask, actions, canConvert }: { subtask: Parts["subtask
 // Comments with @mentions
 // ---------------------------------------------------------------------------
 
-export function Comments({ comments, actions }: { comments: CommentRow[]; actions: Actions }) {
+export function Comments({ ticketId, comments, attachments, actions }: { ticketId: string; comments: CommentRow[]; attachments: AttachmentRow[]; actions: Actions }) {
   const t = useT(MESSAGES);
   const { currentUserId } = useProjectInfo();
   return (
@@ -225,16 +226,16 @@ export function Comments({ comments, actions }: { comments: CommentRow[]; action
         {comments
           .filter((c) => !c.parentId)
           .map((c) => (
-            <CommentItem key={c.id} comment={c} mine={c.authorId === currentUserId} actions={actions} replies={comments.filter((r) => r.parentId === c.id)} />
+            <CommentItem key={c.id} ticketId={ticketId} comment={c} mine={c.authorId === currentUserId} actions={actions} attachments={attachments} replies={comments.filter((r) => r.parentId === c.id)} />
           ))}
       </ol>
-      <CommentComposer onSubmit={(body) => actions.addComment.mutate({ body })} pending={actions.addComment.isPending} />
+      <CommentComposer ticketId={ticketId} onSubmit={(body, attachmentIds) => actions.addComment.mutate({ body, attachmentIds })} pending={actions.addComment.isPending} />
     </div>
   );
 }
 
 /** A comment with its reactions and – for a top-level comment – its replies (Sprint 11e). */
-function CommentItem({ comment, mine, actions, replies }: { comment: CommentRow; mine: boolean; actions: Actions; replies?: CommentRow[] }) {
+function CommentItem({ ticketId, comment, mine, actions, attachments, replies }: { ticketId: string; comment: CommentRow; mine: boolean; actions: Actions; attachments: AttachmentRow[]; replies?: CommentRow[] }) {
   const t = useT(MESSAGES);
   const locale = useLocale();
   const { currentUserId } = useProjectInfo();
@@ -262,7 +263,10 @@ function CommentItem({ comment, mine, actions, replies }: { comment: CommentRow;
             }}
           />
         ) : (
-          <Markdown source={comment.body} className="mt-0.5" />
+          <>
+            <Markdown source={comment.body} className="mt-0.5" />
+            <CommentFiles files={attachments.filter((a) => a.commentId === comment.id)} />
+          </>
         )}
         {editing ? null : <Reactions comment={comment} onToggle={(emoji) => actions.reactComment.mutate({ id: comment.id, emoji, userId: currentUserId })} />}
         {!editing ? (
@@ -285,18 +289,19 @@ function CommentItem({ comment, mine, actions, replies }: { comment: CommentRow;
             {replies.length > 0 ? (
               <ol aria-label={t.detail.repliesTo(comment.authorName)} className="flex flex-col gap-3">
                 {replies.map((r) => (
-                  <CommentItem key={r.id} comment={r} mine={r.authorId === currentUserId} actions={actions} />
+                  <CommentItem key={r.id} ticketId={ticketId} comment={r} mine={r.authorId === currentUserId} actions={actions} attachments={attachments} />
                 ))}
               </ol>
             ) : null}
             {replying ? (
               <CommentComposer
+                ticketId={ticketId}
                 autoFocus
                 label={t.detail.replyTo(comment.authorName)}
                 submitLabel={t.detail.reply}
                 onCancel={() => setReplying(false)}
-                onSubmit={(body) => {
-                  actions.addComment.mutate({ body, parentId: comment.id });
+                onSubmit={(body, attachmentIds) => {
+                  actions.addComment.mutate({ body, parentId: comment.id, attachmentIds });
                   setReplying(false);
                 }}
               />
@@ -317,20 +322,25 @@ export function CommentComposer({
   onCancel,
   label,
   autoFocus,
+  ticketId,
 }: {
+  /** With it, files can be attached (not when editing a comment). */
+  ticketId?: string;
   /** Name of the field (default "Kommentar schreiben"). */
   label?: string;
   autoFocus?: boolean;
-  onSubmit: (body: string) => void;
+  onSubmit: (body: string, attachmentIds: string[]) => void;
   pending?: boolean;
   initial?: string;
   submitLabel?: string;
   onCancel?: () => void;
 }) {
   const t = useT(MESSAGES);
-  const { members } = useProjectInfo();
+  const { members, workspaceId } = useProjectInfo();
   // The composer shows "@Name"; picked people are remembered and become tokens on send (src/lib/mentions.ts).
   const [decoded] = useState(() => decodeMentions(initial));
+  // Files uploaded for this comment, linked to it on send (Sprint 11e).
+  const [files, setFiles] = useState<AttachmentRow[]>([]);
   const [body, setBody] = useState(decoded.text);
   const mentions = useRef(decoded.mentions);
   const [query, setQuery] = useState<{ start: number; text: string } | null>(null);
@@ -399,9 +409,10 @@ export function CommentComposer({
   function submit() {
     const t = body.trim();
     if (!t) return;
-    onSubmit(encodeMentions(t, mentions.current));
+    onSubmit(encodeMentions(t, mentions.current), files.map((f) => f.id));
     if (!initial) {
       setBody("");
+      setFiles([]);
       mentions.current = new Map();
     }
   }
@@ -463,6 +474,17 @@ export function CommentComposer({
               el?.focus();
             }}
           />
+          {ticketId && !initial ? (
+            <CommentFilePicker
+              ticketId={ticketId}
+              files={files}
+              onFiles={(added) => setFiles((prev) => [...prev, ...added])}
+              onRemove={(file) => {
+                setFiles((prev) => prev.filter((f) => f.id !== file.id));
+                void deleteAttachmentAction({ workspaceId, attachmentId: file.id });
+              }}
+            />
+          ) : null}
           {t.detail.commentHint}
         </span>
         <div className="flex gap-2">

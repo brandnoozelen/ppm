@@ -126,12 +126,12 @@ export async function deleteAttachmentAction(input: { workspaceId: string; attac
 
 const commentBody = z.string().trim().min(1, "Bitte einen Kommentar eingeben.").max(MAX_COMMENT, `Höchstens ${MAX_COMMENT} Zeichen.`);
 
-export async function createCommentAction(input: { workspaceId: string; ticketId: string; body: string; parentId?: string | null }): Promise<ActionResult<CommentRow>> {
-  const parsed = z.object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: commentBody, parentId: z.uuid().nullish() }).safeParse(input);
+export async function createCommentAction(input: { workspaceId: string; ticketId: string; body: string; parentId?: string | null; attachmentIds?: string[] }): Promise<ActionResult<CommentRow>> {
+  const parsed = z.object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: commentBody, parentId: z.uuid().nullish(), attachmentIds: z.array(z.uuid()).max(10).optional() }).safeParse(input);
   if (!parsed.success) return issue(parsed.error);
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   try {
-    return { ok: true, data: await createComment({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.ticketId, parsed.data.body, parsed.data.parentId ?? null) };
+    return { ok: true, data: await createComment({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.ticketId, parsed.data.body, parsed.data.parentId ?? null, parsed.data.attachmentIds ?? []) };
   } catch (e) {
     return fail(e);
   }

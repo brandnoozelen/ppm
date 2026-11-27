@@ -622,6 +622,8 @@ export const attachment = pgTable(
     uploadedBy: text()
       .notNull()
       .references(() => user.id),
+    /** Sent with this comment (Sprint 11e); the file stays with the task when the comment goes. */
+    commentId: uuid().references(() => comment.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -632,6 +634,7 @@ export const attachment = pgTable(
     check("attachment_bytes_limit", sql`${t.bytes} > 0 AND ${t.bytes} <= ${sql.raw(String(MAX_FILE_BYTES))}`),
     check("attachment_db_bytes_limit", sql`${t.data} IS NULL OR ${t.bytes} <= ${sql.raw(String(MAX_ATTACHMENT_BYTES))}`),
     index().on(t.ticketId),
+    index().on(t.commentId),
   ],
 );
 

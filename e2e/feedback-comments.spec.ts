@@ -47,3 +47,25 @@ test("comments: reply in a thread, react with an emoji, insert an emoji", async 
   await page.getByRole("dialog").getByRole("button", { name: "👍 von dir" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "👍 von dir" })).toHaveCount(0);
 });
+
+test("comments: a file sent with a comment shows under it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `jon@${uniqueDomain("cfiles")}`, "Cfiles GmbH");
+  await page.goto(`${path}/p/MKT?t=MKT-2`);
+  const task = page.getByRole("dialog");
+  const field = task.getByRole("combobox", { name: "Kommentar schreiben" });
+  await waitForHydration(field);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP4z8AAQQxwFgBB0gX7h/C5SAAAAABJRU5ErkJggg==", "base64");
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/attachments") && r.request().method() === "POST" && r.ok()),
+    task.locator('input[type="file"]').first().setInputFiles({ name: "entwurf.png", mimeType: "image/png", buffer: png }),
+  ]);
+  await expect(task.getByText("entwurf.png")).toBeVisible();
+  await field.fill("Hier der Entwurf");
+  await field.press("ControlOrMeta+Enter");
+  const files = task.getByRole("list", { name: "Angehängte Dateien" });
+  await expect(files.getByRole("link", { name: /entwurf\.png/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("dialog").getByRole("list", { name: "Angehängte Dateien" }).getByRole("link", { name: /entwurf\.png/ })).toBeVisible();
+  await shot(page, "comments-file");
+});

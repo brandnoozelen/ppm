@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db/client";
 import { isReaction, REACTIONS } from "@/lib/reactions";
@@ -106,7 +106,7 @@ export async function deleteSubtask(actor: Actor, subtaskId: string) {
 // Attachments
 // ---------------------------------------------------------------------------
 
-export type AttachmentRow = { id: string; key: string; fileName: string; mime: string; bytes: number; width: number | null; height: number | null; createdAt: string; uploadedBy: string };
+export type AttachmentRow = { id: string; key: string; fileName: string; mime: string; bytes: number; width: number | null; height: number | null; createdAt: string; uploadedBy: string; commentId: string | null };
 
 export async function listAttachments(workspaceId: string, ticketId: string, executor: Tx | typeof db = db): Promise<AttachmentRow[]> {
   const rows = await executor
@@ -120,6 +120,7 @@ export async function listAttachments(workspaceId: string, ticketId: string, exe
       height: attachment.height,
       createdAt: attachment.createdAt,
       uploadedBy: attachment.uploadedBy,
+      commentId: attachment.commentId,
     })
     .from(attachment)
     .where(and(eq(attachment.workspaceId, workspaceId), eq(attachment.ticketId, ticketId)))
@@ -301,7 +302,7 @@ async function mentionable(tx: Tx, workspaceId: string, ids: string[], actorId: 
   return rows.map((r) => r.id);
 }
 
-export async function createComment(actor: Actor, ticketId: string, body: string, replyTo: string | null = null): Promise<CommentRow> {
+export async function createComment(actor: Actor, ticketId: string, body: string, replyTo: string | null = null, attachmentIds: string[] = []): Promise<CommentRow> {
   return db.transaction(async (tx) => {
     await ticketInWorkspace(tx, actor, ticketId);
     // A reply hangs on a top-level comment of the same task (a reply to a reply goes to its parent).
@@ -319,6 +320,13 @@ export async function createComment(actor: Actor, ticketId: string, body: string
       } else parent = { id: p.id, authorId: p.authorId };
     }
     const [row] = await tx.insert(comment).values({ workspaceId: actor.workspaceId, ticketId, authorId: actor.userId, body, parentId: parent?.id ?? null }).returning({ id: comment.id });
+    // Files uploaded in the comment field (own uploads of this task, not yet part of a comment).
+    if (attachmentIds.length > 0) {
+      await tx
+        .update(attachment)
+        .set({ commentId: row!.id })
+        .where(and(inArray(attachment.id, attachmentIds), eq(attachment.ticketId, ticketId), eq(attachment.workspaceId, actor.workspaceId), eq(attachment.uploadedBy, actor.userId), isNull(attachment.commentId)));
+    }
     // Mentions → in-app notifications; the author of the answered comment hears of the reply.
     // Nobody else hears of a task in a personal list (ADR 023).
     const personal = await ticketOwner(tx, actor.workspaceId, ticketId);

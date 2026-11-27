@@ -186,7 +186,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "comments" ? (
-          parts.data ? <Comments comments={parts.data.comments} actions={actions} /> : null
+          parts.data ? <Comments ticketId={ticket.id} comments={parts.data.comments} attachments={parts.data.attachments} actions={actions} /> : null
         ) : tab === "activity" ? (
           <Activity workspaceId={workspaceId} ticketId={ticket.id} />
         ) : parts.data ? (

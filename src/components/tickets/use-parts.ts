@@ -93,7 +93,7 @@ export function usePartActions(workspaceId: string, projectId: string, ticketId:
     (id: string) => deleteAttachmentAction({ workspaceId, attachmentId: id }),
     (p, id) => ({ ...p, attachments: p.attachments.filter((a) => a.id !== id) }),
   );
-  const addComment = usePartMutation(...ids, (i: { body: string; parentId?: string | null }) => createCommentAction({ workspaceId, ticketId, body: i.body, parentId: i.parentId ?? null }));
+  const addComment = usePartMutation(...ids, (i: { body: string; parentId?: string | null; attachmentIds?: string[] }) => createCommentAction({ workspaceId, ticketId, body: i.body, parentId: i.parentId ?? null, attachmentIds: i.attachmentIds }));
   const reactComment = usePartMutation(
     ...ids,
     (i: { id: string; emoji: string; userId: string }) => toggleReactionAction({ workspaceId, commentId: i.id, emoji: i.emoji }),
