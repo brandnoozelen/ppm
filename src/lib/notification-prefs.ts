@@ -1,6 +1,10 @@
 // Notification settings (ADR 015). Pure: shared by server jobs, actions and the settings page.
 
 export const EMAIL_MODES = ["instant", "daily", "off"] as const;
+
+/** Events a person can switch off one by one (Sprint 11e); the database drops muted ones on insert. */
+export const NOTIFICATION_TYPES = ["assigned", "mention", "reply", "status", "due_tomorrow"] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type EmailMode = (typeof EMAIL_MODES)[number];
 export const isEmailMode = (v: unknown): v is EmailMode => typeof v === "string" && (EMAIL_MODES as readonly string[]).includes(v);
 

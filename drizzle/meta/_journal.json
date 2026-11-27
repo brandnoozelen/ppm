@@ -288,6 +288,13 @@
       "when": 1795802334349,
       "tag": "0040_comment_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795802652026,
+      "tag": "0041_inbox_snooze_mute",
+      "breakpoints": true
     }
   ]
 }

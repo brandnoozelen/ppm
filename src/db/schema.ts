@@ -738,6 +738,8 @@ export const notification = pgTable(
     readAt: timestamp({ withTimezone: true }),
     /** Sent in an "instant" e-mail (ADR 015) – never twice. */
     emailedAt: timestamp({ withTimezone: true }),
+    /** "Später erinnern" (Sprint 11e): hidden until then, back as unread. */
+    snoozedUntil: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId, t.workspaceId, t.readAt)],
@@ -801,6 +803,8 @@ export const userPref = pgTable(
     sidebarWidth: smallint(),
     /** Own colors (ADR 014); null = the workspace default. Light/dark mode is per device (cookie). */
     themeColors: jsonb().$type<ThemeColors>(),
+    /** Notification types the person switched off (src/lib/notification-prefs.ts); a trigger drops them on insert. */
+    mutedNotifications: jsonb().$type<string[]>().notNull().default([]),
     /** List columns: order, widths and field columns per space (src/lib/list-layout.ts, Sprint 11c). */
     listLayout: jsonb().$type<ListLayout>().notNull().default({ order: [], widths: {}, fields: {} }),
   },

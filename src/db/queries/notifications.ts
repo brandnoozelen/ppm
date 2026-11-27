@@ -1,9 +1,12 @@
 import "server-only";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { notification, project, ticket, user, userPref } from "@/db/schema";
 import { DEFAULT_PREFS } from "@/db/queries/explorer";
-import { isEmailMode, type EmailMode } from "@/lib/notification-prefs";
+import { isEmailMode, NOTIFICATION_TYPES, type EmailMode } from "@/lib/notification-prefs";
+
+/** Not snoozed, or the reminder time has come (Sprint 11e). */
+const due = () => or(isNull(notification.snoozedUntil), lte(notification.snoozedUntil, new Date()));
 
 export type NotificationRow = {
   id: string;
@@ -34,8 +37,9 @@ export async function listNotifications(workspaceId: string, userId: string, lim
     .leftJoin(user, eq(user.id, notification.actorId))
     .leftJoin(ticket, eq(ticket.id, notification.ticketId))
     .leftJoin(project, eq(project.id, ticket.projectId))
-    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId)))
-    .orderBy(sql`${notification.readAt} is not null`, desc(notification.createdAt))
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), due()))
+    // A reminder that has come back sorts by its reminder time.
+    .orderBy(sql`${notification.readAt} is not null`, desc(sql`coalesce(${notification.snoozedUntil}, ${notification.createdAt})`))
     .limit(limit);
   return rows.map((r) => ({
     id: r.id,
@@ -54,7 +58,7 @@ export async function unreadCount(workspaceId: string, userId: string): Promise<
   const [row] = await db
     .select({ n: count() })
     .from(notification)
-    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), isNull(notification.readAt)));
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), isNull(notification.readAt), due()));
   return row?.n ?? 0;
 }
 
@@ -73,23 +77,40 @@ export async function markRead(workspaceId: string, userId: string, ids?: string
     );
 }
 
-export type NotificationPrefs = { email: EmailMode; desktop: boolean; quietStart: string | null; quietEnd: string | null };
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { email: "daily", desktop: false, quietStart: null, quietEnd: null };
+/** "Als ungelesen markieren" (Sprint 11e). */
+export async function markUnread(workspaceId: string, userId: string, ids: string[]) {
+  await db
+    .update(notification)
+    .set({ readAt: null })
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), inArray(notification.id, ids)));
+}
+
+/** "Später erinnern" (Sprint 11e): hidden until `until`, then back as unread. */
+export async function snooze(workspaceId: string, userId: string, ids: string[], until: Date) {
+  await db
+    .update(notification)
+    .set({ snoozedUntil: until, readAt: null })
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), inArray(notification.id, ids)));
+}
+
+export type NotificationPrefs = { email: EmailMode; desktop: boolean; quietStart: string | null; quietEnd: string | null; muted: string[] };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { email: "daily", desktop: false, quietStart: null, quietEnd: null, muted: [] };
 
 export async function getNotificationPrefs(workspaceId: string, userId: string): Promise<NotificationPrefs & { timezone: string }> {
   const [row] = await db
-    .select({ email: userPref.emailNotifications, desktop: userPref.desktopNotifications, quietStart: userPref.quietStart, quietEnd: userPref.quietEnd, timezone: user.timezone })
+    .select({ email: userPref.emailNotifications, desktop: userPref.desktopNotifications, quietStart: userPref.quietStart, quietEnd: userPref.quietEnd, muted: userPref.mutedNotifications, timezone: user.timezone })
     .from(user)
     .leftJoin(userPref, and(eq(userPref.userId, user.id), eq(userPref.workspaceId, workspaceId)))
     .where(eq(user.id, userId))
     .limit(1);
   const timezone = row?.timezone ?? "Europe/Berlin";
   if (!row || row.email === null) return { ...DEFAULT_NOTIFICATION_PREFS, timezone };
-  return { email: isEmailMode(row.email) ? row.email : "daily", desktop: Boolean(row.desktop), quietStart: row.quietStart, quietEnd: row.quietEnd, timezone };
+  const muted = Array.isArray(row.muted) ? row.muted.filter((m) => (NOTIFICATION_TYPES as readonly string[]).includes(m)) : [];
+  return { email: isEmailMode(row.email) ? row.email : "daily", desktop: Boolean(row.desktop), quietStart: row.quietStart, quietEnd: row.quietEnd, muted, timezone };
 }
 
 export async function setNotificationPrefs(workspaceId: string, userId: string, prefs: NotificationPrefs) {
-  const set = { emailNotifications: prefs.email, desktopNotifications: prefs.desktop, quietStart: prefs.quietStart, quietEnd: prefs.quietEnd };
+  const set = { emailNotifications: prefs.email, desktopNotifications: prefs.desktop, quietStart: prefs.quietStart, quietEnd: prefs.quietEnd, mutedNotifications: prefs.muted };
   await db
     .insert(userPref)
     .values({ workspaceId, userId, ...DEFAULT_PREFS, ...set })
