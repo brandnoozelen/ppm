@@ -89,6 +89,7 @@ test("list: subtasks fold under their task and are added right there", async ({ 
   await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(0);
   await page.reload();
   await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(0);
+  await waitForHydration(table(page).getByRole("button", { name: "2 Unteraufgaben von MKT-1" }));
   await table(page).getByRole("button", { name: "2 Unteraufgaben von MKT-1" }).click();
   await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(1);
   await shot(page, "list-subtasks");

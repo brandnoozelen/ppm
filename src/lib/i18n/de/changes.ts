@@ -50,6 +50,8 @@ export default {
     deleted: "hat gelöscht",
     template: "hat den Ordner als Vorlage markiert",
     untemplate: "hat die Vorlagen-Markierung entfernt",
+    movedList: (from: string, to: string) => `hat die Liste von „${from}“ nach „${to}“ verschoben`,
+    spaceRoot: "direkt im Space",
     fromTemplate: (template: string) => `hat den Ordner aus der Vorlage „${template}“ angelegt`,
   },
   member: {

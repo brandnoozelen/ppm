@@ -50,14 +50,14 @@ export function FieldValueCell({ field, value, ticketKey, nameOf, onSave }: { fi
 }
 
 /** "Summe" under a group: the total of each number column (currency fields carry their unit). */
-export function SumRow({ fields, tickets, labelSpan, nameOf }: { fields: FieldDef[]; tickets: TicketRow[]; labelSpan: number; nameOf: NameOf }) {
+export function SumRow({ fields, tickets, labelSpan, nameOf }: { fields: Array<FieldDef | undefined>; tickets: TicketRow[]; labelSpan: number; nameOf: NameOf }) {
   const t = useT(MESSAGES);
   return (
     <tr className="hidden md:table-row">
       <td />
       <td colSpan={labelSpan} className="py-1.5 pr-3 text-right text-xs text-muted">{t.list.sum}</td>
-      {fields.map((f) => {
-        if (f.type !== "number") return <td key={f.id} />;
+      {fields.map((f, i) => {
+        if (f?.type !== "number") return <td key={f?.id ?? i} />;
         const values = tickets.map((x) => x.fields[f.id]).filter((v): v is number => typeof v === "number");
         // Rounded so 0.1 + 0.2 shows as 0,3.
         const text = values.length ? fieldValueText(f, Math.round(values.reduce((a, b) => a + b, 0) * 1e6) / 1e6, nameOf) : "–";

@@ -69,6 +69,7 @@ export default async function WorkspaceLayout({ children, params }: Props) {
       initialTicketView={prefs.ticketView}
       initialTicketPanelWidth={prefs.ticketPanelWidth ?? PANEL_DEFAULT}
       initialSidebarWidth={prefs.sidebarWidth ?? SIDEBAR_DEFAULT}
+      initialListLayout={prefs.listLayout}
       unread={unread}
       desktopNotifications={notifyPrefs.desktop}
     >

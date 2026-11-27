@@ -91,6 +91,7 @@ export function describeChange(row: { entity: string; type: string; payload: unk
       if (row.type === "deleted") return withDetails(t.changes.generic.deleted);
       if (row.type === "created") return p.template ? t.changes.generic.fromTemplate(str(p.template)) : t.changes.generic.created;
       if (row.type === "template" || row.type === "untemplate") return t.changes.generic[row.type];
+      if (row.type === "moved") return t.changes.generic.movedList(p.from ? str(p.from) : t.changes.generic.spaceRoot, p.to ? str(p.to) : t.changes.generic.spaceRoot);
       return row.type;
   }
 }

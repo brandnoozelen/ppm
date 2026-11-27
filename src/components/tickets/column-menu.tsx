@@ -15,14 +15,16 @@ const COLUMN_LABEL = (t: Pick<Messages, "list" | "project">, c: ListColumn) =>
   ({ key: t.project.colKey, status: t.project.colStatus, priority: t.project.colPriority, assignee: t.list.colAssignee, due: t.list.colDue, comments: t.list.colComments })[c];
 
 /** Content of the list's "Spalten" menu: search, built-in columns, custom field columns (loaded on first open). */
-export function ColumnMenu({ alignLeft, hidden, onHidden, fields, shown, onShownFields }: {
+export type ColumnMenuProps = {
   alignLeft: boolean;
   hidden: ListColumn[];
   onHidden: (columns: ListColumn[]) => void;
   fields: FieldDef[];
   shown: string[];
   onShownFields?: (ids: string[]) => void;
-}) {
+};
+
+export function ColumnMenu({ alignLeft, hidden, onHidden, fields, shown, onShownFields }: ColumnMenuProps) {
   // Field columns render through a lazily loaded module; fetch it while the menu is open so a ticked
   // field shows at once.
   useEffect(() => {

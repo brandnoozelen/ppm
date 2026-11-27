@@ -1,4 +1,5 @@
 import "server-only";
+import { cleanListLayout, EMPTY_LIST_LAYOUT, type ListLayout } from "@/lib/list-layout";
 import { DEFAULT_TICKET_VIEW, isTicketView, type TicketView } from "@/lib/ticket-view";
 import { isThemeColors, type ThemeColors } from "@/lib/theme";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
@@ -17,10 +18,10 @@ export type ExplorerProject = {
   sort: string;
   openCount: number;
 };
-export type Prefs = { sidebarCollapsed: boolean; expandedFolders: string[]; favorites: string[]; theme: "system" | "light" | "dark"; confetti: boolean; defaultView: "list" | "board"; hiddenColumns: string[]; ticketView: TicketView; ticketPanelWidth: number | null; sidebarWidth: number | null; themeColors: ThemeColors | null };
+export type Prefs = { sidebarCollapsed: boolean; expandedFolders: string[]; favorites: string[]; theme: "system" | "light" | "dark"; confetti: boolean; defaultView: "list" | "board"; hiddenColumns: string[]; ticketView: TicketView; ticketPanelWidth: number | null; sidebarWidth: number | null; themeColors: ThemeColors | null; listLayout: ListLayout };
 
 // Without a stored choice project links open the list, as before the wizard (ADR 006).
-export const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, expandedFolders: [], favorites: [], theme: "system", confetti: true, defaultView: "list", hiddenColumns: ["key"], ticketView: DEFAULT_TICKET_VIEW, ticketPanelWidth: null, sidebarWidth: null, themeColors: null };
+export const DEFAULT_PREFS: Prefs = { sidebarCollapsed: false, expandedFolders: [], favorites: [], theme: "system", confetti: true, defaultView: "list", hiddenColumns: ["key"], ticketView: DEFAULT_TICKET_VIEW, ticketPanelWidth: null, sidebarWidth: null, themeColors: null, listLayout: EMPTY_LIST_LAYOUT };
 
 export type ExplorerSpaceFolder = { id: string; projectId: string; name: string; sort: string };
 export type ExplorerList = { id: string; projectId: string; folderId: string | null; name: string; sort: string; openCount: number };
@@ -75,6 +76,7 @@ export async function getPrefs(workspaceId: string, userId: string): Promise<Pre
       ticketPanelWidth: userPref.ticketPanelWidth,
       sidebarWidth: userPref.sidebarWidth,
       themeColors: userPref.themeColors,
+      listLayout: userPref.listLayout,
     })
     .from(userPref)
     .where(and(eq(userPref.workspaceId, workspaceId), eq(userPref.userId, userId)))
@@ -85,6 +87,7 @@ export async function getPrefs(workspaceId: string, userId: string): Promise<Pre
         defaultView: row.defaultView === "board" ? "board" : "list",
         ticketView: isTicketView(row.ticketView) ? row.ticketView : DEFAULT_TICKET_VIEW,
         themeColors: isThemeColors(row.themeColors) ? row.themeColors : null,
+        listLayout: cleanListLayout(row.listLayout),
       }
     : DEFAULT_PREFS;
 }

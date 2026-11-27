@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "@/lib/ticket-view";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "@/lib/sidebar-width";
+import { cleanListLayout, COLUMN_MAX, COLUMN_MIN, MAX_LAYOUT_COLUMNS, MAX_LAYOUT_SPACES } from "@/lib/list-layout";
 import { db } from "@/db/client";
 import { getPrefs, lastFolderSort, lastProjectSort, updatePrefs } from "@/db/queries/explorer";
 import { createFolder, deleteFolder, folderExists, folderName as getExplorerFolderName, moveFolder, renameFolder } from "@/db/queries/folders";
@@ -195,6 +196,14 @@ const prefsInput = z.object({
   ticketView: z.enum(TICKET_VIEWS).optional(),
   ticketPanelWidth: z.number().int().min(PANEL_MIN).max(PANEL_MAX).optional(),
   sidebarWidth: z.number().int().min(SIDEBAR_MIN).max(SIDEBAR_MAX).optional(),
+  listLayout: z
+    .object({
+      order: z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS),
+      widths: z.record(z.string().max(64), z.number().int().min(COLUMN_MIN).max(COLUMN_MAX)).refine((w) => Object.keys(w).length <= MAX_LAYOUT_COLUMNS),
+      fields: z.record(z.string().max(64), z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS)).refine((f) => Object.keys(f).length <= MAX_LAYOUT_SPACES),
+    })
+    .transform(cleanListLayout)
+    .optional(),
 });
 
 export async function savePrefsAction(input: z.input<typeof prefsInput>): Promise<Result> {

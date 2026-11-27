@@ -104,6 +104,7 @@ test("connect Claude: token, tools, writes show up 'via Claude', revoke", async 
 
   // The web app shows the change "via Claude".
   await page.goto(`${path}/p/MKT?t=MKT-6`);
+  await waitForHydration(page.getByRole("dialog").getByRole("tab", { name: "Aktivität" }));
   await page.getByRole("dialog").getByRole("tab", { name: "Aktivität" }).click();
   await expect(page.getByRole("dialog").getByText("(via Claude)").first()).toBeVisible();
 

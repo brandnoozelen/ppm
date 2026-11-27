@@ -8,6 +8,8 @@ import {
   deleteSpaceFolder,
   deleteTaskList,
   ListError,
+  moveSpaceFolder,
+  moveTaskList,
   renameSpaceFolder,
   renameTaskList,
 } from "@/db/queries/lists";
@@ -140,6 +142,26 @@ export async function deleteTaskListAction(input: { workspaceId: string; listId:
     },
     { admin: true },
   );
+}
+
+// Sidebar drag & drop (Sprint 11c): every member may reorder, like renaming.
+const sort = z.string().min(1).max(200).regex(/^[0-9A-Za-z]+$/);
+
+export async function moveSpaceFolderAction(input: { workspaceId: string; folderId: string; sort: string }): Promise<ListResult> {
+  return run(input.workspaceId, async (ws) => {
+    await moveSpaceFolder(ws, id.parse(input.folderId), sort.parse(input.sort));
+  });
+}
+
+export async function moveTaskListAction(input: { workspaceId: string; listId: string; folderId: string | null; sort: string }): Promise<ListResult> {
+  return run(input.workspaceId, async (ws, userId) => {
+    const listId = id.parse(input.listId);
+    const before = await nodeOf(ws, "list", listId);
+    await moveTaskList(ws, listId, input.folderId === null ? null : id.parse(input.folderId), sort.parse(input.sort));
+    const after = await nodeOf(ws, "list", listId);
+    // Into another folder is worth a line in the change log; a new place among siblings is not.
+    if (before && after && before.folder !== after.folder) await log(ws, userId, "list", after, "moved", { from: before.folder ?? null, to: after.folder ?? null });
+  });
 }
 
 // Folder templates (ADR 022): every member may mark folders and create folders from templates (like

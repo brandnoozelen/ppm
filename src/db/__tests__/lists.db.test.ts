@@ -97,6 +97,23 @@ describe("folders and lists", () => {
     expect((await getTicket(a.ws, t.id))!.listId).toBeNull();
   });
 
+  it("moving folders and lists (sidebar drag & drop): same space only, byte-wise sort order", async () => {
+    const f1 = await lists.createSpaceFolder(a.ws, a.p1, "Eins");
+    const f2 = await lists.createSpaceFolder(a.ws, a.p1, "Zwei");
+    const other = await lists.createSpaceFolder(a.ws, a.p2, "Fremd");
+    const list = await lists.createTaskList(a.ws, { projectId: a.p1, folderId: null, name: "Wandert" });
+    // "Z" < "a" byte-wise (COLLATE "C", migration 0036): Zwei goes first.
+    await lists.moveSpaceFolder(a.ws, f2.id, "Zz");
+    const folders = (await lists.listStructure(a.ws, a.p1)).folders.filter((f) => f.id === f1.id || f.id === f2.id).map((f) => f.name);
+    expect(folders).toEqual(["Zwei", "Eins"]);
+    await lists.moveTaskList(a.ws, list.id, f1.id, "a5");
+    expect((await lists.listStructure(a.ws, a.p1)).lists.find((l) => l.id === list.id)).toMatchObject({ folderId: f1.id, sort: "a5" });
+    expect(await code(lists.moveTaskList(a.ws, list.id, other.id, "a6"))).toBe("invalid_folder");
+    expect(await code(lists.moveTaskList(b.ws, list.id, null, "a6"))).toBe("not_found");
+    expect(await code(lists.moveSpaceFolder(b.ws, f1.id, "a6"))).toBe("not_found");
+    expect(await code(lists.moveSpaceFolder(a.ws, f1.id, "x y"))).toBe("invalid_folder");
+  });
+
   it("at most MAX_LISTS_PER_SPACE lists per space", async () => {
     expect(MAX_LISTS_PER_SPACE).toBe(500);
     const { lists: existing } = await lists.listStructure(b.ws, b.p2);
