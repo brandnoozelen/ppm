@@ -101,7 +101,7 @@ function ChipList({ items, choices, label, onChange }: { items: Array<{ id: stri
   );
 }
 
-function FieldInput({ field, value, label, onSave }: { field: FieldDef; value: FieldValue | undefined; label: string; onSave: Save }) {
+export function FieldInput({ field, value, label, onSave }: { field: FieldDef; value: FieldValue | undefined; label: string; onSave: Save }) {
   const t = useT(MESSAGES);
   const { members } = useProjectInfo();
   const [invalid, setInvalid] = useState(false);

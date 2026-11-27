@@ -30,6 +30,7 @@ import {
   MoreHorizontal,
   Maximize2,
   PanelLeft,
+  Pencil as LPencil,
   PanelRight,
   Paperclip as LPaperclip,
   Plus as LPlus,
@@ -88,6 +89,7 @@ export const Grip = icon(GripVertical, "Grip");
 export const ChevronDown = icon(LChevronDown, "ChevronDown");
 export const ChevronRight = icon(LChevronRight, "ChevronRight");
 export const Check = icon(LCheck, "Check");
+export const Pencil = icon(LPencil, "Pencil");
 export const Filter = icon(LFilter, "Filter");
 export const OpenOut = icon(ExternalLink, "OpenOut");
 export const Eye = icon(LEye, "Eye");

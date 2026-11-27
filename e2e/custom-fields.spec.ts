@@ -66,7 +66,9 @@ test("custom fields: create in settings, fill in the task, list column, filter a
 
   // List: show the month column, sort by month, filter by March.
   await page.locator("summary", { hasText: "Spalten" }).click();
-  await page.getByRole("checkbox", { name: "Monat" }).check();
+  // The column module may still load: click, then wait for the new state.
+  await page.getByRole("checkbox", { name: "Monat" }).click();
+  await expect(page.getByRole("checkbox", { name: "Monat" })).toBeChecked();
   await expect(table(page).getByRole("columnheader", { name: "Monat" })).toBeVisible();
   await expect(row(page, "MKT-2")).toContainText("März");
   await page.getByRole("combobox", { name: /Sortieren/ }).selectOption({ label: "Feld: Monat" });

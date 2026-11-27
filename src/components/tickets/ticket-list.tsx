@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
-import { ChevronDown, ChevronRight, CommentIcon } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, CommentIcon, Pencil } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
@@ -11,7 +11,7 @@ import { useProjectInfo } from "./context";
 import { ExtraAssigneeStack } from "./people-parts";
 import { AddTicketRow } from "./list-extras";
 import type { ListColumn } from "./list-columns";
-import { fieldValueText, type FieldDef, type FieldValue } from "@/lib/custom-fields";
+import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
 import { AssigneePicker, DueDateInput, PriorityPicker, StatusPicker } from "./pickers";
 import { DueValue, PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
@@ -24,6 +24,9 @@ import deProject from "@/lib/i18n/de/project";
 const MESSAGES = { list: deList, meta: deMeta, project: deProject };
 
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));
+const FieldValueCell = dynamic(() => import("./list-field-cells").then((m) => m.FieldValueCell));
+const SumRow = dynamic(() => import("./list-field-cells").then((m) => m.SumRow));
+const TitleEditor = dynamic(() => import("./list-cell-editors").then((m) => m.TitleEditor), { ssr: false });
 
 type Props = {
   groups: Group<TicketRow>[];
@@ -36,7 +39,7 @@ type Props = {
   openTicketId: string | null;
   /** Columns the person switched off. */
   hidden?: readonly ListColumn[];
-  /** Custom fields shown as extra columns (read-only here; edited in the opened task). */
+  /** Custom fields shown as extra columns; a click on a cell edits the value in place. */
   fieldColumns?: FieldDef[];
   /** Status grouping only: "+ Ticket hinzufügen" at the end of each group. */
   onAddToGroup?: (statusId: string, title: string) => void;
@@ -57,6 +60,9 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   const tm = t.meta;
   const { workspaceId, project, statuses, labels, members } = useProjectInfo();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // The cell being edited in place: "<ticket id>:title" or "<ticket id>:<field id>".
+  const [editing, setEditing] = useState<string | null>(null);
+  const numberFields = fieldColumns.filter((f) => f.type === "number");
   const showGroupHeaders = groupBy !== "none";
   const doneIds = new Set(statuses.filter((s) => s.category === "done").map((s) => s.id));
   const numberOf = new Map(groups.flatMap((g) => g.tickets.map((x) => [x.id, x.number] as const)));
@@ -174,7 +180,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                           data-ticket-row={t.id}
                           aria-selected={selected.has(t.id)}
                           className={cn(
-                            "h-10 border-b border-border-subtle",
+                            "group h-10 border-b border-border-subtle",
                             // Selected and open rows are tinted (muted text stays ≥ 4.5:1 there, tokens.test.ts);
                             // the open ticket also gets the accent bar.
                             selected.has(t.id) || isOpen ? "bg-accent-soft" : "hover:bg-hover",
@@ -195,6 +201,10 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                           {show("key") ? <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td> : null}
                           <td className="w-full max-w-0 py-1 pr-3">
                             <div className="flex min-w-0 items-center gap-2">
+                              {editing === `${t.id}:title` ? (
+                                <TitleEditor value={t.title} label={tl.titleOf(key)} onSave={(title) => onPatch(t.id, { title })} onDone={() => setEditing(null)} />
+                              ) : (
+                              <>
                               <button
                                 type="button"
                                 disabled={pending}
@@ -207,6 +217,19 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                                 <TypeIcon type={t.type} id={`type-${t.id}`} />
                                 <span className={cn("truncate", done ? "text-muted line-through" : isOpen ? "font-semibold" : "font-medium")}>{t.title}</span>
                               </button>
+                              {pending ? null : (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditing(`${t.id}:title`)}
+                                  aria-label={tl.rename(key)}
+                                  title={tl.rename(key)}
+                                  className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              )}
+                              </>
+                              )}
                               {!show("comments") && t.commentCount > 0 ? (
                                 <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
                                   <CommentIcon size={14} />
@@ -249,7 +272,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               ) : null}
                               {fieldColumns.map((f) => (
                                 <td key={f.id} className="hidden max-w-48 py-1 pr-2 text-xs md:table-cell">
-                                  <FieldCell field={f} value={t.fields[f.id]} nameOf={nameOf} />
+                                  <FieldValueCell field={f} value={t.fields[f.id]} ticketKey={key} nameOf={nameOf} onSave={(value) => onPatch(t.id, { fields: { [f.id]: value } })} />
                                 </td>
                               ))}
                             </>
@@ -259,6 +282,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                       </Fragment>
                     );
                   })}
+              {!closed && numberFields.length > 0 && g.tickets.length > 0 ? <SumRow fields={fieldColumns} tickets={g.tickets} labelSpan={span - fieldColumns.length} nameOf={nameOf} /> : null}
               {!closed && canAdd && onAddToGroup ? <AddTicketRow statusName={g.label} colSpan={span} onCreate={(title) => onAddToGroup(g.key, title)} /> : null}
             </tbody>
           );
@@ -280,18 +304,5 @@ function MobileMeta({ ticket, today, done }: { ticket: TicketRow; today: string;
       <ExtraAssigneeStack ids={ticket.extraAssigneeIds} />
       {ticket.dueDate ? <DueValue date={ticket.dueDate} today={today} done={done} /> : null}
     </div>
-  );
-}
-
-/** A custom field value in a list cell: the option's color dot for dropdowns, otherwise text. */
-function FieldCell({ field, value, nameOf }: { field: FieldDef; value: FieldValue | undefined; nameOf: (id: string) => string }) {
-  const text = fieldValueText(field, value, nameOf);
-  if (!text) return <span aria-hidden className="text-muted">–</span>;
-  const option = field.type === "select" ? field.options.find((o) => o.id === value) : undefined;
-  return (
-    <span className="flex min-w-0 items-center gap-1.5" title={text}>
-      {option ? <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: option.color }} /> : null}
-      <span className="truncate">{text}</span>
-    </span>
   );
 }
