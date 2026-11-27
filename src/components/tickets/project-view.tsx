@@ -281,6 +281,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
       onCreateChild={(input) => create.mutate({ ...input, parentId: openTicket.id })}
       onPatch={(patch) => update.mutate({ ticketId: openTicket.id, patch })}
       onNavigate={navigate}
+      onClose={close}
+      onOpenKey={(k) => setParams({ t: k }, "replace")}
       onLabelCreated={(l) => setLabels((prev) => (prev.some((x) => x.id === l.id) ? prev : [...prev, l].sort((a, b) => a.name.localeCompare(b.name, "de"))))}
     />
   ) : null;

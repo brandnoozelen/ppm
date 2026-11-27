@@ -24,6 +24,7 @@ import { TypeIcon } from "./type-icon";
 import { Attachments } from "./attachments";
 import { Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields, ParentLink } from "./hierarchy-parts";
+import { TicketMenu } from "./ticket-menu";
 import { ExtraAssignees } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
@@ -50,6 +51,10 @@ type Props = {
   onPatch: (patch: TicketPatch) => void;
   onNavigate: (direction: 1 | -1) => void;
   onLabelCreated: (label: LabelRow) => void;
+  /** Closes the task window ("…" → move or delete). Without it there is no "…" menu. */
+  onClose?: () => void;
+  /** Opens a task of this space by its key (e.g. a copy that is not in the list yet). */
+  onOpenKey?: (key: string) => void;
   /** Big centered window: content left, comments/activity/files right (from lg on). */
   wide?: boolean;
   /**
@@ -84,7 +89,7 @@ function useDraft(initial: string, save: (value: string) => void) {
   return { draft, setDraft, commit };
 }
 
-export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, wide = false, scopedShortcuts = false }: Props) {
+export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, onClose, onOpenKey, wide = false, scopedShortcuts = false }: Props) {
   const t = useT(MESSAGES);
   const { project, workspaceId, statuses, lists, spaceFolders } = useProjectInfo();
   const key = `${project.key}-${ticket.number}`;
@@ -199,6 +204,11 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
             <span className="font-mono text-sm text-muted">{key}</span>
             <TypeIcon type={ticket.type} withLabel className="text-xs" />
             <ParentLink ticket={ticket} tickets={tickets} onOpen={onOpen} />
+            {onClose && onOpenKey ? (
+              <span className="ml-auto">
+                <TicketMenu ticket={ticket} ticketKey={key} onOpenKey={onOpenKey} onClose={onClose} />
+              </span>
+            ) : null}
           </div>
           {parts.data?.source ? <TicketSourceLine source={parts.data.source} /> : null}
           <label htmlFor="ticket-title" className="sr-only">{t.detail.title}</label>

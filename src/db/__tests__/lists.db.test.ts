@@ -1,6 +1,6 @@
 // Folders and lists inside a space (ADR 018) against Postgres: create, rename, delete (contents
 // stay in the space), tasks in lists, subtasks follow, limits and workspace scope.
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
-const { createTicket, getTicket, updateTicket, TicketError } = await import("@/db/queries/tickets");
+const { createTicket, getTicket, moveTicketToProject, updateTicket, TicketError } = await import("@/db/queries/tickets");
 const lists = await import("@/db/queries/lists");
 const { MAX_LISTS_PER_SPACE } = await import("@/lib/limits");
 
@@ -112,6 +112,31 @@ describe("folders and lists", () => {
     expect(await code(lists.moveTaskList(b.ws, list.id, null, "a6"))).toBe("not_found");
     expect(await code(lists.moveSpaceFolder(b.ws, f1.id, "a6"))).toBe("not_found");
     expect(await code(lists.moveSpaceFolder(a.ws, f1.id, "x y"))).toBe("invalid_folder");
+  });
+
+  it("a task moves to another space with its subtasks: new numbers, status by name, timings cut", async () => {
+    const inArbeit = async (projectId: string) => (await db.select().from(schema.status).where(eq(schema.status.projectId, projectId))).find((x) => x.name === "In Arbeit")!;
+    const parent = await createTicket(a.actor, { projectId: a.p1, title: "Wandert", statusId: (await inArbeit(a.p1)).id });
+    const child = await createTicket(a.actor, { projectId: a.p1, title: "Kind", type: "subtask", parentId: parent.id });
+    const follower = await createTicket(a.actor, { projectId: a.p1, title: "Hängt dran" });
+    await updateTicket(a.actor, follower.id, { timingAnchorId: parent.id, timingRule: "2 Tage davor" });
+    const target = await lists.createTaskList(a.ws, { projectId: a.p2, folderId: null, name: "Ziel" });
+
+    const moved = await moveTicketToProject(a.actor, parent.id, a.p2, target.id);
+    expect(moved).toMatchObject({ projectId: a.p2, statusId: (await inArbeit(a.p2)).id, listId: target.id, parentId: null });
+    const movedChild = (await getTicket(a.ws, child.id))!;
+    expect(movedChild).toMatchObject({ projectId: a.p2, parentId: parent.id, listId: target.id });
+    expect(movedChild.number).not.toBe(moved.number);
+    expect((await getTicket(a.ws, follower.id))!.timingAnchorId).toBeNull();
+    const [entry] = await db.select().from(schema.activity).where(and(eq(schema.activity.ticketId, parent.id), eq(schema.activity.type, "space")));
+    expect(entry?.payload).toMatchObject({ from: `BOX-${parent.number}`, to: `IT-${moved.number}` });
+
+    expect(await code(moveTicketToProject(a.actor, parent.id, a.p2))).toBe("same_space");
+    expect(await code(moveTicketToProject(a.actor, parent.id, b.p1))).toBe("not_found");
+    expect(await code(moveTicketToProject(b.actor, parent.id, b.p1))).toBe("not_found");
+    // A subtask moved alone becomes a task there.
+    const alone = await moveTicketToProject(a.actor, child.id, a.p1);
+    expect(alone).toMatchObject({ projectId: a.p1, type: "task", parentId: null });
   });
 
   it("at most MAX_LISTS_PER_SPACE lists per space", async () => {

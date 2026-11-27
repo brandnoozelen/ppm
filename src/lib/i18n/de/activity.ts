@@ -29,6 +29,7 @@ export default {
   type: (from: string, to: string) => `hat den Typ von ${from} auf ${to} geändert`,
   parent: (to: string) => `hat die Aufgabe ${to} untergeordnet`,
   parentRemoved: "hat die übergeordnete Aufgabe entfernt",
+  space: (from: string, to: string) => `hat die Aufgabe in einen anderen Space verschoben (${from} → ${to})`,
   checklist_converted: (t: string, key: string) => `hat „${t}“ in die Unteraufgabe ${key} umgewandelt`,
   deleted: "hat die Aufgabe gelöscht",
   timing: (to: string) => `hat das Timing auf „${to}“ gesetzt`,
