@@ -42,4 +42,6 @@ export default {
   quietText: "Jeden Tag „Nicht stören“ – keine Sofort-Mails und Desktop-Benachrichtigungen in dieser Zeit.",
   quietFrom: "Von",
   quietTo: "Bis",
+  notifyFor: "Benachrichtigen bei:",
+  notifyForText: "Was ausgeschaltet ist, landet weder in der Inbox noch in E-Mails.",
 } as const;

@@ -254,11 +254,11 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Typ „Meilenstein“ (F6) – Regeln wie Aufgabe (Migration 0038)
 
 ### 11e – Kommentare und Inbox (M–L)
-- [ ] Im Kommentar-Thread antworten (F6)
-- [ ] Emoji-Reaktionen und Emoji-Auswahl (F8)
-- [ ] Anhänge an Kommentaren (F8)
-- [ ] Inbox: Filter (Erwähnungen, Mir zugewiesen, Ungelesen), als ungelesen markieren (F18)
-- [ ] Benachrichtigungen pro Ereignis ein/aus, „Später erinnern“ (F18)
+- [x] Im Kommentar-Thread antworten (F6) – eine Ebene, Benachrichtigung „Antwort“ (Migration 0039)
+- [x] Emoji-Reaktionen und Emoji-Auswahl (F8) – feste Auswahl von 8 Reaktionen, 32 Emoji fürs Textfeld (Migration 0039)
+- [x] Anhänge an Kommentaren (F8) – zugleich Dateien der Aufgabe (Migration 0040)
+- [x] Inbox: Filter (Erwähnungen, Mir zugewiesen, Ungelesen), als ungelesen markieren (F18)
+- [x] Benachrichtigungen pro Ereignis ein/aus, „Später erinnern“ (F18) – Trigger verwirft ausgeschaltete Arten beim Anlegen (Migration 0041)
 
 ### Offen – Entscheidung nötig
 - „Story“ (F6): mit Marketing klären; bis dahin ausgeblendet, vorhandene Storys bleiben lesbar

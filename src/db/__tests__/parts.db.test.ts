@@ -172,6 +172,32 @@ describe("comments", () => {
   });
 });
 
+describe("replies and reactions (Sprint 11e)", () => {
+  it("a reply hangs on the top-level comment and notifies its author; reactions toggle per person", async () => {
+    const kim = { userId: a.users[1]!, workspaceId: a.actor.workspaceId };
+    const top = await parts.createComment(a.actor, a.ticketId, "Frage an alle");
+    const reply = await parts.createComment(kim, a.ticketId, "Antwort", top.id);
+    expect(reply.parentId).toBe(top.id);
+    // A reply to a reply goes to the thread's top comment.
+    const nested = await parts.createComment(a.actor, a.ticketId, "Danke", reply.id);
+    expect(nested.parentId).toBe(top.id);
+    const notes = await db.select().from(schema.notification).where(and(eq(schema.notification.userId, a.actor.userId), eq(schema.notification.type, "reply")));
+    expect(notes).toHaveLength(1);
+    // Replies only within the same task.
+    const other = await createTicket(a.actor, { projectId: a.projectId, title: "Andere" });
+    await expect(parts.createComment(a.actor, other.id, "falsch", top.id)).rejects.toThrow();
+
+    expect((await parts.toggleReaction(kim, top.id, "👍")).reactions).toEqual([{ emoji: "👍", userIds: [kim.userId] }]);
+    expect((await parts.toggleReaction(a.actor, top.id, "👍")).reactions).toEqual([{ emoji: "👍", userIds: [kim.userId, a.actor.userId] }]);
+    expect((await parts.toggleReaction(kim, top.id, "👍")).reactions).toEqual([{ emoji: "👍", userIds: [a.actor.userId] }]);
+    await expect(parts.toggleReaction(kim, top.id, "💩")).rejects.toThrow();
+    await expect(parts.toggleReaction(b.actor, top.id, "👍")).rejects.toThrow();
+    // Deleting the top comment removes its replies.
+    await parts.deleteComment(a.actor, top.id, true);
+    expect((await parts.listComments(a.actor.workspaceId, a.ticketId)).some((c) => c.id === reply.id)).toBe(false);
+  });
+});
+
 describe("searchTickets", () => {
   it("finds by word prefix, German stem and exact key – only in the own workspace", async () => {
     const { searchTickets, toPrefixQuery } = await import("@/db/queries/search");

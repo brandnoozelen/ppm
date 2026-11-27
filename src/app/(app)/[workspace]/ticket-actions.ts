@@ -10,6 +10,7 @@ import {
   deleteComment,
   deleteSubtask,
   PartError,
+  toggleReaction,
   updateComment,
   updateSubtask,
   type CommentRow,
@@ -125,12 +126,12 @@ export async function deleteAttachmentAction(input: { workspaceId: string; attac
 
 const commentBody = z.string().trim().min(1, "Bitte einen Kommentar eingeben.").max(MAX_COMMENT, `Höchstens ${MAX_COMMENT} Zeichen.`);
 
-export async function createCommentAction(input: { workspaceId: string; ticketId: string; body: string }): Promise<ActionResult<CommentRow>> {
-  const parsed = z.object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: commentBody }).safeParse(input);
+export async function createCommentAction(input: { workspaceId: string; ticketId: string; body: string; parentId?: string | null; attachmentIds?: string[] }): Promise<ActionResult<CommentRow>> {
+  const parsed = z.object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: commentBody, parentId: z.uuid().nullish(), attachmentIds: z.array(z.uuid()).max(10).optional() }).safeParse(input);
   if (!parsed.success) return issue(parsed.error);
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   try {
-    return { ok: true, data: await createComment({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.ticketId, parsed.data.body) };
+    return { ok: true, data: await createComment({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.ticketId, parsed.data.body, parsed.data.parentId ?? null, parsed.data.attachmentIds ?? []) };
   } catch (e) {
     return fail(e);
   }
@@ -179,6 +180,18 @@ export async function moveTargetsAction(input: { workspaceId: string }): Promise
           lists: structure.lists.filter((l) => l.projectId === p.id).map((l) => ({ id: l.id, name: l.name, folder: l.folderId ? (folderName.get(l.folderId) ?? null) : null })),
         })),
     };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Adds or removes the person's emoji reaction on a comment (Sprint 11e). */
+export async function toggleReactionAction(input: { workspaceId: string; commentId: string; emoji: string }): Promise<ActionResult<CommentRow>> {
+  const parsed = z.object({ workspaceId: z.uuid(), commentId: z.uuid(), emoji: z.string().max(16) }).safeParse(input);
+  if (!parsed.success) return issue(parsed.error);
+  const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
+  try {
+    return { ok: true, data: await toggleReaction({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, parsed.data.commentId, parsed.data.emoji) };
   } catch (e) {
     return fail(e);
   }
