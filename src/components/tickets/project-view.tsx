@@ -25,7 +25,7 @@ import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
-import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
+import { useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deExplorer from "@/lib/i18n/de/explorer";
 import deList from "@/lib/i18n/de/list";
 import dePriority from "@/lib/i18n/de/priority";
@@ -157,7 +157,6 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
   const create = useCreateTicket(workspaceId, project.id);
-  const bulk = useBulkUpdate(workspaceId, project.id, categoryOf);
 
   const today = todayInBerlin();
 
@@ -490,14 +489,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         ) : null}
 
         {selected.size > 0 ? (
-          <BulkBar
-            count={selected.size}
-            onClear={() => setSelected(new Set())}
-            onApply={(patch) => {
-              bulk.mutate({ ticketIds: [...selected], patch });
-              setSelected(new Set());
-            }}
-          />
+          <BulkBar ids={[...selected]} workspaceId={workspaceId} categoryOf={categoryOf} onClear={() => setSelected(new Set())} />
         ) : null}
       </div>
 

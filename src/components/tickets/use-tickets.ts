@@ -24,7 +24,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /** JSON request to our ticket endpoints; throws the server message (in the UI language) on failure, or an empty one – callers fall back. */
-async function send<T>(method: "POST" | "PATCH", url: string, body: unknown): Promise<T> {
+export async function send<T>(method: "POST" | "PATCH" | "DELETE", url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
   const data = (await res.json().catch(() => null)) as T | { error?: { message?: string } } | null;
   if (!res.ok) throw new Error((data as { error?: { message?: string } } | null)?.error?.message ?? "");
@@ -56,7 +56,7 @@ export function useActivity(workspaceId: string, ticketId: string | null) {
  * background refetch that started before the server committed (it would otherwise land late and
  * overwrite the confirmed value with stale data).
  */
-function settle(qc: ReturnType<typeof useQueryClient>, projectId: string) {
+export function settle(qc: ReturnType<typeof useQueryClient>, projectId: string) {
   if (qc.isMutating({ mutationKey: ["tickets", projectId] }) <= 1) {
     void qc.invalidateQueries({ queryKey: ticketsKey(projectId) });
   }
@@ -73,7 +73,7 @@ function mergeFields(current: TicketRow["fields"], patch: Record<string, unknown
 }
 
 /** Applies a patch locally the way the server will (labels, due date, status). */
-function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
+export function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
   const { labelIds, fields, ...rest } = patch;
   const next = { ...t, ...rest, ...(labelIds ? { labelIds } : {}), ...(fields ? { fields: mergeFields(t.fields, fields) } : {}), updatedAt: new Date().toISOString() } as TicketRow;
   // The main assignee is never also a further person (same rule as the server).
@@ -83,7 +83,7 @@ function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
 /** Status id → its category (open/active/done): Matomo gets the category, never the custom name. */
 export type StatusCategoryOf = (statusId: string) => string | undefined;
 
-function trackStatusChange(statusId: string | undefined, categoryOf?: StatusCategoryOf) {
+export function trackStatusChange(statusId: string | undefined, categoryOf?: StatusCategoryOf) {
   const category = statusId ? categoryOf?.(statusId) : undefined;
   if (category) trackEvent("Ticket", "Status changed", category);
 }
@@ -183,34 +183,6 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
     onSuccess: (row, _input, context) => {
       qc.setQueryData<TicketRow[]>(ticketsKey(projectId), (list) => list?.map((t) => (t.id === context?.tempId ? row : t)));
       trackEvent("Ticket", "Created");
-    },
-    onSettled: () => settle(qc, projectId),
-  });
-}
-
-export function useBulkUpdate(workspaceId: string, projectId: string, categoryOf?: StatusCategoryOf) {
-  const t = useT(MESSAGES);
-  const qc = useQueryClient();
-  const toast = useToast();
-  return useMutation({
-    mutationKey: ["tickets", projectId],
-    mutationFn: ({ ticketIds, patch }: { ticketIds: string[]; patch: Pick<TicketPatch, "statusId" | "priority" | "assigneeId"> }) =>
-      send<TicketRow[]>("PATCH", `/api/w/${workspaceId}/tickets`, { ticketIds, patch }),
-    onMutate: async ({ ticketIds, patch }) => {
-      await qc.cancelQueries({ queryKey: ticketsKey(projectId) });
-      const previous = qc.getQueryData<TicketRow[]>(ticketsKey(projectId));
-      qc.setQueryData<TicketRow[]>(ticketsKey(projectId), (list) => list?.map((t) => (ticketIds.includes(t.id) ? applyPatch(t, patch) : t)));
-      return { previous };
-    },
-    onError: (error, _v, context) => {
-      if (context?.previous) qc.setQueryData(ticketsKey(projectId), context.previous);
-      toast({ message: error.message || t.explorer.saveFailed, tone: "error" });
-    },
-    onSuccess: (rows, { patch }) => {
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      qc.setQueryData<TicketRow[]>(ticketsKey(projectId), (list) => list?.map((t) => byId.get(t.id) ?? t));
-      toast({ message: t.list.bulkDone(rows.length), tone: "success" });
-      trackStatusChange(patch.statusId, categoryOf);
     },
     onSettled: () => settle(qc, projectId),
   });

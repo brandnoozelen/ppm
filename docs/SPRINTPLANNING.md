@@ -234,12 +234,12 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Tags: Auswahl als Liste mit Häkchen (mehrere), Hinweis „Tags verwalten“ → Einstellungen → Tags (F7)
 
 ### 11b – Liste bearbeiten wie in ClickUp (M)
-- [ ] Felder direkt in der Liste bearbeiten: Dropdown, Mehrfachauswahl, Text, Zahl/Währung, Datum, Häkchen, Person (F3, F10, F11, F12)
-- [ ] Summe für Zahlen-Spalten je Gruppe (F12)
-- [ ] Aufgabennamen direkt in der Liste umbenennen (F15)
-- [ ] Unteraufgaben ein-/ausklappen und direkt unter einer Aufgabe anlegen (F15)
+- [x] Felder direkt in der Liste bearbeiten: Dropdown, Mehrfachauswahl, Text, Zahl/Währung, Datum, Häkchen, Person (F3, F10, F11, F12)
+- [x] Summe für Zahlen-Spalten je Gruppe (F12)
+- [x] Aufgabennamen direkt in der Liste umbenennen (F15)
+- [x] Unteraufgaben ein-/ausklappen und direkt unter einer Aufgabe anlegen (F15)
 - [ ] Aufgaben per Drag & Drop verschieben (Reihenfolge, Status-Gruppe) (F16)
-- [ ] Sammelaktionen: Fälligkeit/Start, Felder, Tags, in Liste verschieben, löschen, duplizieren (F17)
+- [x] Sammelaktionen: Fälligkeit/Start, Felder, Tags, in Liste verschieben, löschen, duplizieren (F17) – Duplikat ohne Checkliste, Kommentare, Anhänge und Unteraufgaben
 
 ### 11c – Spalten und Seitenleiste (M)
 - [ ] Spalten per Drag & Drop anordnen und in der Breite ziehen, pro Person gespeichert (F3, F9)

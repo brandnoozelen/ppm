@@ -97,3 +97,57 @@ test("list: subtasks fold under their task and are added right there", async ({ 
   await table(page).getByRole("button", { name: /^MKT-6 öffnen:/ }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: /^Übergeordnete Aufgabe MKT-1 öffnen:/ })).toBeVisible();
 });
+
+test("list: bulk due date, tag, duplicate and delete", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `pia@${uniqueDomain("listbulk")}`, "Listbulk GmbH");
+  await page.goto(`${path}/p/MKT?group=none`);
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
+
+  // A tag to hand out (created in MKT-5's window).
+  await table(page).getByRole("button", { name: /^MKT-5 öffnen:/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "+ Tag" }).click();
+  const labelInput = page.getByRole("dialog").getByRole("textbox", { name: "Tag suchen oder neu anlegen …" });
+  await labelInput.fill("Messe");
+  await labelInput.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Tag Messe entfernen" })).toBeVisible();
+  await labelInput.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const select = async (...keys: string[]) => {
+    for (const key of keys) await table(page).getByRole("checkbox", { name: `${key} auswählen` }).check();
+  };
+  const bar = page.getByRole("region", { name: "Sammel-Aktionen" });
+
+  // Due date for two tasks.
+  await select("MKT-1", "MKT-2");
+  await bar.getByRole("button", { name: "Datum" }).click();
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()), bar.getByLabel("Fällig am").fill("2026-12-24")]);
+  for (const key of ["MKT-1", "MKT-2"]) await expect(table(page).getByRole("textbox", { name: `Fälligkeit von ${key}` })).toHaveValue("2026-12-24");
+
+  // A tag on top of the ones they have.
+  await select("MKT-1", "MKT-2");
+  await bar.getByRole("button", { name: "Tag hinzufügen" }).click();
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()), page.getByRole("menuitem", { name: "Messe" }).click()]);
+  await expect(page.locator("[data-ticket-row]", { hasText: "Messe" })).toHaveCount(3);
+
+  // Duplicate: copies with the same title, due date and tag.
+  const title1 = (await table(page).getByRole("button", { name: /^MKT-1 öffnen:/ }).getAttribute("aria-label"))!.replace(/^MKT-1 öffnen: /, "");
+  await select("MKT-1", "MKT-2");
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && r.ok()), bar.getByRole("button", { name: "Duplizieren" }).click()]);
+  await expect(table(page).getByRole("button", { name: `MKT-6 öffnen: ${title1}` })).toBeVisible();
+  await expect(table(page).getByRole("textbox", { name: "Fälligkeit von MKT-6" })).toHaveValue("2026-12-24");
+  await expect(page.locator("[data-ticket-row]", { hasText: "Messe" })).toHaveCount(5);
+  await shot(page, "list-bulk");
+
+  // Delete asks first, then the copies are gone – also after a reload.
+  await select("MKT-6", "MKT-7");
+  await bar.getByRole("button", { name: "Löschen" }).click();
+  await expect(bar.getByText("2 Aufgaben samt Unteraufgaben löschen?")).toBeVisible();
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "DELETE" && r.ok()), bar.getByRole("button", { name: "Löschen" }).click()]);
+  await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(0);
+  await page.reload();
+  await expect(table(page).getByRole("button", { name: /^MKT-[67] öffnen:/ })).toHaveCount(0);
+  await expect(table(page).getByRole("button", { name: /^MKT-1 öffnen:/ })).toBeVisible();
+});
