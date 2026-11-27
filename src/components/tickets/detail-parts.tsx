@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Close, OpenOut, Plus } from "@/components/ui/icons";
 import { FormatBar, handleFormatKey } from "./format-bar";
+import { EmojiInsert, Reactions } from "./comment-extras";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -221,19 +222,24 @@ export function Comments({ comments, actions }: { comments: CommentRow[]; action
     <div className="flex flex-col gap-4">
       {comments.length === 0 ? <p className="text-xs text-muted">{t.detail.noComments}</p> : null}
       <ol className="flex flex-col gap-4">
-        {comments.map((c) => (
-          <CommentItem key={c.id} comment={c} mine={c.authorId === currentUserId} actions={actions} />
-        ))}
+        {comments
+          .filter((c) => !c.parentId)
+          .map((c) => (
+            <CommentItem key={c.id} comment={c} mine={c.authorId === currentUserId} actions={actions} replies={comments.filter((r) => r.parentId === c.id)} />
+          ))}
       </ol>
-      <CommentComposer onSubmit={(body) => actions.addComment.mutate(body)} pending={actions.addComment.isPending} />
+      <CommentComposer onSubmit={(body) => actions.addComment.mutate({ body })} pending={actions.addComment.isPending} />
     </div>
   );
 }
 
-function CommentItem({ comment, mine, actions }: { comment: CommentRow; mine: boolean; actions: Actions }) {
+/** A comment with its reactions and – for a top-level comment – its replies (Sprint 11e). */
+function CommentItem({ comment, mine, actions, replies }: { comment: CommentRow; mine: boolean; actions: Actions; replies?: CommentRow[] }) {
   const t = useT(MESSAGES);
   const locale = useLocale();
+  const { currentUserId } = useProjectInfo();
   const [editing, setEditing] = useState(false);
+  const [replying, setReplying] = useState(false);
   return (
     <li className="flex gap-2">
       <Avatar user={{ id: comment.authorId, name: comment.authorName, image: comment.authorImage }} size="sm" className="mt-0.5" />
@@ -258,10 +264,43 @@ function CommentItem({ comment, mine, actions }: { comment: CommentRow; mine: bo
         ) : (
           <Markdown source={comment.body} className="mt-0.5" />
         )}
-        {mine && !editing ? (
+        {editing ? null : <Reactions comment={comment} onToggle={(emoji) => actions.reactComment.mutate({ id: comment.id, emoji, userId: currentUserId })} />}
+        {!editing ? (
           <div className="mt-1 flex gap-3 text-xs text-muted">
-            <button type="button" className="hover:text-text hover:underline" onClick={() => setEditing(true)}>{t.detail.edit}</button>
-            <button type="button" className="hover:text-text hover:underline" onClick={() => actions.removeComment.mutate(comment.id)}>{t.common.delete}</button>
+            {replies ? (
+              <button type="button" aria-expanded={replying} className="hover:text-text hover:underline" onClick={() => setReplying((r) => !r)} aria-label={t.detail.replyTo(comment.authorName)}>
+                {t.detail.reply}
+              </button>
+            ) : null}
+            {mine ? (
+              <>
+                <button type="button" className="hover:text-text hover:underline" onClick={() => setEditing(true)}>{t.detail.edit}</button>
+                <button type="button" className="hover:text-text hover:underline" onClick={() => actions.removeComment.mutate(comment.id)}>{t.common.delete}</button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {replies && (replies.length > 0 || replying) ? (
+          <div className="mt-3 flex flex-col gap-3 border-l-2 border-border-subtle pl-3">
+            {replies.length > 0 ? (
+              <ol aria-label={t.detail.repliesTo(comment.authorName)} className="flex flex-col gap-3">
+                {replies.map((r) => (
+                  <CommentItem key={r.id} comment={r} mine={r.authorId === currentUserId} actions={actions} />
+                ))}
+              </ol>
+            ) : null}
+            {replying ? (
+              <CommentComposer
+                autoFocus
+                label={t.detail.replyTo(comment.authorName)}
+                submitLabel={t.detail.reply}
+                onCancel={() => setReplying(false)}
+                onSubmit={(body) => {
+                  actions.addComment.mutate({ body, parentId: comment.id });
+                  setReplying(false);
+                }}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -276,7 +315,12 @@ export function CommentComposer({
   initial = "",
   submitLabel,
   onCancel,
+  label,
+  autoFocus,
 }: {
+  /** Name of the field (default "Kommentar schreiben"). */
+  label?: string;
+  autoFocus?: boolean;
   onSubmit: (body: string) => void;
   pending?: boolean;
   initial?: string;
@@ -364,7 +408,7 @@ export function CommentComposer({
 
   return (
     <div className="relative flex flex-col gap-1 rounded-[var(--radius-field)] border border-border bg-content p-2 focus-within:border-accent">
-      <label htmlFor={`${listId}-input`} className="sr-only">{t.detail.commentLabel}</label>
+      <label htmlFor={`${listId}-input`} className="sr-only">{label ?? t.detail.commentLabel}</label>
       <FormatBar area={area} value={body} onChange={setBody} />
       <textarea
         ref={area}
@@ -375,6 +419,7 @@ export function CommentComposer({
         aria-autocomplete="list"
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         value={body}
+        autoFocus={autoFocus}
         maxLength={MAX_COMMENT}
         rows={2}
         placeholder={t.detail.commentPlaceholder}
@@ -407,7 +452,19 @@ export function CommentComposer({
         </ul>
       ) : null}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted">{t.detail.commentHint}</span>
+        <span className="flex items-center gap-2 text-xs text-muted">
+          <EmojiInsert
+            onPick={(emoji) => {
+              const el = area.current;
+              const start = el?.selectionStart ?? body.length;
+              const end = el?.selectionEnd ?? body.length;
+              pendingCaret.current = start + emoji.length;
+              setBody(body.slice(0, start) + emoji + body.slice(end));
+              el?.focus();
+            }}
+          />
+          {t.detail.commentHint}
+        </span>
         <div className="flex gap-2">
           {onCancel ? <Button size="sm" variant="ghost" onClick={onCancel}>{t.common.cancel}</Button> : null}
           <Button size="sm" variant="primary" disabled={pending || !body.trim()} onClick={submit}>

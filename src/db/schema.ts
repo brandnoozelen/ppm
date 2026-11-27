@@ -28,6 +28,7 @@ import { SIDEBAR_MAX, SIDEBAR_MIN } from "../lib/sidebar-width";
 import { MAX_TIMING_RULE } from "../lib/timing";
 import type { ThemeColors } from "../lib/theme";
 import type { ListLayout } from "../lib/list-layout";
+import { REACTIONS } from "../lib/reactions";
 import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -644,6 +645,8 @@ export const comment = pgTable(
       .notNull()
       .references(() => user.id),
     body: varchar({ length: MAX_COMMENT }).notNull(),
+    /** Reply to this comment (Sprint 11e); one level deep – replies to a reply go to its parent. */
+    parentId: uuid(),
     createdAt: createdAt(),
     editedAt: timestamp({ withTimezone: true }),
   },
@@ -652,7 +655,33 @@ export const comment = pgTable(
       columns: [t.ticketId, t.workspaceId],
       foreignColumns: [ticket.id, ticket.workspaceId],
     }).onDelete("cascade"),
+    // Same task: the parent is (id, ticket_id) of a comment on this task.
+    unique().on(t.id, t.ticketId),
+    foreignKey({ columns: [t.parentId, t.ticketId], foreignColumns: [t.id, t.ticketId] }).onDelete("cascade"),
     index().on(t.ticketId, t.createdAt),
+    index().on(t.parentId),
+  ],
+);
+
+/** Emoji reactions on comments (Sprint 11e): one per person and emoji, from a fixed set. */
+export const commentReaction = pgTable(
+  "comment_reaction",
+  {
+    commentId: uuid()
+      .notNull()
+      .references(() => comment.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    emoji: varchar({ length: 16 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.userId, t.emoji] }),
+    check("comment_reaction_emoji", sql`${t.emoji} in (${oneOf(REACTIONS)})`),
   ],
 );
 

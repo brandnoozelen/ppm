@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   convertChecklistItemAction,
   createCommentAction,
+  toggleReactionAction,
   createSubtaskAction,
   deleteAttachmentAction,
   deleteCommentAction,
@@ -92,7 +93,12 @@ export function usePartActions(workspaceId: string, projectId: string, ticketId:
     (id: string) => deleteAttachmentAction({ workspaceId, attachmentId: id }),
     (p, id) => ({ ...p, attachments: p.attachments.filter((a) => a.id !== id) }),
   );
-  const addComment = usePartMutation(...ids, (body: string) => createCommentAction({ workspaceId, ticketId, body }));
+  const addComment = usePartMutation(...ids, (i: { body: string; parentId?: string | null }) => createCommentAction({ workspaceId, ticketId, body: i.body, parentId: i.parentId ?? null }));
+  const reactComment = usePartMutation(
+    ...ids,
+    (i: { id: string; emoji: string; userId: string }) => toggleReactionAction({ workspaceId, commentId: i.id, emoji: i.emoji }),
+    (p, i) => ({ ...p, comments: p.comments.map((c) => (c.id === i.id ? { ...c, reactions: toggled(c.reactions, i.emoji, i.userId) } : c)) }),
+  );
   const editComment = usePartMutation(
     ...ids,
     (i: { id: string; body: string }) => updateCommentAction({ workspaceId, commentId: i.id, body: i.body }),
@@ -108,5 +114,12 @@ export function usePartActions(workspaceId: string, projectId: string, ticketId:
     (id: string) => convertChecklistItemAction({ workspaceId, subtaskId: id }),
     (p, id) => ({ ...p, subtasks: p.subtasks.filter((s) => s.id !== id) }),
   );
-  return { addSubtask, toggleSubtask, renameSubtask, removeSubtask, convertSubtask, removeAttachment, addComment, editComment, removeComment };
+  return { addSubtask, toggleSubtask, renameSubtask, removeSubtask, convertSubtask, removeAttachment, addComment, reactComment, editComment, removeComment };
+}
+
+/** The reactions after the person adds or removes `emoji` (optimistic, the server sends the real ones). */
+function toggled(reactions: CommentRow["reactions"], emoji: string, userId: string): CommentRow["reactions"] {
+  const has = reactions.some((r) => r.emoji === emoji && r.userIds.includes(userId));
+  const next = reactions.some((r) => r.emoji === emoji) ? reactions : [...reactions, { emoji, userIds: [] }];
+  return next.map((r) => (r.emoji === emoji ? { ...r, userIds: has ? r.userIds.filter((u) => u !== userId) : [...r.userIds, userId] } : r)).filter((r) => r.userIds.length > 0);
 }

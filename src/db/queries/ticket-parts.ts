@@ -2,7 +2,8 @@ import "server-only";
 import { and, asc, count, eq, inArray, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db/client";
-import { activity, attachment, comment, membership, notification, subtask, ticket, user } from "@/db/schema";
+import { isReaction, REACTIONS } from "@/lib/reactions";
+import { activity, attachment, comment, commentReaction, membership, notification, subtask, ticket, user } from "@/db/schema";
 import type { Actor } from "@/db/queries/tickets";
 import { asLimitError, type Tx } from "@/db/queries/workspaces";
 import { keyBetween } from "@/lib/fractional";
@@ -247,7 +248,19 @@ export async function deleteAttachment(actor: Actor, attachmentId: string, isAdm
 // Comments
 // ---------------------------------------------------------------------------
 
-export type CommentRow = { id: string; body: string; authorId: string; authorName: string; authorImage: string | null; createdAt: string; editedAt: string | null };
+export type CommentRow = {
+  id: string;
+  body: string;
+  authorId: string;
+  authorName: string;
+  authorImage: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  /** Top-level comment this one answers (Sprint 11e); null = top level. */
+  parentId: string | null;
+  /** Emoji reactions with the people who gave them, in the order of the fixed set. */
+  reactions: Array<{ emoji: string; userIds: string[] }>;
+};
 
 export async function listComments(workspaceId: string, ticketId: string, executor: Tx | typeof db = db): Promise<CommentRow[]> {
   const rows = await executor
@@ -259,12 +272,23 @@ export async function listComments(workspaceId: string, ticketId: string, execut
       authorImage: user.image,
       createdAt: comment.createdAt,
       editedAt: comment.editedAt,
+      parentId: comment.parentId,
     })
     .from(comment)
     .innerJoin(user, eq(user.id, comment.authorId))
     .where(and(eq(comment.workspaceId, workspaceId), eq(comment.ticketId, ticketId)))
     .orderBy(asc(comment.createdAt));
-  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), editedAt: r.editedAt ? r.editedAt.toISOString() : null }));
+  const ids = rows.map((r) => r.id);
+  const reactions = ids.length
+    ? await executor
+        .select({ commentId: commentReaction.commentId, emoji: commentReaction.emoji, userId: commentReaction.userId })
+        .from(commentReaction)
+        .where(and(eq(commentReaction.workspaceId, workspaceId), inArray(commentReaction.commentId, ids)))
+        .orderBy(asc(commentReaction.createdAt))
+    : [];
+  const reactionsOf = (id: string) =>
+    REACTIONS.map((emoji) => ({ emoji, userIds: reactions.filter((r) => r.commentId === id && r.emoji === emoji).map((r) => r.userId) })).filter((r) => r.userIds.length > 0);
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), editedAt: r.editedAt ? r.editedAt.toISOString() : null, reactions: reactionsOf(r.id) }));
 }
 
 /** Active members of the workspace among `ids`, without the actor. */
@@ -277,16 +301,34 @@ async function mentionable(tx: Tx, workspaceId: string, ids: string[], actorId: 
   return rows.map((r) => r.id);
 }
 
-export async function createComment(actor: Actor, ticketId: string, body: string): Promise<CommentRow> {
+export async function createComment(actor: Actor, ticketId: string, body: string, replyTo: string | null = null): Promise<CommentRow> {
   return db.transaction(async (tx) => {
     await ticketInWorkspace(tx, actor, ticketId);
-    const [row] = await tx.insert(comment).values({ workspaceId: actor.workspaceId, ticketId, authorId: actor.userId, body }).returning({ id: comment.id });
-    // Mentions → in-app notifications (inbox UI arrives in Sprint 7).
+    // A reply hangs on a top-level comment of the same task (a reply to a reply goes to its parent).
+    let parent: { id: string; authorId: string } | null = null;
+    if (replyTo) {
+      const [p] = await tx
+        .select({ id: comment.id, parentId: comment.parentId, authorId: comment.authorId })
+        .from(comment)
+        .where(and(eq(comment.id, replyTo), eq(comment.ticketId, ticketId), eq(comment.workspaceId, actor.workspaceId)))
+        .limit(1);
+      if (!p) throw new PartError("not_found");
+      if (p.parentId) {
+        const [top] = await tx.select({ id: comment.id, authorId: comment.authorId }).from(comment).where(eq(comment.id, p.parentId)).limit(1);
+        parent = top ?? null;
+      } else parent = { id: p.id, authorId: p.authorId };
+    }
+    const [row] = await tx.insert(comment).values({ workspaceId: actor.workspaceId, ticketId, authorId: actor.userId, body, parentId: parent?.id ?? null }).returning({ id: comment.id });
+    // Mentions → in-app notifications; the author of the answered comment hears of the reply.
     // Nobody else hears of a task in a personal list (ADR 023).
     const personal = await ticketOwner(tx, actor.workspaceId, ticketId);
     const mentioned = personal ? [] : await mentionable(tx, actor.workspaceId, mentionedUserIds(body), actor.userId);
     if (mentioned.length > 0) {
       await tx.insert(notification).values(mentioned.map((userId) => ({ userId, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "mention" })));
+    }
+    if (parent && !personal && !mentioned.includes(parent.authorId)) {
+      const [author] = await mentionable(tx, actor.workspaceId, [parent.authorId], actor.userId);
+      if (author) await tx.insert(notification).values({ userId: author, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "reply" });
     }
     await touch(tx, ticketId);
     return (await listComments(actor.workspaceId, ticketId, tx)).find((c) => c.id === row!.id)!;
@@ -308,4 +350,18 @@ export async function deleteComment(actor: Actor, commentId: string, isAdmin: bo
   await ticketInWorkspace(db, actor, current.ticketId);
   if (current.authorId !== actor.userId && !isAdmin) throw new PartError("forbidden");
   await db.delete(comment).where(eq(comment.id, commentId));
+}
+
+/** Adds or removes one emoji reaction of the actor on a comment (Sprint 11e). */
+export async function toggleReaction(actor: Actor, commentId: string, emoji: string): Promise<CommentRow> {
+  if (!isReaction(emoji)) throw new PartError("not_found");
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ ticketId: comment.ticketId }).from(comment).where(and(eq(comment.id, commentId), eq(comment.workspaceId, actor.workspaceId))).limit(1);
+    if (!current) throw new PartError("not_found");
+    await ticketInWorkspace(tx, actor, current.ticketId);
+    const mine = and(eq(commentReaction.commentId, commentId), eq(commentReaction.userId, actor.userId), eq(commentReaction.emoji, emoji));
+    const removed = await tx.delete(commentReaction).where(mine).returning({ emoji: commentReaction.emoji });
+    if (removed.length === 0) await tx.insert(commentReaction).values({ commentId, workspaceId: actor.workspaceId, userId: actor.userId, emoji });
+    return (await listComments(actor.workspaceId, current.ticketId, tx)).find((c) => c.id === commentId)!;
+  });
 }
