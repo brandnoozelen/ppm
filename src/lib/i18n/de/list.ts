@@ -7,6 +7,8 @@ export default {
   showDone: "Erledigte anzeigen",
   hiddenInGroup: (n: number) => `${n} ausgeblendet`,
   showHidden: "anzeigen",
+  dragHandle: (key: string) => `${key} verschieben`,
+  dragHint: "Ziehen oder mit Pfeil hoch/runter verschieben",
   subtaskCount: (key: string, n: number) => (n === 1 ? `1 Unteraufgabe von ${key}` : `${n} Unteraufgaben von ${key}`),
   addSubtaskTo: (key: string) => `Unteraufgabe zu ${key} hinzufügen`,
   addSubtaskIn: (key: string) => `Neue Unteraufgabe in ${key} – Titel eingeben und Enter drücken`,

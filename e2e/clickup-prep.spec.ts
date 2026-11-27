@@ -22,7 +22,7 @@ async function openList(page: Page, label: string) {
 test("further people and start date in the big ticket window", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openList(page, "people");
-  await row(page, "MKT-1").getByRole("button").first().click();
+  await row(page, "MKT-1").getByRole("button", { name: / öffnen: / }).click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByRole("textbox", { name: "Titel" })).toBeVisible();
 
@@ -55,7 +55,7 @@ test("further people and start date in the big ticket window", async ({ page }) 
 test("docked panel: list stays usable, width by keyboard, choice is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openList(page, "panel");
-  await row(page, "MKT-1").getByRole("button").first().click();
+  await row(page, "MKT-1").getByRole("button", { name: / öffnen: / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Als Seitenleiste anzeigen" }).click();
 
   const panel = page.getByRole("complementary", { name: "MKT-1" });
@@ -63,7 +63,7 @@ test("docked panel: list stays usable, width by keyboard, choice is remembered",
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // The list next to it still works: another row opens in the same panel.
-  await row(page, "MKT-2").getByRole("button").first().click();
+  await row(page, "MKT-2").getByRole("button", { name: / öffnen: / }).click();
   await expect(page.getByRole("complementary", { name: "MKT-2" })).toBeVisible();
 
   const handle = page.getByRole("separator", { name: "Breite der Seitenleiste" });
@@ -89,7 +89,7 @@ test("workspace labels: filter by several, group by label, manage in settings", 
   await page.setViewportSize({ width: 1440, height: 900 });
   const path = await openList(page, "labels");
   for (const [key, name] of [["MKT-1", "Herbstaktion"], ["MKT-2", "Messe"]] as const) {
-    await row(page, key).getByRole("button").first().click();
+    await row(page, key).getByRole("button", { name: / öffnen: / }).click();
     // "+ Tag" opens the picker: search or create, ticked tags apply at once; Esc closes the picker first.
     await page.getByRole("dialog").getByRole("button", { name: "+ Tag" }).click();
     const input = page.getByRole("dialog").getByRole("textbox", { name: "Tag suchen oder neu anlegen …" });

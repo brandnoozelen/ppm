@@ -41,7 +41,7 @@ test("custom fields: create in settings, fill in the task, list column, filter a
   // The task: set month and price.
   await page.goto(`${path}/p/MKT?view=list`);
   await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
-  await row(page, "MKT-2").getByRole("button").first().click();
+  await row(page, "MKT-2").getByRole("button", { name: / öffnen: / }).click();
   const detail = page.getByRole("dialog");
   await expect(detail.getByText("Benutzerdefinierte Felder")).toBeVisible();
   // Only filled fields are listed; "+ Feld hinzufügen" brings in the others.
@@ -59,7 +59,7 @@ test("custom fields: create in settings, fill in the task, list column, filter a
   await page.keyboard.press("Escape");
 
   // A second task in January.
-  await row(page, "MKT-3").getByRole("button").first().click();
+  await row(page, "MKT-3").getByRole("button", { name: / öffnen: / }).click();
   await page.getByRole("dialog").getByRole("combobox", { name: "Benutzerdefiniertes Feld hinzufügen" }).selectOption({ label: "Monat" });
   await Promise.all([ticketSaved(page), page.getByRole("dialog").getByRole("combobox", { name: "Monat von MKT-3" }).selectOption({ label: "Januar" })]);
   await page.keyboard.press("Escape");

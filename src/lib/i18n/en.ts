@@ -744,6 +744,8 @@ export const en: Messages = {
     showDone: "Show done",
     hiddenInGroup: (n: number) => `${n} hidden`,
     showHidden: "show",
+    dragHandle: (key: string) => `Move ${key}`,
+    dragHint: "Drag, or move with arrow up/down",
     subtaskCount: (key: string, n: number) => (n === 1 ? `1 subtask of ${key}` : `${n} subtasks of ${key}`),
     addSubtaskTo: (key: string) => `Add a subtask to ${key}`,
     addSubtaskIn: (key: string) => `New subtask in ${key} – type a title and press Enter`,

@@ -238,7 +238,7 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Summe für Zahlen-Spalten je Gruppe (F12)
 - [x] Aufgabennamen direkt in der Liste umbenennen (F15)
 - [x] Unteraufgaben ein-/ausklappen und direkt unter einer Aufgabe anlegen (F15)
-- [ ] Aufgaben per Drag & Drop verschieben (Reihenfolge, Status-Gruppe) (F16)
+- [x] Aufgaben per Drag & Drop verschieben (Reihenfolge, Status-Gruppe) (F16) – bei Sortierung „Manuell“ und Gruppierung Status/Keine; per Tastatur ↑/↓ am Griff
 - [x] Sammelaktionen: Fälligkeit/Start, Felder, Tags, in Liste verschieben, löschen, duplizieren (F17) – Duplikat ohne Checkliste, Kommentare, Anhänge und Unteraufgaben
 
 ### 11c – Spalten und Seitenleiste (M)

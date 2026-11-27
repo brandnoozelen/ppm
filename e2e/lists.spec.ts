@@ -50,7 +50,7 @@ test("folders and lists: create in the sidebar, add a task to a list, move it, d
   // The whole space still shows every task; the task's "Liste" moves it out of the list.
   await page.getByRole("main").getByRole("link", { name: "Marketing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Marketing" })).toBeVisible();
-  await table.locator("tr", { has: page.getByText("Box März planen") }).getByRole("button").first().click();
+  await table.locator("tr", { has: page.getByText("Box März planen") }).getByRole("button", { name: / öffnen: / }).click();
   const detail = page.getByRole("dialog");
   const listSelect = detail.getByRole("combobox", { name: /^Liste / });
   await expect(listSelect).toHaveValue(/.+/);

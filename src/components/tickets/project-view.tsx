@@ -233,7 +233,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
     if (openKey || !id) return;
     returnFocusTo.current = null;
     requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`[data-ticket-row="${id}"] button, [data-card="${id}"]`)?.focus(),
+      document.querySelector<HTMLElement>(`[data-ticket-row="${id}"] [data-open-ticket], [data-card="${id}"]`)?.focus(),
     );
   }, [openKey]);
   const close = () => {
@@ -460,6 +460,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             showSubtasks={showSubtasks}
             hiddenByGroup={hiddenByGroup}
             onShowHidden={() => setParams({ done: "1" })}
+            onMove={sortBy === "manual" && !compare && (groupBy === "status" || groupBy === "none") ? (ticketId, patch) => update.mutate({ ticketId, patch }) : undefined}
             onAddSubtask={(parentId, title) => create.mutate({ title, type: "subtask", parentId })}
             onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId, listId: newListId }) : undefined}
             onToggleSelect={(ids, select) =>

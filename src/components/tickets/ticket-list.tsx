@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
-import { ChevronDown, ChevronRight, CommentIcon, Pencil, Plus } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, CommentIcon, Grip, Pencil, Plus } from "@/components/ui/icons";
+import { keyForIndex } from "@/lib/fractional";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
@@ -43,6 +44,8 @@ type Props = {
   fieldColumns?: FieldDef[];
   /** Status grouping only: "+ Ticket hinzufügen" at the end of each group. */
   onAddToGroup?: (statusId: string, title: string) => void;
+  /** Drag & drop / arrow keys on the grip (manual order only): new sort key, and status when grouped by status. */
+  onMove?: (ticketId: string, patch: Pick<TicketPatch, "sort" | "statusId">) => void;
   /** "+ Unteraufgabe" under a task row. */
   onAddSubtask?: (parentId: string, title: string) => void;
   /** Unfold the subtasks under each ticket that has some. */
@@ -56,7 +59,7 @@ type Props = {
  * The list (Redesign X2, like emuchat): grouped, each group header with its colored label, the count
  * and a collapse toggle; 40 px rows with only a subtle bottom line; values are borderless chips.
  */
-export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, onAddSubtask, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
+export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, onAddSubtask, onMove, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
   const t = useT(MESSAGES);
   const tl = t.list; // `t` is the ticket inside the row loop
   const tm = t.meta;
@@ -112,7 +115,24 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
       return next;
     });
 
-  const renderRow = (t: TicketRow, nested: boolean): ReactNode => {
+  // Drag & drop (feedback 2026-11-27, Sprint 11b): the grip drags a top-level row within its group or
+  // into another status group; with the grip focused, ↑/↓ move it one place.
+  const [drag, setDrag] = useState<{ id: string; over?: string; after?: boolean } | null>(null);
+  const moveTo = (active: TicketRow, groupKey: string, list: TicketRow[], index: number) => {
+    const others = list.filter((x) => x.id !== active.id);
+    const sort = keyForIndex(others.map((x) => x.sort), Math.max(0, Math.min(index, others.length)));
+    onMove?.(active.id, groupBy === "status" && groupKey !== active.statusId ? { statusId: groupKey, sort } : { sort });
+  };
+  const dropOn = (g: Group<TicketRow>, targetId: string | null, after: boolean) => {
+    const active = drag && groups.flatMap((x) => x.tickets).find((x) => x.id === drag.id);
+    setDrag(null);
+    if (!active || active.id === targetId) return;
+    const others = top(g).filter((x) => x.id !== active.id);
+    const at = targetId ? others.findIndex((x) => x.id === targetId) + (after ? 1 : 0) : others.length;
+    moveTo(active, g.key, top(g), at);
+  };
+
+  const renderRow = (t: TicketRow, nested: boolean, g?: Group<TicketRow>): ReactNode => {
                 const pending = t.id.startsWith("temp-");
                 const key = pending ? `${project.key}-…` : `${project.key}-${t.number}`;
                 const done = doneIds.has(t.statusId);
@@ -127,8 +147,28 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                     <tr
                       data-ticket-row={t.id}
                       aria-selected={selected.has(t.id)}
+                      onDragOver={
+                        drag && g
+                          ? (e) => {
+                              e.preventDefault();
+                              const r = e.currentTarget.getBoundingClientRect();
+                              const after = e.clientY > r.top + r.height / 2;
+                              if (drag.over !== t.id || drag.after !== after) setDrag({ id: drag.id, over: t.id, after });
+                            }
+                          : undefined
+                      }
+                      onDrop={
+                        drag && g
+                          ? (e) => {
+                              e.preventDefault();
+                              dropOn(g, t.id, Boolean(drag.after));
+                            }
+                          : undefined
+                      }
                       className={cn(
                         "group h-10 border-b border-border-subtle",
+                        drag?.over === t.id && (drag.after ? "shadow-[inset_0_-2px_0_var(--accent)]" : "shadow-[inset_0_2px_0_var(--accent)]"),
+                        drag?.id === t.id && "opacity-50",
                         // Selected and open rows are tinted (muted text stays ≥ 4.5:1 there, tokens.test.ts);
                         // the open ticket also gets the accent bar.
                         selected.has(t.id) || isOpen ? "bg-accent-soft" : "hover:bg-hover",
@@ -136,7 +176,38 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                         pending && "opacity-60",
                       )}
                     >
-                      <td className="py-1 pr-2 pl-1">
+                      <td className="py-1 pr-2 pl-1 whitespace-nowrap">
+                        {onMove ? (
+                          g && !pending ? (
+                            <button
+                              type="button"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", key);
+                                const row = e.currentTarget.closest("tr");
+                                if (row) e.dataTransfer.setDragImage(row, 16, 20);
+                                setDrag({ id: t.id });
+                              }}
+                              onDragEnd={() => setDrag(null)}
+                              onKeyDown={(e) => {
+                                if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                                e.preventDefault();
+                                const list = top(g);
+                                const i = list.findIndex((x) => x.id === t.id);
+                                if (e.key === "ArrowUp" ? i > 0 : i < list.length - 1) moveTo(t, g.key, list, e.key === "ArrowUp" ? i - 1 : i + 1);
+                              }}
+                              aria-label={tl.dragHandle(key)}
+                              aria-keyshortcuts="ArrowUp ArrowDown"
+                              title={tl.dragHint}
+                              className="mr-0.5 inline-flex cursor-grab rounded-[var(--radius-badge)] align-middle text-muted opacity-0 group-hover:opacity-100 hover:text-text focus-visible:opacity-100"
+                            >
+                              <Grip size={14} />
+                            </button>
+                          ) : (
+                            <span aria-hidden className="mr-0.5 inline-block w-3.5" />
+                          )
+                        ) : null}
                         <input
                           type="checkbox"
                           checked={selected.has(t.id)}
@@ -155,6 +226,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                           <>
                           <button
                             type="button"
+                            data-open-ticket
                             disabled={pending}
                             onClick={() => onOpen(t.id)}
                             className="flex min-w-0 items-center gap-2 rounded-[var(--radius-badge)] text-left hover:underline"
@@ -262,7 +334,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
         <caption className="sr-only">{t.project.tableCaption(project.name)}</caption>
         <thead>
           <tr className="border-b border-border">
-            <th scope="col" className="w-9 py-2 pr-2 pl-1">
+            <th scope="col" className={cn("py-2 pr-2 pl-1", onMove ? "w-14" : "w-9")}>
               <span className="sr-only">{t.list.select}</span>
             </th>
             {show("key") ? <th scope="col" className={cn(head, "w-20")}>{t.project.colKey}</th> : null}
@@ -285,7 +357,18 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
           return (
             <tbody key={g.key}>
               {showGroupHeaders ? (
-                <tr>
+                <tr
+                  // Dropped on the group header: to the end of that group (also when it is empty).
+                  onDragOver={drag ? (e) => e.preventDefault() : undefined}
+                  onDrop={
+                    drag
+                      ? (e) => {
+                          e.preventDefault();
+                          dropOn(g, null, true);
+                        }
+                      : undefined
+                  }
+                >
                   <td className="pt-5 pr-2 pb-2 pl-1 align-middle">
                     <input
                       type="checkbox"
@@ -330,7 +413,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
               ) : null}
               {closed
                 ? null
-                : top(g).map((t) => renderRow(t, false))}
+                : top(g).map((t) => renderRow(t, false, g))}
               {!closed && numberFields.length > 0 && g.tickets.length > 0 ? <SumRow fields={fieldColumns} tickets={g.tickets} labelSpan={span - fieldColumns.length} nameOf={nameOf} /> : null}
               {!closed && canAdd && onAddToGroup ? <AddTicketRow statusName={g.label} colSpan={span} onCreate={(title) => onAddToGroup(g.key, title)} /> : null}
             </tbody>

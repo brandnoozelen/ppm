@@ -151,3 +151,39 @@ test("list: bulk due date, tag, duplicate and delete", async ({ page }) => {
   await expect(table(page).getByRole("button", { name: /^MKT-[67] öffnen:/ })).toHaveCount(0);
   await expect(table(page).getByRole("button", { name: /^MKT-1 öffnen:/ })).toBeVisible();
 });
+
+test("list: drag & drop and arrow keys reorder tasks and move them to another status", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `ida@${uniqueDomain("listdnd")}`, "Listdnd GmbH");
+  await page.goto(`${path}/p/MKT?group=none`);
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
+  const order = async () =>
+    (await page.locator("[data-ticket-row]").evaluateAll((rows) => rows.map((r) => r.querySelector("[aria-label$=' auswählen']")?.getAttribute("aria-label")?.replace(" auswählen", ""))));
+
+  const before = await order();
+  // ↑ on the grip of the second task moves it to the top.
+  const second = before[1]!;
+  await table(page).getByRole("button", { name: `${second} verschieben` }).focus();
+  await Promise.all([ticketSaved(page), page.keyboard.press("ArrowUp")]);
+  await expect.poll(order).toEqual([second, before[0], ...before.slice(2)]);
+
+  // Dragging the first task below the last one.
+  const now = await order();
+  const lastRow = page.locator("[data-ticket-row]").last();
+  const box = (await lastRow.boundingBox())!;
+  await Promise.all([
+    ticketSaved(page),
+    table(page).getByRole("button", { name: `${now[0]} verschieben` }).dragTo(lastRow, { targetPosition: { x: 200, y: box.height - 4 } }),
+  ]);
+  await expect.poll(order).toEqual([...now.slice(1), now[0]]);
+  await page.reload();
+  await expect.poll(order).toEqual([...now.slice(1), now[0]]);
+
+  // Grouped by status: dropped on another group's header, the task takes that status.
+  await page.goto(`${path}/p/MKT`);
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
+  const header = table(page).getByRole("rowheader", { name: /In Arbeit/ });
+  await Promise.all([ticketSaved(page), table(page).getByRole("button", { name: "MKT-1 verschieben" }).dragTo(header)]);
+  await expect(table(page).getByRole("button", { name: /^Status von MKT-1/ })).toContainText("In Arbeit");
+  await shot(page, "list-dnd");
+});
