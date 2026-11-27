@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
-import { ChevronDown, ChevronRight, CommentIcon, Pencil } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, CommentIcon, Pencil, Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
@@ -43,6 +43,8 @@ type Props = {
   fieldColumns?: FieldDef[];
   /** Status grouping only: "+ Ticket hinzufügen" at the end of each group. */
   onAddToGroup?: (statusId: string, title: string) => void;
+  /** "+ Unteraufgabe" under a task row. */
+  onAddSubtask?: (parentId: string, title: string) => void;
   /** Unfold the subtasks under each ticket that has some. */
   showSubtasks?: boolean;
   /** Done tickets left out per status group ("Erledigte anzeigen" off) and how to show them. */
@@ -54,7 +56,7 @@ type Props = {
  * The list (Redesign X2, like emuchat): grouped, each group header with its colored label, the count
  * and a collapse toggle; 40 px rows with only a subtle bottom line; values are borderless chips.
  */
-export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
+export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], onAddToGroup, onAddSubtask, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
   const t = useT(MESSAGES);
   const tl = t.list; // `t` is the ticket inside the row loop
   const tm = t.meta;
@@ -62,6 +64,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // The cell being edited in place: "<ticket id>:title" or "<ticket id>:<field id>".
   const [editing, setEditing] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const numberFields = fieldColumns.filter((f) => f.type === "number");
   const showGroupHeaders = groupBy !== "none";
   const doneIds = new Set(statuses.filter((s) => s.category === "done").map((s) => s.id));
@@ -90,6 +93,167 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
       );
     }
     return <span className="text-sm font-semibold">{g.label}</span>;
+  };
+
+
+  // Subtask tickets sit under their parent when it is in the list too (feedback 2026-11-27, Sprint 11b);
+  // the parent row folds them in and out.
+  const inList = new Set(groups.flatMap((g) => g.tickets.map((x) => x.id)));
+  const kidsOf = new Map<string, TicketRow[]>();
+  for (const g of groups)
+    for (const x of g.tickets)
+      if (x.parentId && inList.has(x.parentId)) kidsOf.set(x.parentId, [...(kidsOf.get(x.parentId) ?? []), x].sort((a, b) => a.number - b.number));
+  const top = (g: Group<TicketRow>) => g.tickets.filter((x) => !(x.parentId && inList.has(x.parentId)));
+  const toggleExpanded = (id: string, open?: boolean) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (open ?? !next.has(id)) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const renderRow = (t: TicketRow, nested: boolean): ReactNode => {
+                const pending = t.id.startsWith("temp-");
+                const key = pending ? `${project.key}-…` : `${project.key}-${t.number}`;
+                const done = doneIds.has(t.statusId);
+                const overdue = dueBucket(t.dueDate, today, done) === "overdue";
+                const ticketLabels = labels.filter((l) => t.labelIds.includes(l.id));
+                const isOpen = openTicketId === t.id;
+                const parentNumber = t.parentId && !nested ? numberOf.get(t.parentId) : undefined;
+                const kids = kidsOf.get(t.id) ?? [];
+                const unfolded = expanded.has(t.id);
+                return (
+                  <Fragment key={t.id}>
+                    <tr
+                      data-ticket-row={t.id}
+                      aria-selected={selected.has(t.id)}
+                      className={cn(
+                        "group h-10 border-b border-border-subtle",
+                        // Selected and open rows are tinted (muted text stays ≥ 4.5:1 there, tokens.test.ts);
+                        // the open ticket also gets the accent bar.
+                        selected.has(t.id) || isOpen ? "bg-accent-soft" : "hover:bg-hover",
+                        isOpen && "shadow-[inset_3px_0_0_var(--accent)]",
+                        pending && "opacity-60",
+                      )}
+                    >
+                      <td className="py-1 pr-2 pl-1">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(t.id)}
+                          disabled={pending}
+                          onChange={(e) => onToggleSelect([t.id], e.target.checked)}
+                          aria-label={tl.selectTicket(key)}
+                          className="size-4 accent-[var(--accent)]"
+                        />
+                      </td>
+                      {show("key") ? <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td> : null}
+                      <td className={cn("w-full max-w-0 py-1 pr-3", nested && "pl-6")}>
+                        <div className="flex min-w-0 items-center gap-2">
+                          {editing === `${t.id}:title` ? (
+                            <TitleEditor value={t.title} label={tl.titleOf(key)} onSave={(title) => onPatch(t.id, { title })} onDone={() => setEditing(null)} />
+                          ) : (
+                          <>
+                          <button
+                            type="button"
+                            disabled={pending}
+                            onClick={() => onOpen(t.id)}
+                            className="flex min-w-0 items-center gap-2 rounded-[var(--radius-badge)] text-left hover:underline"
+                            aria-label={tl.open(key, t.title)}
+                            aria-describedby={`type-${t.id}`}
+                          >
+                            {/* The button's name is key + title; the type is its description (aria-describedby). */}
+                            <TypeIcon type={t.type} id={`type-${t.id}`} />
+                            <span className={cn("truncate", done ? "text-muted line-through" : isOpen ? "font-semibold" : "font-medium")}>{t.title}</span>
+                          </button>
+                          {kids.length > 0 ? (
+                            <button
+                              type="button"
+                              aria-expanded={unfolded}
+                              onClick={() => toggleExpanded(t.id)}
+                              aria-label={tl.subtaskCount(key, kids.length)}
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-badge)] px-1 text-xs text-muted tabular-nums hover:bg-content hover:text-text"
+                            >
+                              {unfolded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                              {kids.length}
+                            </button>
+                          ) : null}
+                          {pending || nested || t.type === "subtask" || !onAddSubtask ? null : (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpanded(t.id, true)}
+                              aria-label={tl.addSubtaskTo(key)}
+                              title={tl.addSubtaskTo(key)}
+                              className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
+                            >
+                              <Plus size={14} />
+                            </button>
+                          )}
+                          {pending ? null : (
+                            <button
+                              type="button"
+                              onClick={() => setEditing(`${t.id}:title`)}
+                              aria-label={tl.rename(key)}
+                              title={tl.rename(key)}
+                              className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
+                          </>
+                          )}
+                          {!show("comments") && t.commentCount > 0 ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
+                              <CommentIcon size={14} />
+                              {t.commentCount}
+                              <span className="sr-only"> {tm.comments(t.commentCount)}</span>
+                            </span>
+                          ) : null}
+                          <TicketMeta subtaskDone={t.subtaskDone} subtaskTotal={t.subtaskTotal} commentCount={0} attachmentCount={t.attachmentCount} />
+                          {parentNumber !== undefined ? <span className="hidden shrink-0 font-mono text-xs text-muted lg:inline">↳ {project.key}-{parentNumber}</span> : null}
+                          {ticketLabels.map((l) => (
+                            <span key={l.id} className="hidden shrink-0 items-center gap-1 rounded-full border border-border px-1.5 text-[11px] text-muted sm:inline-flex">
+                              <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: l.color }} />
+                              {l.name}
+                            </span>
+                          ))}
+                        </div>
+                        {/* Phones: the columns as one read-only line; editing happens in the opened ticket. */}
+                        {pending ? null : <MobileMeta ticket={t} today={today} done={done} />}
+                      </td>
+                      {pending ? (
+                        dataCols.length + fieldColumns.length > 0 ? <td colSpan={dataCols.length + fieldColumns.length} className="hidden py-1 text-xs text-muted md:table-cell">{tl.saving}</td> : null
+                      ) : (
+                        <>
+                          {show("status") ? <td className="hidden py-1 pr-2 md:table-cell"><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td> : null}
+                          {show("assignee") ? <td className="hidden py-1 pr-2 md:table-cell"><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} /></span></td> : null}
+                          {show("due") ? <td className="hidden py-1 pr-2 md:table-cell"><DueDateInput value={t.dueDate} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td> : null}
+                          {show("priority") ? <td className="hidden py-1 pr-2 md:table-cell"><PriorityPicker value={t.priority} ticketLabel={key} onChange={(priority) => onPatch(t.id, { priority })} /></td> : null}
+                          {show("comments") ? (
+                            <td className="hidden py-1 pr-2 text-right text-xs text-muted tabular-nums md:table-cell">
+                              {t.commentCount > 0 ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <CommentIcon size={14} />
+                                  <span aria-hidden>{t.commentCount}</span>
+                                  <span className="sr-only">{tm.comments(t.commentCount)}</span>
+                                </span>
+                              ) : (
+                                <span aria-hidden>–</span>
+                              )}
+                            </td>
+                          ) : null}
+                          {fieldColumns.map((f) => (
+                            <td key={f.id} className="hidden max-w-48 py-1 pr-2 text-xs md:table-cell">
+                              <FieldValueCell field={f} value={t.fields[f.id]} ticketKey={key} nameOf={nameOf} onSave={(value) => onPatch(t.id, { fields: { [f.id]: value } })} />
+                            </td>
+                          ))}
+                        </>
+                      )}
+                    </tr>
+                    {showSubtasks && !pending && t.subtaskTotal > 0 ? <SubtaskRows workspaceId={workspaceId} ticketId={t.id} ticketKey={key} colSpan={span} /> : null}
+                    {unfolded ? kids.map((c) => renderRow(c, true)) : null}
+                    {unfolded && onAddSubtask ? <AddTicketRow statusName={key} label={tl.addSubtaskIn(key)} placeholder={tl.addSubtask} startOpen={kids.length === 0} indent colSpan={span} onCreate={(title) => onAddSubtask(t.id, title)} /> : null}
+                  </Fragment>
+                );
   };
 
   return (
@@ -148,7 +312,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                     >
                       {closed ? <ChevronRight size={14} className="shrink-0 text-muted" /> : <ChevronDown size={14} className="shrink-0 text-muted" />}
                       {groupLabel(g)}
-                      <span className="text-sm text-muted tabular-nums">{g.tickets.length}</span>
+                      <span className="text-sm text-muted tabular-nums">{top(g).length}</span>
                     </button>
                     {hiddenByGroup?.get(g.key) ? (
                       <button type="button" onClick={onShowHidden} className="ml-2 text-xs text-muted underline-offset-2 hover:text-text hover:underline">
@@ -166,122 +330,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
               ) : null}
               {closed
                 ? null
-                : g.tickets.map((t) => {
-                    const pending = t.id.startsWith("temp-");
-                    const key = pending ? `${project.key}-…` : `${project.key}-${t.number}`;
-                    const done = doneIds.has(t.statusId);
-                    const overdue = dueBucket(t.dueDate, today, done) === "overdue";
-                    const ticketLabels = labels.filter((l) => t.labelIds.includes(l.id));
-                    const isOpen = openTicketId === t.id;
-                    const parentNumber = t.parentId ? numberOf.get(t.parentId) : undefined;
-                    return (
-                      <Fragment key={t.id}>
-                        <tr
-                          data-ticket-row={t.id}
-                          aria-selected={selected.has(t.id)}
-                          className={cn(
-                            "group h-10 border-b border-border-subtle",
-                            // Selected and open rows are tinted (muted text stays ≥ 4.5:1 there, tokens.test.ts);
-                            // the open ticket also gets the accent bar.
-                            selected.has(t.id) || isOpen ? "bg-accent-soft" : "hover:bg-hover",
-                            isOpen && "shadow-[inset_3px_0_0_var(--accent)]",
-                            pending && "opacity-60",
-                          )}
-                        >
-                          <td className="py-1 pr-2 pl-1">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(t.id)}
-                              disabled={pending}
-                              onChange={(e) => onToggleSelect([t.id], e.target.checked)}
-                              aria-label={tl.selectTicket(key)}
-                              className="size-4 accent-[var(--accent)]"
-                            />
-                          </td>
-                          {show("key") ? <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td> : null}
-                          <td className="w-full max-w-0 py-1 pr-3">
-                            <div className="flex min-w-0 items-center gap-2">
-                              {editing === `${t.id}:title` ? (
-                                <TitleEditor value={t.title} label={tl.titleOf(key)} onSave={(title) => onPatch(t.id, { title })} onDone={() => setEditing(null)} />
-                              ) : (
-                              <>
-                              <button
-                                type="button"
-                                disabled={pending}
-                                onClick={() => onOpen(t.id)}
-                                className="flex min-w-0 items-center gap-2 rounded-[var(--radius-badge)] text-left hover:underline"
-                                aria-label={tl.open(key, t.title)}
-                                aria-describedby={`type-${t.id}`}
-                              >
-                                {/* The button's name is key + title; the type is its description (aria-describedby). */}
-                                <TypeIcon type={t.type} id={`type-${t.id}`} />
-                                <span className={cn("truncate", done ? "text-muted line-through" : isOpen ? "font-semibold" : "font-medium")}>{t.title}</span>
-                              </button>
-                              {pending ? null : (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditing(`${t.id}:title`)}
-                                  aria-label={tl.rename(key)}
-                                  title={tl.rename(key)}
-                                  className="shrink-0 rounded-[var(--radius-badge)] p-1 text-muted opacity-0 group-hover:opacity-100 hover:bg-content hover:text-text focus-visible:opacity-100"
-                                >
-                                  <Pencil size={14} />
-                                </button>
-                              )}
-                              </>
-                              )}
-                              {!show("comments") && t.commentCount > 0 ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
-                                  <CommentIcon size={14} />
-                                  {t.commentCount}
-                                  <span className="sr-only"> {tm.comments(t.commentCount)}</span>
-                                </span>
-                              ) : null}
-                              <TicketMeta subtaskDone={t.subtaskDone} subtaskTotal={t.subtaskTotal} commentCount={0} attachmentCount={t.attachmentCount} />
-                              {parentNumber !== undefined ? <span className="hidden shrink-0 font-mono text-xs text-muted lg:inline">↳ {project.key}-{parentNumber}</span> : null}
-                              {ticketLabels.map((l) => (
-                                <span key={l.id} className="hidden shrink-0 items-center gap-1 rounded-full border border-border px-1.5 text-[11px] text-muted sm:inline-flex">
-                                  <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: l.color }} />
-                                  {l.name}
-                                </span>
-                              ))}
-                            </div>
-                            {/* Phones: the columns as one read-only line; editing happens in the opened ticket. */}
-                            {pending ? null : <MobileMeta ticket={t} today={today} done={done} />}
-                          </td>
-                          {pending ? (
-                            dataCols.length + fieldColumns.length > 0 ? <td colSpan={dataCols.length + fieldColumns.length} className="hidden py-1 text-xs text-muted md:table-cell">{tl.saving}</td> : null
-                          ) : (
-                            <>
-                              {show("status") ? <td className="hidden py-1 pr-2 md:table-cell"><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td> : null}
-                              {show("assignee") ? <td className="hidden py-1 pr-2 md:table-cell"><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} /></span></td> : null}
-                              {show("due") ? <td className="hidden py-1 pr-2 md:table-cell"><DueDateInput value={t.dueDate} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td> : null}
-                              {show("priority") ? <td className="hidden py-1 pr-2 md:table-cell"><PriorityPicker value={t.priority} ticketLabel={key} onChange={(priority) => onPatch(t.id, { priority })} /></td> : null}
-                              {show("comments") ? (
-                                <td className="hidden py-1 pr-2 text-right text-xs text-muted tabular-nums md:table-cell">
-                                  {t.commentCount > 0 ? (
-                                    <span className="inline-flex items-center gap-1">
-                                      <CommentIcon size={14} />
-                                      <span aria-hidden>{t.commentCount}</span>
-                                      <span className="sr-only">{tm.comments(t.commentCount)}</span>
-                                    </span>
-                                  ) : (
-                                    <span aria-hidden>–</span>
-                                  )}
-                                </td>
-                              ) : null}
-                              {fieldColumns.map((f) => (
-                                <td key={f.id} className="hidden max-w-48 py-1 pr-2 text-xs md:table-cell">
-                                  <FieldValueCell field={f} value={t.fields[f.id]} ticketKey={key} nameOf={nameOf} onSave={(value) => onPatch(t.id, { fields: { [f.id]: value } })} />
-                                </td>
-                              ))}
-                            </>
-                          )}
-                        </tr>
-                        {showSubtasks && !pending && t.subtaskTotal > 0 ? <SubtaskRows workspaceId={workspaceId} ticketId={t.id} ticketKey={key} colSpan={span} /> : null}
-                      </Fragment>
-                    );
-                  })}
+                : top(g).map((t) => renderRow(t, false))}
               {!closed && numberFields.length > 0 && g.tickets.length > 0 ? <SumRow fields={fieldColumns} tickets={g.tickets} labelSpan={span - fieldColumns.length} nameOf={nameOf} /> : null}
               {!closed && canAdd && onAddToGroup ? <AddTicketRow statusName={g.label} colSpan={span} onCreate={(title) => onAddToGroup(g.key, title)} /> : null}
             </tbody>

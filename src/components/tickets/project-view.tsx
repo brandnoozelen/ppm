@@ -461,6 +461,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             showSubtasks={showSubtasks}
             hiddenByGroup={hiddenByGroup}
             onShowHidden={() => setParams({ done: "1" })}
+            onAddSubtask={(parentId, title) => create.mutate({ title, type: "subtask", parentId })}
             onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId, listId: newListId }) : undefined}
             onToggleSelect={(ids, select) =>
               setSelected((prev) => {

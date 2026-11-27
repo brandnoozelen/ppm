@@ -63,3 +63,37 @@ test("list: edit fields and title in place, sum of a number column", async ({ pa
   await expect(table(page).getByRole("button", { name: "MKT-1 öffnen: Neuer Titel aus der Liste" })).toBeVisible();
   await expect(table(page).getByRole("cell", { name: "Summe Budget: 15 €" })).toBeVisible();
 });
+
+test("list: subtasks fold under their task and are added right there", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `ole@${uniqueDomain("listsub")}`, "Listsub GmbH");
+  await page.goto(`${path}/p/MKT?group=none`);
+  await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
+
+  // "+" on the row opens the input under the task; Enter creates, the input stays for the next one.
+  await table(page).getByRole("button", { name: "Unteraufgabe zu MKT-1 hinzufügen" }).click();
+  const input = table(page).getByRole("textbox", { name: "Neue Unteraufgabe in MKT-1 – Titel eingeben und Enter drücken" });
+  await input.fill("Texte schreiben");
+  await input.press("Enter");
+  await expect(table(page).getByRole("button", { name: "MKT-6 öffnen: Texte schreiben" })).toBeVisible();
+  await input.fill("Bilder auswählen");
+  await input.press("Enter");
+  await expect(table(page).getByRole("button", { name: "MKT-7 öffnen: Bilder auswählen" })).toBeVisible();
+  await input.press("Escape");
+
+  // The task folds them in and out; they are not repeated as rows of their own.
+  const toggle = table(page).getByRole("button", { name: "2 Unteraufgaben von MKT-1" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(0);
+  await page.reload();
+  await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(0);
+  await table(page).getByRole("button", { name: "2 Unteraufgaben von MKT-1" }).click();
+  await expect(table(page).getByRole("button", { name: /^MKT-6 öffnen:/ })).toHaveCount(1);
+  await shot(page, "list-subtasks");
+
+  // They are real subtasks of MKT-1.
+  await table(page).getByRole("button", { name: /^MKT-6 öffnen:/ }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /^Übergeordnete Aufgabe MKT-1 öffnen:/ })).toBeVisible();
+});
