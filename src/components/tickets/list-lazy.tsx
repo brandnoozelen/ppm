@@ -2,11 +2,13 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createStatusAction } from "@/app/(app)/[workspace]/actions";
-import { Check, Plus } from "@/components/ui/icons";
+import { updateSubtaskAction } from "@/app/(app)/[workspace]/ticket-actions";
+import { Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import { ghostRow } from "./list-extras";
-import { useParts } from "./use-parts";
+import { useProjectInfo } from "./context";
+import { useParts, usePartMutation } from "./use-parts";
 import deCommon from "@/lib/i18n/de/common";
 import deList from "@/lib/i18n/de/list";
 
@@ -59,10 +61,18 @@ export function NewStatusRow({ workspaceId, projectKey }: { workspaceId: string;
   );
 }
 
-/** Subtasks of one ticket, read-only, under its row (loaded when the switch is on). */
+/** Checklist of one ticket under its row (loaded when the switch is on); items can be ticked off here. */
 export function SubtaskRows({ workspaceId, ticketId, ticketKey, colSpan }: { workspaceId: string; ticketId: string; ticketKey: string; colSpan: number }) {
   const t = useT(MESSAGES);
+  const { project } = useProjectInfo();
   const { data } = useParts(workspaceId, ticketId);
+  const toggle = usePartMutation(
+    workspaceId,
+    project.id,
+    ticketId,
+    (i: { id: string; done: boolean }) => updateSubtaskAction({ workspaceId, subtaskId: i.id, done: i.done }),
+    (p, i) => ({ ...p, subtasks: p.subtasks.map((s) => (s.id === i.id ? { ...s, done: i.done } : s)) }),
+  );
   return (
     <tr className="border-b border-border-subtle bg-hover">
       <td />
@@ -70,12 +80,16 @@ export function SubtaskRows({ workspaceId, ticketId, ticketKey, colSpan }: { wor
         {data ? (
           <ul aria-label={t.list.subtasksOf(ticketKey)} className="flex flex-col gap-0.5 text-sm">
             {data.subtasks.map((s) => (
-              <li key={s.id} className="flex items-center gap-2">
-                <span aria-hidden className={cn("flex size-3.5 items-center justify-center rounded-sm border", s.done ? "border-status-done bg-status-done text-status-fg" : "border-border")}>
-                  {s.done ? <Check size={10} strokeWidth={3} /> : null}
-                </span>
-                <span className={cn(s.done && "text-muted line-through")}>{s.title}</span>
-                <span className="sr-only">({t.list.subtaskState(s.done)})</span>
+              <li key={s.id}>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-badge)] px-1 hover:bg-content">
+                  <input
+                    type="checkbox"
+                    checked={s.done}
+                    onChange={(e) => toggle.mutate({ id: s.id, done: e.target.checked })}
+                    className="size-3.5 accent-[var(--status-done)]"
+                  />
+                  <span className={cn(s.done && "text-muted line-through")}>{s.title}</span>
+                </label>
               </li>
             ))}
           </ul>

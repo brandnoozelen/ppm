@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export type DropdownItem = {
@@ -30,14 +30,24 @@ export function Dropdown({ trigger, triggerLabel, items, align = "start", placem
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  // Opens upwards when there is not enough room below (e.g. at the bottom of the ticket panel).
+  const [up, setUp] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
 
+  // Measured after opening below: flip up only when the menu really does not fit below but does above.
+  useLayoutEffect(() => {
+    if (!open || placement !== "below") return;
+    const menu = menuRef.current?.getBoundingClientRect();
+    const trigger = triggerRef.current?.getBoundingClientRect();
+    if (menu && trigger && menu.bottom > window.innerHeight && trigger.top - menu.height > 0) setUp(true);
+  }, [open, placement]);
+
   useEffect(() => {
-    if (open) itemRefs.current[active]?.focus();
-  }, [open, active]);
+    if (open) itemRefs.current[active]?.focus({ preventScroll: up });
+  }, [open, active, up]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,6 +62,7 @@ export function Dropdown({ trigger, triggerLabel, items, align = "start", placem
   function openAt(index: number | undefined) {
     if (index === undefined) return;
     setActive(index);
+    setUp(false);
     setOpen(true);
   }
 
@@ -139,8 +150,8 @@ export function Dropdown({ trigger, triggerLabel, items, align = "start", placem
           aria-labelledby={`${id}-trigger`}
           onKeyDown={onMenuKeyDown}
           className={cn(
-            "absolute z-50 min-w-44 rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-float",
-            placement === "beside" ? "bottom-0 left-full ml-2" : cn("mt-1", align === "end" ? "right-0" : "left-0"),
+            "absolute z-50 max-h-72 min-w-44 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-float",
+            placement === "beside" ? "bottom-0 left-full ml-2" : cn(up ? "bottom-full mb-1" : "mt-1", align === "end" ? "right-0" : "left-0"),
           )}
         >
           {items.map((item, i) => (

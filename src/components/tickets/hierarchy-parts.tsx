@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "@/components/ui/icons";
 import { useT } from "@/lib/i18n/client";
 import { MAX_TITLE } from "@/lib/limits";
-import { allowedChildTypes, allowedParentTypes, childProgress, TICKET_TYPES, type TicketType } from "@/lib/ticket-hierarchy";
+import { allowedChildTypes, allowedParentTypes, childProgress, PICKABLE_TYPES, TICKET_TYPES, type TicketType } from "@/lib/ticket-hierarchy";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
 import { PersonValue, StatusLabel } from "./ticket-ui";
@@ -26,32 +26,68 @@ function keyOf(projectKey: string, t: TicketRow) {
 }
 
 /** "Typ" and "Übergeordnet" rows for the detail's field list (dt/dd pairs). */
-export function HierarchyFields({ ticket, tickets, onPatch, onOpen }: { ticket: TicketRow; tickets: TicketRow[]; onPatch: (patch: TicketPatch) => void; onOpen: (ticketId: string) => void }) {
+export function HierarchyFields({ ticket, tickets, onPatch }: { ticket: TicketRow; tickets: TicketRow[]; onPatch: (patch: TicketPatch) => void }) {
   const t = useT(MESSAGES);
   const { project } = useProjectInfo();
   const allowed = allowedParentTypes(ticket.type);
   const parent = ticket.parentId ? (tickets.find((x) => x.id === ticket.parentId) ?? null) : null;
   const candidates = tickets.filter((x) => x.id !== ticket.id && !x.id.startsWith("temp-") && (allowed.includes(x.type) || x.id === ticket.parentId));
+  // "Unteraufgabe" without a parent: ask for the parent first, then change type and parent together.
+  const [pickParent, setPickParent] = useState(false);
+  const hasChildren = tickets.some((x) => x.parentId === ticket.id);
+  const subtaskParents = tickets.filter((x) => x.id !== ticket.id && !x.id.startsWith("temp-") && allowedParentTypes("subtask").includes(x.type));
+  const types = PICKABLE_TYPES.includes(ticket.type) ? PICKABLE_TYPES : [ticket.type, ...PICKABLE_TYPES];
   return (
     <>
       <dt className="text-muted"><label htmlFor="ticket-type">{t.hierarchy.type}</label></dt>
-      <dd className="min-w-0">
+      <dd className="flex min-w-0 flex-wrap items-center gap-1">
         <span className="inline-flex items-center gap-1 pl-1.5">
           <TypeIcon type={ticket.type} />
           <select
             id="ticket-type"
-            value={ticket.type}
+            value={pickParent ? "subtask" : ticket.type}
             onChange={(e) => {
               const type = TICKET_TYPES.find((x) => x === e.target.value);
-              if (type && type !== ticket.type) onPatch({ type });
+              if (!type) return;
+              if (type === "subtask" && ticket.type !== "subtask") {
+                setPickParent(true);
+                return;
+              }
+              setPickParent(false);
+              if (type !== ticket.type) onPatch({ type, ...(ticket.type === "subtask" ? { parentId: null } : {}) });
             }}
             className={field}
           >
-            {TICKET_TYPES.map((type) => <option key={type} value={type}>{t.hierarchy.types[type]}</option>)}
+            {types.map((type) => (
+              <option key={type} value={type} disabled={type === "subtask" && ticket.type !== "subtask" && (hasChildren || subtaskParents.length === 0)}>
+                {t.hierarchy.types[type]}
+              </option>
+            ))}
           </select>
         </span>
+        {pickParent ? (
+          <select
+            autoFocus
+            aria-label={t.hierarchy.chooseParentLabel}
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              setPickParent(false);
+              onPatch({ type: "subtask", parentId: e.target.value });
+            }}
+            onBlur={(e) => {
+              if (!e.target.value) setPickParent(false);
+            }}
+            className={field}
+          >
+            <option value="">{t.hierarchy.chooseParent}</option>
+            {subtaskParents.map((c) => (
+              <option key={c.id} value={c.id}>{`${keyOf(project.key, c)} · ${c.title}`}</option>
+            ))}
+          </select>
+        ) : null}
       </dd>
-      {allowed.length > 0 || parent ? (
+      {allowed.length > 0 && (ticket.type === "subtask" || parent || candidates.length > 0) ? (
         <>
           <dt className="text-muted"><label htmlFor="ticket-parent">{t.hierarchy.parent}</label></dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-1">
@@ -67,21 +103,31 @@ export function HierarchyFields({ ticket, tickets, onPatch, onOpen }: { ticket: 
                 <option key={c.id} value={c.id}>{`${keyOf(project.key, c)} · ${t.hierarchy.types[c.type]} · ${c.title}`}</option>
               ))}
             </select>
-            {parent ? (
-              <button
-                type="button"
-                onClick={() => onOpen(parent.id)}
-                aria-label={t.hierarchy.openParent(keyOf(project.key, parent), parent.title)}
-                className="inline-flex min-w-0 items-center gap-1 rounded px-1 text-accent-strong underline underline-offset-2 hover:bg-hover"
-              >
-                <TypeIcon type={parent.type} />
-                <span className="font-mono text-xs">{keyOf(project.key, parent)}</span>
-              </button>
-            ) : null}
           </dd>
         </>
       ) : null}
     </>
+  );
+}
+
+/** Header link of a subtask (or a task in an epic) to its parent: "↳ Unteraufgabe von <Titel>". */
+export function ParentLink({ ticket, tickets, onOpen }: { ticket: TicketRow; tickets: TicketRow[]; onOpen: (ticketId: string) => void }) {
+  const t = useT(MESSAGES);
+  const { project } = useProjectInfo();
+  const parent = ticket.parentId ? tickets.find((x) => x.id === ticket.parentId) : undefined;
+  if (!parent) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(parent.id)}
+      aria-label={t.hierarchy.openParent(keyOf(project.key, parent), parent.title)}
+      className="inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1 text-sm text-accent-strong hover:bg-hover"
+    >
+      <span aria-hidden>↳</span>
+      <span className="shrink-0 text-muted">{t.hierarchy.subtaskOf}</span>
+      <TypeIcon type={parent.type} />
+      <span className="truncate underline underline-offset-2">{parent.title}</span>
+    </button>
   );
 }
 

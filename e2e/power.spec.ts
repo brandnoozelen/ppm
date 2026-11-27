@@ -53,7 +53,7 @@ test("quick add understands @person !prio ^date", async ({ page }) => {
   await expect(page.getByText("Person: Lea Becker")).toBeVisible();
   await expect(page.getByText("Priorität: Dringend")).toBeVisible();
   await quick.press("Enter");
-  const row = page.locator("tr", { has: page.getByText("MKT-6", { exact: true }) });
+  const row = page.locator("tr", { has: page.getByRole("button", { name: /^MKT-6 öffnen:/ }) });
   await expect(row).toContainText("Messe planen");
   await expect(page.getByRole("button", { name: "Priorität von MKT-6: Dringend" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Zuständig für MKT-6: Lea Becker" })).toBeVisible();
@@ -113,14 +113,14 @@ test("filters and saved views", async ({ page }) => {
   await expect(rows).toHaveCount(5);
   await page.getByRole("searchbox", { name: "Aufgaben filtern" }).fill("newsletter");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("MKT-5");
+  await expect(rows.first().getByRole("button", { name: /^MKT-5 öffnen:/ })).toBeVisible();
 
   await page.reload();
   await waitForHydration(page.getByRole("button", { name: "Wichtig", exact: true }));
   await page.getByRole("button", { name: "Wichtig", exact: true }).click();
   await expect(page.getByRole("button", { name: "Wichtig", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("MKT-1");
+  await expect(rows.first().getByRole("button", { name: /^MKT-1 öffnen:/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Ansicht Wichtig löschen" }).click();
   await expect(page.getByRole("button", { name: "Wichtig", exact: true })).toHaveCount(0);

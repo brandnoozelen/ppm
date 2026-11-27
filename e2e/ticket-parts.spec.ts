@@ -33,7 +33,7 @@ test("subtasks: max 5, progress in list and board, activity", async ({ page }) =
   await expect(detail(page).getByText("hat „Schritt 2“ abgehakt")).toBeVisible();
 
   await page.keyboard.press("Escape");
-  const row = page.locator("tr", { has: page.getByText("MKT-1", { exact: true }) });
+  const row = page.locator("tr", { has: page.getByRole("button", { name: /^MKT-1 öffnen:/ }) });
   await expect(row.getByText("2/5")).toBeVisible();
   await page.goto(`${path}/p/MKT?view=board`);
   await expect(page.locator("[data-card]").filter({ hasText: "MKT-1" }).getByText("2/5")).toBeVisible();
@@ -121,7 +121,8 @@ test("comments with @mention and Markdown; description renders Markdown", async 
   await expect(detail(page).getByRole("listbox", { name: "Personen erwähnen" })).toBeVisible();
   await composer.press("Enter");
   await composer.pressSequentially("– danke *sehr*");
-  await expect(composer).toHaveValue(/^Bitte prüfen @\[Lea Becker\]\([\w-]+\) – danke \*sehr\*$/);
+  // The composer shows the name; the stored token is only built on send.
+  await expect(composer).toHaveValue("Bitte prüfen @Lea Becker – danke *sehr*");
   await detail(page).getByRole("button", { name: "Senden" }).click();
 
   const list = detail(page).getByRole("tabpanel");

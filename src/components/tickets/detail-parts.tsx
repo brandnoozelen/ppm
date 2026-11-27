@@ -8,6 +8,7 @@ import { Close, OpenOut, Plus } from "@/components/ui/icons";
 import { Markdown } from "@/components/ui/markdown";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { decodeMentions, encodeMentions } from "@/lib/mentions";
 import { relativeTime } from "@/lib/relative-time";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "@/lib/limits";
@@ -274,7 +275,10 @@ export function CommentComposer({
 }) {
   const t = useT(MESSAGES);
   const { members } = useProjectInfo();
-  const [body, setBody] = useState(initial);
+  // The composer shows "@Name"; picked people are remembered and become tokens on send (src/lib/mentions.ts).
+  const [decoded] = useState(() => decodeMentions(initial));
+  const [body, setBody] = useState(decoded.text);
+  const mentions = useRef(decoded.mentions);
   const [query, setQuery] = useState<{ start: number; text: string } | null>(null);
   const [active, setActive] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -300,7 +304,8 @@ export function CommentComposer({
   function insert(member: { id: string; name: string }) {
     if (!query) return;
     const caret = area.current?.selectionStart ?? body.length;
-    const token = `@[${member.name}](${member.id}) `;
+    mentions.current.set(member.name, member.id);
+    const token = `@${member.name} `;
     const next = body.slice(0, query.start) + token + body.slice(caret);
     pendingCaret.current = query.start + token.length;
     setBody(next);
@@ -339,8 +344,11 @@ export function CommentComposer({
   function submit() {
     const t = body.trim();
     if (!t) return;
-    onSubmit(t);
-    if (!initial) setBody("");
+    onSubmit(encodeMentions(t, mentions.current));
+    if (!initial) {
+      setBody("");
+      mentions.current = new Map();
+    }
   }
 
   return (

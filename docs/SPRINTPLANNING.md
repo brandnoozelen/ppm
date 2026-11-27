@@ -206,6 +206,65 @@ ohne API-Zugang, nur mit der Export-Datei des alten Tools.
   am Ende der Landingpage (`<details>`, ohne JavaScript), dazu Kosten, Datenstandort, Anmeldung, Claude
 - Hinweis: Tool-Namen dürfen genannt werden; Logos nur gemäß den Markenrichtlinien der Anbieter
 
+## Sprint 11 – Feedback brandnooz nach dem Umzug (aufgenommen 2026-11-27)
+**Quelle:** „Feedback PPM Tool“ (18 Folien, Stand 27.11.2026; liegt nicht im Repo). Ziel: Was das Team täglich
+in ClickUp nutzt, geht in PPM genauso – zuerst in der Liste und im Aufgaben-Fenster.
+**Befund vorab:** Die Felder sind richtig übernommen (Monat/Produktprofil = Dropdown mit Optionen, UVP = Zahl).
+„Nicht bearbeitbar“ heißt: Die Listen-Spalten sind bisher nur Anzeige, bearbeitet wird im Aufgaben-Fenster.
+**Wichtig bis zum Umstiegstag:** Der ClickUp-Abgleich ist führend. Ändert jemand eine Aufgabe danach in ClickUp,
+überschreibt der nächste Abgleich die Werte in PPM.
+Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste passt in die Breite, Liste als Start.
+
+### 11a – Schnelle Korrekturen (S) – erledigt 2026-11-27
+- [x] Aufgaben-ID-Spalte ausblendbar, Standard aus (F2)
+- [x] Beschreibung direkt unter den Titel (F5)
+- [x] Zeile „Timing“ nur noch in Vorlagen-Ordnern, bei Stichtagen mit Folge-Aufgaben oder zum Entfernen eines
+  gesetzten Stichtags (F6; sonst wäre die Ordner-Vorlage nicht mehr pflegbar)
+- [x] Typ-Auswahl nur Aufgabe/Unteraufgabe (Epic/Story ausblenden, bestehende bleiben); „Unteraufgabe“ fragt
+  zuerst nach der übergeordneten Aufgabe – kein Fehler-Toast mehr (F6, F7); Typ-Auswahl neben der Schnelleingabe entfällt
+- [x] Auswahl „Weitere Personen“ scrollbar statt abgeschnitten (F6)
+- [x] Gruppe „Erledigt“ zeigt die ausgeblendete Anzahl statt 0 (F4)
+- [x] Suche im Menü „Spalten“ (F9)
+- [x] Checklisten-Punkte in der Liste abhaken (F4)
+- [x] Benutzerdefinierte Felder: nur gefüllte anzeigen, „Feld hinzufügen“ für weitere (F7)
+- [x] Space-Seite im JS-Budget gehalten (199,6 KB): Spalten-Menü und Sammelaktion-Leiste laden bei Bedarf
+- [x] @-Erwähnung zeigt beim Schreiben „@Name“ statt Code-Kürzel (F5)
+- [x] Leiste der Sammelaktion immer sichtbar am unteren Rand (F17)
+- [x] Unteraufgabe: übergeordnete Aufgabe oben neben der ID verlinkt (F14)
+- [x] Tags: Auswahl als Liste mit Häkchen (mehrere), Hinweis „Tags verwalten“ → Einstellungen → Tags (F7)
+
+### 11b – Liste bearbeiten wie in ClickUp (M)
+- [ ] Felder direkt in der Liste bearbeiten: Dropdown, Mehrfachauswahl, Text, Zahl/Währung, Datum, Häkchen, Person (F3, F10, F11, F12)
+- [ ] Summe für Zahlen-Spalten je Gruppe (F12)
+- [ ] Aufgabennamen direkt in der Liste umbenennen (F15)
+- [ ] Unteraufgaben ein-/ausklappen und direkt unter einer Aufgabe anlegen (F15)
+- [ ] Aufgaben per Drag & Drop verschieben (Reihenfolge, Status-Gruppe) (F16)
+- [ ] Sammelaktionen: Fälligkeit/Start, Felder, Tags, in Liste verschieben, löschen, duplizieren (F17)
+
+### 11c – Spalten und Seitenleiste (M)
+- [ ] Spalten per Drag & Drop anordnen und in der Breite ziehen, pro Person gespeichert (F3, F9)
+- [ ] Gewählte Feld-Spalten pro Person und Space merken (heute nur in der Adresse)
+- [ ] Ordner und Listen in der Seitenleiste per Drag & Drop sortieren und zwischen Ordnern verschieben (F2)
+
+### 11d – Aufgaben-Aktionen und Text (M–L)
+- [ ] Menü „…“ im Aufgaben-Fenster: Duplizieren, Löschen, Verschieben in andere Liste/anderen Space (F13)
+- [ ] Formatierung für Beschreibung und Kommentare: fett, kursiv, unterstrichen, durchgestrichen, Code, Listen,
+  Link, Überschrift – als Leiste über dem Textfeld, gespeichert als Markdown (kein schwerer Editor, Regel 4) (F5)
+- [ ] Uhrzeit bei Fälligkeit (F10)
+- [ ] Typ „Meilenstein“ (F6)
+
+### 11e – Kommentare und Inbox (M–L)
+- [ ] Im Kommentar-Thread antworten (F6)
+- [ ] Emoji-Reaktionen und Emoji-Auswahl (F8)
+- [ ] Anhänge an Kommentaren (F8)
+- [ ] Inbox: Filter (Erwähnungen, Mir zugewiesen, Ungelesen), als ungelesen markieren (F18)
+- [ ] Benachrichtigungen pro Ereignis ein/aus, „Später erinnern“ (F18)
+
+### Offen – Entscheidung nötig
+- „Story“ (F6): mit Marketing klären; bis dahin ausgeblendet, vorhandene Storys bleiben lesbar
+- „Hinzufügen zu“ (eine Aufgabe in mehreren Listen) und „Zusammenführen“ (F13): je L – erst nach dem Umstieg,
+  wenn wirklich gebraucht
+
 ---
 
 ## Backlog (nach MVP)

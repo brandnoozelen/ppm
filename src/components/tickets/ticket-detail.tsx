@@ -16,13 +16,14 @@ import { MAX_TITLE } from "@/lib/limits";
 import { PALETTE } from "@/lib/palette";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
+import { useShell } from "@/components/shell/shell-context";
 import { dueBucket, todayInBerlin } from "./list-model";
 import { AssigneePicker, PriorityPicker, StatusPicker } from "./pickers";
 import { relativeDue } from "./ticket-ui";
 import { TypeIcon } from "./type-icon";
 import { Attachments } from "./attachments";
 import { Comments, DescriptionField, Subtasks } from "./detail-parts";
-import { ChildTickets, HierarchyFields } from "./hierarchy-parts";
+import { ChildTickets, HierarchyFields, ParentLink } from "./hierarchy-parts";
 import { ExtraAssignees } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
@@ -85,8 +86,10 @@ function useDraft(initial: string, save: (value: string) => void) {
 
 export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, wide = false, scopedShortcuts = false }: Props) {
   const t = useT(MESSAGES);
-  const { project, workspaceId, statuses } = useProjectInfo();
+  const { project, workspaceId, statuses, lists, spaceFolders } = useProjectInfo();
   const key = `${project.key}-${ticket.number}`;
+  const folderId = ticket.listId ? (lists.find((l) => l.id === ticket.listId)?.folderId ?? null) : null;
+  const inTemplateFolder = Boolean(folderId && spaceFolders.find((f) => f.id === folderId)?.isTemplate);
   const today = todayInBerlin();
   const done = statuses.find((s) => s.id === ticket.statusId)?.category === "done";
 
@@ -195,6 +198,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-sm text-muted">{key}</span>
             <TypeIcon type={ticket.type} withLabel className="text-xs" />
+            <ParentLink ticket={ticket} tickets={tickets} onOpen={onOpen} />
           </div>
           {parts.data?.source ? <TicketSourceLine source={parts.data.source} /> : null}
           <label htmlFor="ticket-title" className="sr-only">{t.detail.title}</label>
@@ -219,11 +223,13 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           </div>
         </div>
 
+        <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
+
         <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">{t.project.colStatus}</dt>
           <dd className="min-w-0"><StatusPicker value={ticket.statusId} ticketLabel={key} onChange={(statusId) => onPatch({ statusId })} /></dd>
           <ListField ticket={ticket} ticketKey={key} onPatch={onPatch} />
-          <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} onOpen={onOpen} />
+          <HierarchyFields ticket={ticket} tickets={tickets} onPatch={onPatch} />
           <dt className="text-muted">{t.list.colAssignee}</dt>
           <dd className="min-w-0"><AssigneePicker value={ticket.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch({ assigneeId })} /></dd>
           <dt className="text-muted">{t.ticket.extraAssignees}</dt>
@@ -269,7 +275,8 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
               </span>
             ) : null}
           </dd>
-          <TimingField ticket={ticket} tickets={tickets} ticketKey={key} onPatch={onPatch} />
+          {/* Timing (ADR 022) only where it is used: template folders, key dates with followers, or to clear a set key date. */}
+          {ticket.timingAnchorId || inTemplateFolder || tickets.some((x) => x.timingAnchorId === ticket.id) ? <TimingField ticket={ticket} tickets={tickets} ticketKey={key} onPatch={onPatch} /> : null}
           <dt className="self-start pt-2 text-muted">{t.detail.labels}</dt>
           <dd className="min-w-0">
             <LabelEditor
@@ -281,8 +288,6 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           </dd>
           <CustomFieldRows ticket={ticket} ticketKey={key} onPatch={onPatch} />
         </dl>
-
-        <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
 
         <ChildTickets ticket={ticket} tickets={tickets} onOpen={onOpen} onCreate={onCreateChild} />
 
@@ -322,24 +327,45 @@ function TicketSourceLine({ source }: { source: TicketSource }) {
   );
 }
 
+/** Tags of the task: chips, plus a picker with checkboxes (several at once), search and "anlegen". */
 function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId: string; ticket: TicketRow; onChange: (ids: string[]) => void; onCreated: (l: LabelRow) => void }) {
   const t = useT(MESSAGES);
   const { labels } = useProjectInfo();
+  const { slug } = useShell();
   const toast = useToast();
+  const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [pending, startTransition] = useTransition();
+  const box = useRef<HTMLDivElement>(null);
   const current = labels.filter((l) => ticket.labelIds.includes(l.id));
-  const listId = `labels-${ticket.id}`;
+  const q = value.trim().toLowerCase();
+  const shown = labels.filter((l) => !q || l.name.toLowerCase().includes(q));
+  const exact = labels.some((l) => l.name.toLowerCase() === q);
 
-  function add(name: string) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    // Esc closes the picker, not the task window around it (native <dialog> "cancel").
+    const dialog = box.current?.closest("dialog");
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    dialog?.addEventListener("cancel", onCancel);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      dialog?.removeEventListener("cancel", onCancel);
+    };
+  }, [open]);
+
+  const toggle = (id: string, on: boolean) => onChange(on ? [...ticket.labelIds, id] : ticket.labelIds.filter((x) => x !== id));
+
+  function create(name: string) {
     const n = name.trim();
-    if (!n) return;
-    const existing = labels.find((l) => l.name.toLowerCase() === n.toLowerCase());
-    if (existing) {
-      if (!ticket.labelIds.includes(existing.id)) onChange([...ticket.labelIds, existing.id]);
-      setValue("");
-      return;
-    }
+    if (!n || pending) return;
     startTransition(async () => {
       const r = await createLabelAction({ workspaceId, name: n, color: LABEL_COLORS[labels.length % LABEL_COLORS.length]! });
       if (!r.ok) return toast({ message: r.error, tone: "error" });
@@ -350,14 +376,14 @@ function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 py-1">
+    <div ref={box} className="relative flex flex-wrap items-center gap-1.5 py-1">
       {current.map((l) => (
         <span key={l.id} className="inline-flex items-center gap-1 rounded-full border border-border py-0.5 pr-1 pl-2 text-xs">
           <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: l.color }} />
           {l.name}
           <button
             type="button"
-            onClick={() => onChange(ticket.labelIds.filter((id) => id !== l.id))}
+            onClick={() => toggle(l.id, false)}
             aria-label={t.detail.removeLabel(l.name)}
             className="rounded-full px-1 text-muted hover:bg-hover hover:text-text"
           >
@@ -365,27 +391,65 @@ function LabelEditor({ workspaceId, ticket, onChange, onCreated }: { workspaceId
           </button>
         </span>
       ))}
-      <input
-        list={listId}
-        value={value}
-        disabled={pending}
-        maxLength={50}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            add(value);
-          }
-        }}
-        aria-label={t.detail.addLabel}
-        placeholder={t.detail.addLabelPlaceholder}
-        className="h-7 w-36 rounded-[var(--radius-badge)] bg-transparent px-1.5 text-xs placeholder:text-muted hover:bg-hover"
-      />
-      <datalist id={listId}>
-        {labels.filter((l) => !ticket.labelIds.includes(l.id)).map((l) => (
-          <option key={l.id} value={l.name} />
-        ))}
-      </datalist>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="h-7 rounded-[var(--radius-badge)] px-1.5 text-xs text-muted hover:bg-hover hover:text-text"
+      >
+        {t.detail.addLabelPlaceholder}
+      </button>
+      {open ? (
+        <div
+          role="group"
+          aria-label={t.detail.addLabel}
+          onKeyDown={(e) => {
+            // Closes only the picker, not the task window (native <dialog> cancels on Escape).
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+          className="absolute top-full left-0 z-30 mt-1 flex w-64 flex-col gap-1 rounded-[var(--radius-card)] border border-border bg-surface p-2 shadow-float"
+        >
+          <input
+            autoFocus
+            value={value}
+            aria-busy={pending}
+            maxLength={50}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              const hit = labels.find((l) => l.name.toLowerCase() === q);
+              if (hit) toggle(hit.id, !ticket.labelIds.includes(hit.id));
+              else create(value);
+            }}
+            aria-label={t.detail.searchLabels}
+            placeholder={t.detail.searchLabels}
+            className="h-8 rounded-[var(--radius-field)] border border-border bg-content px-2 text-[13px] placeholder:text-muted"
+          />
+          <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
+            {labels.length === 0 ? <span className="px-1 text-xs text-muted">{t.detail.noLabels}</span> : null}
+            {shown.map((l) => (
+              <label key={l.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-badge)] px-1 py-1 text-[13px] hover:bg-hover">
+                <input type="checkbox" checked={ticket.labelIds.includes(l.id)} onChange={(e) => toggle(l.id, e.target.checked)} className="size-4 accent-[var(--accent)]" />
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
+                <span className="truncate">{l.name}</span>
+              </label>
+            ))}
+          </div>
+          {q && !exact ? (
+            <button type="button" disabled={pending} onClick={() => create(value)} className="rounded-[var(--radius-badge)] px-1 py-1 text-left text-[13px] text-accent-strong hover:bg-hover">
+              {t.detail.createLabel(value.trim())}
+            </button>
+          ) : null}
+          <a href={`/${slug}/settings/tags`} className="border-t border-border-subtle px-1 pt-1.5 text-xs text-muted hover:text-text hover:underline">
+            {t.detail.manageLabels}
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }
