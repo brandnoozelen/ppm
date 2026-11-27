@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createTicket, TicketError, updateTicket, type TicketRow } from "@/db/queries/tickets";
+import { createTicket, deleteTicket, getTicket, TicketError, updateTicket, type TicketRow } from "@/db/queries/tickets";
 import { json, jsonError } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { bulkPatchSchema, createTicketSchema, ticketPatchSchema } from "@/lib/validation/ticket";
@@ -56,8 +56,71 @@ export async function handleBulk(ctx: Ctx, body: unknown) {
   if (!patch.success) return jsonError(400, "invalid_input", t.validation(patch.error.issues[0]?.message ?? t.common.invalidInput));
   try {
     const rows: TicketRow[] = [];
-    for (const id of new Set(input.data.ticketIds)) rows.push(await updateTicket(actor(ctx), id, patch.data));
+    const { addLabelId, removeLabelId, ...rest } = patch.data;
+    for (const id of new Set(input.data.ticketIds)) {
+      if (addLabelId || removeLabelId) {
+        // One tag more or less; each task keeps its other tags.
+        const current = await getTicket(ctx.workspace.id, id);
+        if (!current) throw new TicketError("not_found");
+        const labelIds = addLabelId ? [...new Set([...current.labelIds, addLabelId])] : current.labelIds.filter((l) => l !== removeLabelId);
+        rows.push(await updateTicket(actor(ctx), id, { labelIds }));
+      } else rows.push(await updateTicket(actor(ctx), id, rest));
+    }
     if (patch.data.statusId) revalidatePath(`/${ctx.workspace.slug}`, "layout");
+    return json(rows);
+  } catch (e) {
+    return ticketError(e);
+  }
+}
+
+const bulkIds = z.object({ ticketIds: z.array(z.uuid()).min(1).max(MAX_BULK) });
+
+/** Deletes the selected tasks (their subtasks go with them, migration 0015). */
+export async function handleBulkDelete(ctx: Ctx, body: unknown) {
+  const t = await getT();
+  const input = bulkIds.safeParse(body);
+  if (!input.success) return jsonError(400, "invalid_input", t.common.invalidInput);
+  const deleted: string[] = [];
+  for (const id of new Set(input.data.ticketIds)) if (await deleteTicket(actor(ctx), id)) deleted.push(id);
+  revalidatePath(`/${ctx.workspace.slug}`, "layout");
+  return json({ deleted });
+}
+
+/**
+ * Copies the selected tasks next to the originals: title, description, status, priority, people,
+ * dates, list, parent, tags and custom fields. Checklist, comments, attachments and subtask tickets
+ * stay with the original.
+ */
+export async function handleBulkDuplicate(ctx: Ctx, body: unknown) {
+  const t = await getT();
+  const input = bulkIds.safeParse(body);
+  if (!input.success) return jsonError(400, "invalid_input", t.common.invalidInput);
+  try {
+    const rows: TicketRow[] = [];
+    for (const id of new Set(input.data.ticketIds)) {
+      const src = await getTicket(ctx.workspace.id, id);
+      if (!src) throw new TicketError("not_found");
+      const copy = await createTicket(actor(ctx), {
+        projectId: src.projectId,
+        title: src.title,
+        statusId: src.statusId,
+        priority: src.priority,
+        assigneeId: src.assigneeId,
+        extraAssigneeIds: src.extraAssigneeIds,
+        startDate: src.startDate,
+        dueDate: src.dueDate,
+        type: src.type,
+        parentId: src.parentId,
+        listId: src.listId,
+      });
+      const rest = {
+        ...(src.description ? { description: src.description } : {}),
+        ...(src.labelIds.length ? { labelIds: src.labelIds } : {}),
+        ...(Object.keys(src.fields).length ? { fields: src.fields } : {}),
+      };
+      rows.push(Object.keys(rest).length ? await updateTicket(actor(ctx), copy.id, rest) : copy);
+    }
+    revalidatePath(`/${ctx.workspace.slug}`, "layout");
     return json(rows);
   } catch (e) {
     return ticketError(e);

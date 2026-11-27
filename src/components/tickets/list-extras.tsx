@@ -19,21 +19,21 @@ const MESSAGES = { list: deList, project: deProject };
 export const ghostRow = "inline-flex items-center gap-1.5 rounded-[var(--radius-badge)] px-2 py-1 text-sm text-muted hover:bg-hover hover:text-text";
 
 /** "+ Ticket hinzufügen" at the end of a status group; Enter creates, the field stays for the next one. */
-export function AddTicketRow({ statusName, colSpan, onCreate }: { statusName: string; colSpan: number; onCreate: (title: string) => void }) {
+export function AddTicketRow({ statusName, colSpan, onCreate, label, placeholder, startOpen, indent }: { statusName: string; colSpan: number; onCreate: (title: string) => void; label?: string; placeholder?: string; startOpen?: boolean; indent?: boolean }) {
   const t = useT(MESSAGES).list;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(startOpen));
   const [title, setTitle] = useState("");
   return (
     <tr>
       <td />
-      <td colSpan={colSpan} className="py-1">
+      <td colSpan={colSpan} className={cn("py-1", indent && "pl-6")}>
         {open ? (
           <input
             autoFocus
             value={title}
             maxLength={500}
-            aria-label={t.addTicketIn(statusName)}
-            placeholder={t.addTicket}
+            aria-label={label ?? t.addTicketIn(statusName)}
+            placeholder={placeholder ?? t.addTicket}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && title.trim()) {
@@ -49,9 +49,9 @@ export function AddTicketRow({ statusName, colSpan, onCreate }: { statusName: st
             className="h-8 w-full max-w-md rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm placeholder:text-muted"
           />
         ) : (
-          <button type="button" onClick={() => setOpen(true)} aria-label={t.addTicketIn(statusName)} className={cn(ghostRow, "-ml-2")}>
+          <button type="button" onClick={() => setOpen(true)} aria-label={label ?? t.addTicketIn(statusName)} className={cn(ghostRow, "-ml-2")}>
             <Plus size={14} />
-            {t.addTicket}
+            {placeholder ?? t.addTicket}
           </button>
         )}
       </td>

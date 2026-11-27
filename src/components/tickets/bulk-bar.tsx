@@ -1,38 +1,253 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState, type ReactNode } from "react";
+import type { TicketRow } from "@/db/queries/tickets";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { ChevronDown } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
+import type { FieldValue } from "@/lib/custom-fields";
 import { useT } from "@/lib/i18n/client";
 import { useProjectInfo } from "./context";
+import { FieldInput } from "./custom-fields";
 import { priorityKey } from "./list-model";
 import { PriorityIcon, StatusSwatch } from "./pickers";
+import { applyPatch, send, settle, ticketsKey, trackStatusChange, type StatusCategoryOf } from "./use-tickets";
+import deExplorer from "@/lib/i18n/de/explorer";
 import deList from "@/lib/i18n/de/list";
+import deLists from "@/lib/i18n/de/lists";
 import dePriority from "@/lib/i18n/de/priority";
 import deProject from "@/lib/i18n/de/project";
 
-const MESSAGES = { list: deList, priority: dePriority, project: deProject };
+const MESSAGES = { explorer: deExplorer, list: deList, lists: deLists, priority: dePriority, project: deProject };
+
+// Loaded only once something is selected (next/dynamic in project-view), so all bulk actions and
+// their requests live here (feedback 2026-11-27, Sprint 11b).
 
 const trigger = "inline-flex h-8 items-center gap-1 rounded-[var(--radius-badge)] px-2.5 text-[13px] text-secondary hover:bg-hover hover:text-text aria-expanded:bg-hover";
 const caret = <ChevronDown size={14} />;
 
-type Patch = { statusId?: string; priority?: number; assigneeId?: string | null };
+export type BulkPatch = {
+  statusId?: string;
+  priority?: number;
+  assigneeId?: string | null;
+  startDate?: string | null;
+  dueDate?: string | null;
+  listId?: string | null;
+  fields?: Record<string, FieldValue | null>;
+  addLabelId?: string;
+  removeLabelId?: string;
+};
 
-export function BulkBar({ count, onApply, onClear }: { count: number; onApply: (patch: Patch) => void; onClear: () => void }) {
+/** The optimistic view of a bulk patch on one task (tags are added to / removed from its own). */
+function applyBulk(t: TicketRow, patch: BulkPatch): TicketRow {
+  const { addLabelId, removeLabelId, ...rest } = patch;
+  if (addLabelId) return applyPatch(t, { labelIds: [...new Set([...t.labelIds, addLabelId])] });
+  if (removeLabelId) return applyPatch(t, { labelIds: t.labelIds.filter((l) => l !== removeLabelId) });
+  return applyPatch(t, rest);
+}
+
+function useBulkActions(workspaceId: string, projectId: string, categoryOf?: StatusCategoryOf) {
   const t = useT(MESSAGES);
-  const { statuses, members } = useProjectInfo();
-  if (count === 0) return null;
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = ticketsKey(projectId);
+  const url = `/api/w/${workspaceId}/tickets`;
+  const failed = (error: Error, context?: { previous?: TicketRow[] }) => {
+    if (context?.previous) qc.setQueryData(key, context.previous);
+    toast({ message: error.message || t.explorer.saveFailed, tone: "error" });
+  };
+  const update = useMutation({
+    mutationKey: ["tickets", projectId],
+    mutationFn: ({ ticketIds, patch }: { ticketIds: string[]; patch: BulkPatch }) => send<TicketRow[]>("PATCH", url, { ticketIds, patch }),
+    onMutate: async ({ ticketIds, patch }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TicketRow[]>(key);
+      qc.setQueryData<TicketRow[]>(key, (list) => list?.map((x) => (ticketIds.includes(x.id) ? applyBulk(x, patch) : x)));
+      return { previous };
+    },
+    onError: (error, _v, context) => failed(error, context),
+    onSuccess: (rows, { patch }) => {
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      qc.setQueryData<TicketRow[]>(key, (list) => list?.map((x) => byId.get(x.id) ?? x));
+      toast({ message: t.list.bulkDone(rows.length), tone: "success" });
+      trackStatusChange(patch.statusId, categoryOf);
+    },
+    onSettled: () => settle(qc, projectId),
+  });
+  const remove = useMutation({
+    mutationKey: ["tickets", projectId],
+    mutationFn: (ticketIds: string[]) => send<{ deleted: string[] }>("DELETE", url, { ticketIds }),
+    onMutate: async (ticketIds) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TicketRow[]>(key);
+      // Subtasks of a deleted task go with it.
+      qc.setQueryData<TicketRow[]>(key, (list) => list?.filter((x) => !ticketIds.includes(x.id) && !(x.parentId && ticketIds.includes(x.parentId))));
+      return { previous };
+    },
+    onError: (error, _v, context) => failed(error, context),
+    onSuccess: ({ deleted }) => toast({ message: t.list.bulkDeleted(deleted.length), tone: "success" }),
+    onSettled: () => settle(qc, projectId),
+  });
+  const duplicate = useMutation({
+    mutationKey: ["tickets", projectId],
+    mutationFn: (ticketIds: string[]) => send<TicketRow[]>("POST", url, { action: "duplicate", ticketIds }),
+    onError: (error) => failed(error),
+    onSuccess: (rows) => {
+      qc.setQueryData<TicketRow[]>(key, (list) => (list ? [...list, ...rows] : list));
+      toast({ message: t.list.bulkDuplicated(rows.length), tone: "success" });
+    },
+    onSettled: () => settle(qc, projectId),
+  });
+  return { update, remove, duplicate };
+}
+
+/** A small panel above the bar (the bar sits at the bottom of the window). */
+function Popover({ label, open, onOpen, children }: { label: ReactNode; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
+  return (
+    <div className="relative">
+      <button type="button" aria-expanded={open} onClick={() => onOpen(!open)} className={trigger}>
+        {label}
+        {caret}
+      </button>
+      {open ? (
+        <div
+          className="absolute bottom-full left-0 mb-2 flex w-64 flex-col gap-2 rounded-[var(--radius-card)] border border-border bg-surface p-3 shadow-float"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              onOpen(false);
+            }
+          }}
+        >
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function BulkBar({ ids, workspaceId, categoryOf, onClear }: { ids: string[]; workspaceId: string; categoryOf?: StatusCategoryOf; onClear: () => void }) {
+  const t = useT(MESSAGES);
+  const { project, statuses, members, labels, lists, fields } = useProjectInfo();
+  const { update, remove, duplicate } = useBulkActions(workspaceId, project.id, categoryOf);
+  const qc = useQueryClient();
+  const [panel, setPanel] = useState<"due" | "field" | "delete" | null>(null);
+  const [fieldId, setFieldId] = useState<string | null>(null);
+  // A text input also saves when it unmounts with a draft; apply a field value only once.
+  const fieldSent = useRef(false);
+  if (ids.length === 0) return null;
+  const apply = (patch: BulkPatch) => {
+    update.mutate({ ticketIds: ids, patch });
+    onClear();
+  };
+  const selectedTickets = (qc.getQueryData<TicketRow[]>(ticketsKey(project.id)) ?? []).filter((x) => ids.includes(x.id));
+  const usedLabels = labels.filter((l) => selectedTickets.some((x) => x.labelIds.includes(l.id)));
+  const field = fields.find((f) => f.id === fieldId);
+  const toggle = (p: typeof panel) => (open: boolean) => setPanel(open ? p : null);
+
   return (
     <div role="region" aria-label={t.list.bulkRegion} className="fixed bottom-6 left-1/2 z-30 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-1 rounded-[var(--radius-card)] border border-border bg-surface px-3 py-1.5 shadow-float">
-      <span className="mr-2 text-[13px] font-semibold" aria-live="polite">{t.list.selected(count)}</span>
-      <Dropdown triggerClassName={trigger} trigger={<>{t.project.colStatus}{caret}</>} items={statuses.map((s) => ({ label: s.name, icon: <StatusSwatch status={s} />, onSelect: () => onApply({ statusId: s.id }) }))} />
-      <Dropdown triggerClassName={trigger} trigger={<>{t.project.colPriority}{caret}</>} items={[4, 3, 2, 1, 0].map((p) => ({ label: t.priority[priorityKey(p)], icon: <PriorityIcon priority={p} />, onSelect: () => onApply({ priority: p }) }))} />
-      <Dropdown
-        triggerClassName={trigger}
-        trigger={<>{t.list.colAssignee}{caret}</>}
-        items={[...members.map((m) => ({ label: m.name, onSelect: () => onApply({ assigneeId: m.id }) })), { label: t.list.unassigned, onSelect: () => onApply({ assigneeId: null }) }]}
-      />
-      <Button variant="ghost" size="sm" onClick={onClear}>{t.list.clearSelection}</Button>
+      <span className="mr-2 text-[13px] font-semibold" aria-live="polite">{t.list.selected(ids.length)}</span>
+      {panel === "delete" ? (
+        <>
+          <span className="text-[13px]">{t.list.bulkDeleteConfirm(ids.length)}</span>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => {
+              remove.mutate(ids);
+              onClear();
+            }}
+          >
+            {t.list.bulkDelete}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setPanel(null)}>{t.list.cancel}</Button>
+        </>
+      ) : (
+        <>
+          <Dropdown triggerClassName={trigger} trigger={<>{t.project.colStatus}{caret}</>} items={statuses.map((s) => ({ label: s.name, icon: <StatusSwatch status={s} />, onSelect: () => apply({ statusId: s.id }) }))} />
+          <Dropdown triggerClassName={trigger} trigger={<>{t.project.colPriority}{caret}</>} items={[4, 3, 2, 1, 0].map((p) => ({ label: t.priority[priorityKey(p)], icon: <PriorityIcon priority={p} />, onSelect: () => apply({ priority: p }) }))} />
+          <Dropdown
+            triggerClassName={trigger}
+            trigger={<>{t.list.colAssignee}{caret}</>}
+            items={[...members.map((m) => ({ label: m.name, onSelect: () => apply({ assigneeId: m.id }) })), { label: t.list.unassigned, onSelect: () => apply({ assigneeId: null }) }]}
+          />
+          <Popover label={t.list.bulkDates} open={panel === "due"} onOpen={toggle("due")}>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              {t.list.bulkStartLabel}
+              <input
+                type="date"
+                autoFocus
+                onChange={(e) => {
+                  if (e.target.value) apply({ startDate: e.target.value });
+                }}
+                className="h-8 rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm text-text"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              {t.list.bulkDueLabel}
+              <input
+                type="date"
+                onChange={(e) => {
+                  if (e.target.value) apply({ dueDate: e.target.value });
+                }}
+                className="h-8 rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm text-text"
+              />
+            </label>
+            <Button variant="ghost" size="sm" onClick={() => apply({ dueDate: null })}>{t.list.bulkDueClear}</Button>
+          </Popover>
+          {labels.length > 0 ? (
+            <Dropdown triggerClassName={trigger} trigger={<>{t.list.bulkAddLabel}{caret}</>} items={labels.map((l) => ({ label: l.name, icon: <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: l.color }} />, onSelect: () => apply({ addLabelId: l.id }) }))} />
+          ) : null}
+          {usedLabels.length > 0 ? (
+            <Dropdown triggerClassName={trigger} trigger={<>{t.list.bulkRemoveLabel}{caret}</>} items={usedLabels.map((l) => ({ label: l.name, icon: <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: l.color }} />, onSelect: () => apply({ removeLabelId: l.id }) }))} />
+          ) : null}
+          {lists.length > 0 ? (
+            <Dropdown
+              triggerClassName={trigger}
+              trigger={<>{t.list.bulkMove}{caret}</>}
+              items={[...lists.map((l) => ({ label: l.name, onSelect: () => apply({ listId: l.id }) })), { label: t.lists.noList, onSelect: () => apply({ listId: null }) }]}
+            />
+          ) : null}
+          {fields.length > 0 ? (
+            <Popover label={t.list.bulkField} open={panel === "field"} onOpen={toggle("field")}>
+              <select
+                autoFocus
+                value={fieldId ?? ""}
+                aria-label={t.list.bulkFieldChoose}
+                onChange={(e) => setFieldId(e.target.value || null)}
+                className="h-8 rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm"
+              >
+                <option value="">{t.list.bulkFieldChoose}</option>
+                {fields.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+              {field ? (
+                <FieldInput key={field.id} field={field} value={undefined} label={t.list.bulkFieldValue(field.name)} onSave={(value) => {
+                    if (fieldSent.current) return;
+                    fieldSent.current = true;
+                    apply({ fields: { [field.id]: value } });
+                  }} />
+              ) : null}
+            </Popover>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              duplicate.mutate(ids);
+              onClear();
+            }}
+          >
+            {t.list.bulkDuplicate}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setPanel("delete")}>{t.list.bulkDelete}</Button>
+          <Button variant="ghost" size="sm" onClick={onClear}>{t.list.clearSelection}</Button>
+        </>
+      )}
     </div>
   );
 }

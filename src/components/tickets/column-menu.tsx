@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FieldDef } from "@/lib/custom-fields";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
@@ -23,6 +23,11 @@ export function ColumnMenu({ alignLeft, hidden, onHidden, fields, shown, onShown
   shown: string[];
   onShownFields?: (ids: string[]) => void;
 }) {
+  // Field columns render through a lazily loaded module; fetch it while the menu is open so a ticked
+  // field shows at once.
+  useEffect(() => {
+    if (fields.length) void import("./list-field-cells");
+  }, [fields.length]);
   const t = useT(MESSAGES);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();

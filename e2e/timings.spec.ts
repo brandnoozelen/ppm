@@ -30,7 +30,7 @@ async function addTask(page: Page, title: string) {
 
 async function openTask(page: Page, title: string) {
   const table = page.getByRole("table", { name: /Aufgaben in/ });
-  await table.locator("tr", { has: page.getByText(title, { exact: true }) }).getByRole("button").first().click();
+  await table.locator("tr", { has: page.getByText(title, { exact: true }) }).getByRole("button", { name: / öffnen: / }).click();
   return page.getByRole("dialog");
 }
 

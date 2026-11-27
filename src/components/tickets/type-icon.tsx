@@ -4,9 +4,9 @@ import { IconEpic, IconStory, IconSubtask, IconTask } from "@/components/ui/icon
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketType } from "@/lib/ticket-hierarchy";
-import deHierarchy from "@/lib/i18n/de/hierarchy";
+import deList from "@/lib/i18n/de/list";
 
-const MESSAGES = { hierarchy: deHierarchy };
+const MESSAGES = { list: deList };
 
 // The same shapes and colors as in emuchat (Redesign X2): epic violet diamond, story green stack,
 // task and subtask neutral. The name is always there as text for screen readers. Colors are ink
@@ -21,12 +21,12 @@ const COLOR = { epic: "text-status-review-ink", story: "text-status-done-ink", t
 export function TypeIcon({ type, id, withLabel, className }: { type: TicketType; id?: string; withLabel?: boolean; className?: string }) {
   const t = useT(MESSAGES);
   const Icon = ICON[type];
-  const name = t.hierarchy.types[type];
+  const name = t.list.types[type];
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1", COLOR[type], className)} title={withLabel ? undefined : name}>
       <Icon size={14} />
       {withLabel ? <span aria-hidden className="text-text">{name}</span> : null}
-      <span id={id} className="sr-only">{t.hierarchy.typeOf(name)}</span>
+      <span id={id} className="sr-only">{t.list.typeOf(name)}</span>
     </span>
   );
 }

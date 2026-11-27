@@ -25,24 +25,16 @@ import { compareFieldValues } from "@/lib/custom-fields";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
-import { useBulkUpdate, useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
-import deDetail from "@/lib/i18n/de/detail";
+import { useCreateTicket, useTickets, useUpdateTicket } from "./use-tickets";
 import deExplorer from "@/lib/i18n/de/explorer";
-import deFilters from "@/lib/i18n/de/filters";
 import deList from "@/lib/i18n/de/list";
 import dePriority from "@/lib/i18n/de/priority";
 import deView from "@/lib/i18n/de/view";
-import deHierarchy from "@/lib/i18n/de/hierarchy";
 import deTicket from "@/lib/i18n/de/ticket";
 import deLists from "@/lib/i18n/de/lists";
-import type { TicketType } from "@/lib/ticket-hierarchy";
 
-const MESSAGES = { detail: deDetail, explorer: deExplorer, filters: deFilters, hierarchy: deHierarchy, list: deList, lists: deLists, priority: dePriority, ticket: deTicket, view: deView };
+const MESSAGES = { explorer: deExplorer, list: deList, lists: deLists, priority: dePriority, ticket: deTicket, view: deView };
 
-/** Types offered for new top-level tickets (a subtask is created from its story or task). */
-// Feedback 2026-11-27: new tasks are "Aufgabe" (epics/stories are no longer offered); the type picker
-// next to the quick add shows only when there is more than one type to choose.
-const NEW_TYPES = ["task"] as const satisfies readonly TicketType[];
 
 // Loaded on demand to keep the list view within the JS budget (≤ 200 KB gzip): the board pulls in
 // dnd-kit, the detail panel Markdown, uploads and comments.
@@ -152,7 +144,6 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const filters = useMemo(() => readFilters(params), [params]);
   const currentQuery = cleanViewQuery(params);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [newType, setNewType] = useState<(typeof NEW_TYPES)[number]>("task");
   const quickAdd = useRef<HTMLInputElement>(null);
 
   const { workspaceId, project } = info;
@@ -166,7 +157,6 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
   const create = useCreateTicket(workspaceId, project.id);
-  const bulk = useBulkUpdate(workspaceId, project.id, categoryOf);
 
   const today = todayInBerlin();
 
@@ -243,7 +233,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
     if (openKey || !id) return;
     returnFocusTo.current = null;
     requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>(`[data-ticket-row="${id}"] button, [data-card="${id}"]`)?.focus(),
+      document.querySelector<HTMLElement>(`[data-ticket-row="${id}"] [data-open-ticket], [data-card="${id}"]`)?.focus(),
     );
   }, [openKey]);
   const close = () => {
@@ -345,21 +335,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         </header>
 
         <div className="flex flex-wrap items-start gap-2">
-          {NEW_TYPES.length > 1 ? (
-            <>
-              <label className="sr-only" htmlFor="new-ticket-type">{t.hierarchy.newTicketType}</label>
-              <select
-                id="new-ticket-type"
-                value={newType}
-                onChange={(e) => setNewType(NEW_TYPES.find((x) => x === e.target.value) ?? "task")}
-                className="h-10 cursor-pointer rounded-[var(--radius-field)] border border-border bg-content px-2 text-sm text-secondary hover:bg-hover"
-              >
-                {NEW_TYPES.map((type) => <option key={type} value={type}>{t.hierarchy.types[type]}</option>)}
-              </select>
-            </>
-          ) : null}
           <div className="min-w-56 flex-1">
-            <QuickAdd ref={quickAdd} onCreate={({ title, assigneeId, priority, dueDate }) => create.mutate({ title, assigneeId, priority, dueDate, type: newType, listId: newListId })} />
+            <QuickAdd ref={quickAdd} onCreate={({ title, assigneeId, priority, dueDate }) => create.mutate({ title, assigneeId, priority, dueDate, type: "task", listId: newListId })} />
           </div>
         </div>
 
@@ -385,7 +362,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
           <div className="ml-auto flex flex-wrap items-center gap-1 pb-1.5">
             <button type="button" aria-expanded={showFilters} aria-controls="ticket-filters" onClick={() => setShowFilters((s) => !s)} className={chip(showFilters || filterActive)}>
               <FilterIcon />
-              {t.filters.label}
+              {t.list.filterLabel}
               {filterActive ? <span className="sr-only"> {t.list.filterActive}</span> : null}
             </button>
             <button
@@ -468,7 +445,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             }}
           />
         ) : listed.length === 0 && hiddenDone === 0 ? (
-          <p className="rounded-[var(--radius-card)] border border-dashed border-border p-8 text-center text-muted">{tickets.length === 0 ? t.list.empty : t.filters.noMatch}</p>
+          <p className="rounded-[var(--radius-card)] border border-dashed border-border p-8 text-center text-muted">{tickets.length === 0 ? t.list.empty : t.list.noMatch}</p>
         ) : (
           <TicketList
             groups={groups}
@@ -483,6 +460,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             showSubtasks={showSubtasks}
             hiddenByGroup={hiddenByGroup}
             onShowHidden={() => setParams({ done: "1" })}
+            onMove={sortBy === "manual" && !compare && (groupBy === "status" || groupBy === "none") ? (ticketId, patch) => update.mutate({ ticketId, patch }) : undefined}
+            onAddSubtask={(parentId, title) => create.mutate({ title, type: "subtask", parentId })}
             onAddToGroup={groupBy === "status" ? (statusId, title) => create.mutate({ title, statusId, listId: newListId }) : undefined}
             onToggleSelect={(ids, select) =>
               setSelected((prev) => {
@@ -511,14 +490,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
         ) : null}
 
         {selected.size > 0 ? (
-          <BulkBar
-            count={selected.size}
-            onClear={() => setSelected(new Set())}
-            onApply={(patch) => {
-              bulk.mutate({ ticketIds: [...selected], patch });
-              setSelected(new Set());
-            }}
-          />
+          <BulkBar ids={[...selected]} workspaceId={workspaceId} categoryOf={categoryOf} onClear={() => setSelected(new Set())} />
         ) : null}
       </div>
 
@@ -537,7 +509,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
           placement="wide"
           open={Boolean(openTicket)}
           onClose={close}
-          title={openTicket ? `${project.key}-${openTicket.number}` : t.detail.close}
+          title={openTicket ? `${project.key}-${openTicket.number}` : t.list.closeTask}
           hideTitle
           actions={viewSwitch}
         >

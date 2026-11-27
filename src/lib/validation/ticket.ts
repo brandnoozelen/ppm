@@ -85,7 +85,20 @@ export const ticketPatchSchema = z
 export type TicketPatch = z.infer<typeof ticketPatchSchema>;
 
 export const bulkPatchSchema = z
-  .object({ statusId: z.uuid(), priority: prioritySchema, assigneeId: z.string().min(1).max(100).nullable() })
+  .object({
+    statusId: z.uuid(),
+    priority: prioritySchema,
+    assigneeId: z.string().min(1).max(100).nullable(),
+    startDate: dueDateSchema,
+    dueDate: dueDateSchema,
+    /** Move to a list of the same space (ADR 018); null = directly in the space. */
+    listId: z.uuid().nullable(),
+    /** One custom field (ADR 017): field id → value, null clears. */
+    fields: fieldValuesSchema.refine((f) => Object.keys(f).length === 1, "Genau ein Feld pro Sammel-Aktion."),
+    /** Add or remove one tag, the other tags of each task stay. */
+    addLabelId: z.uuid(),
+    removeLabelId: z.uuid(),
+  })
   .partial()
   .refine((p) => Object.keys(p).length === 1, "Genau ein Feld pro Sammel-Aktion.");
 

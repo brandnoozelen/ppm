@@ -25,6 +25,18 @@ describe("bulkPatchSchema", () => {
     expect(bulkPatchSchema.safeParse({ priority: 3 }).success).toBe(true);
     expect(bulkPatchSchema.safeParse({ priority: 3, assigneeId: null }).success).toBe(false);
   });
+
+  it("takes a due date, a list, one tag or exactly one custom field", () => {
+    const id = "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5";
+    expect(bulkPatchSchema.safeParse({ dueDate: "2026-12-01" }).success).toBe(true);
+    expect(bulkPatchSchema.safeParse({ dueDate: null }).success).toBe(true);
+    expect(bulkPatchSchema.safeParse({ listId: null }).success).toBe(true);
+    expect(bulkPatchSchema.safeParse({ addLabelId: id }).success).toBe(true);
+    expect(bulkPatchSchema.safeParse({ fields: { [id]: 3 } }).success).toBe(true);
+    expect(bulkPatchSchema.safeParse({ fields: {} }).success).toBe(false);
+    expect(bulkPatchSchema.safeParse({ fields: { [id]: 3, "7f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5": 1 } }).success).toBe(false);
+    expect(bulkPatchSchema.safeParse({ title: "x" }).success).toBe(false);
+  });
 });
 
 describe("due dates", () => {
