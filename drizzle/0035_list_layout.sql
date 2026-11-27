@@ -1,0 +1,1 @@
+ALTER TABLE "user_pref" ADD COLUMN "list_layout" jsonb DEFAULT '{"order":[],"widths":{},"fields":{}}'::jsonb NOT NULL;

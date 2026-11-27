@@ -246,6 +246,20 @@
       "when": 1795765995023,
       "tag": "0034_hide_task_key_column",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795785742784,
+      "tag": "0035_list_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795786101976,
+      "tag": "0036_space_sort_collation",
+      "breakpoints": true
     }
   ]
 }

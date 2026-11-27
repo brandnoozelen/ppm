@@ -18,7 +18,6 @@ import { Dialog } from "@/components/ui/dialog";
 import { useT } from "@/lib/i18n/client";
 import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
-import { ListOptions } from "./list-extras";
 import { cn } from "@/lib/cn";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { compareFieldValues } from "@/lib/custom-fields";
@@ -56,6 +55,10 @@ const TicketPanel = dynamic(() => import("./ticket-panel").then((m) => m.TicketP
 
 // Client only: a server-rendered button would ignore clicks until its chunk has loaded.
 // Only needed once something is selected.
+// The list toolbar switches (rendered on the server, scripts loaded after the page).
+const ListOptions = dynamic(() => import("./list-extras").then((m) => m.ListOptions));
+// The column menu loads on its first open.
+const ColumnMenu = dynamic(() => import("./column-menu").then((m) => m.ColumnMenu), { ssr: false });
 const BulkBar = dynamic(() => import("./bulk-bar").then((m) => m.BulkBar), { ssr: false });
 const NewStatusRow = dynamic(() => import("./list-lazy").then((m) => m.NewStatusRow), { ssr: false });
 
@@ -129,14 +132,16 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const sortField = info.fields.find((f) => params.get("sort") === `f.${f.id}`) ?? null;
   const sortBy = (SORTS.find((s) => s === params.get("sort")) ?? "manual") as SortBy;
   const sortValue = sortField ? `f.${sortField.id}` : sortBy;
-  const shownFieldIds = useMemo(() => (params.get("fields") ?? "").split(",").filter(Boolean), [params]);
-  const fieldColumns = useMemo(() => info.fields.filter((f) => shownFieldIds.includes(f.id)), [info.fields, shownFieldIds]);
   const openKey = params.get("t");
   const view = params.get("view") === "board" ? "board" : "list";
   // List additions (docs/ONBOARDING.md §4): done tickets hidden unless switched on, subtasks unfolded on demand.
   const showDone = params.get("done") === "1";
   const showSubtasks = params.get("subtasks") === "1";
-  const { confetti, hiddenColumns, setHiddenColumns, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth } = usePrefs();
+  const { confetti, hiddenColumns, setHiddenColumns, listLayout, setListLayout, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth } = usePrefs();
+  // Field columns: remembered per person and space (Sprint 11c); an old link with ?fields= still wins.
+  const urlFields = params.get("fields");
+  const shownFieldIds = useMemo(() => (urlFields !== null ? urlFields.split(",").filter(Boolean) : (listLayout.fields[info.project.id] ?? [])), [urlFields, listLayout.fields, info.project.id]);
+  const fieldColumns = useMemo(() => info.fields.filter((f) => shownFieldIds.includes(f.id)), [info.fields, shownFieldIds]);
   const { canAdmin } = useShell();
 
   const [labels, setLabels] = useState(initialLabels);
@@ -402,7 +407,11 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
                   onHidden={setHiddenColumns}
                   fields={info.fields}
                   shownFields={shownFieldIds}
-                  onShownFields={(ids) => setParams({ fields: ids.length ? ids.join(",") : null })}
+                  menu={(p) => <ColumnMenu {...p} />}
+                  onShownFields={(ids) => {
+                    setListLayout({ ...listLayout, fields: { ...listLayout.fields, [project.id]: ids } });
+                    if (urlFields !== null) setParams({ fields: null });
+                  }}
                 />
               </>
             ) : null}
@@ -457,6 +466,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             onPatch={(ticketId, patch) => update.mutate({ ticketId, patch })}
             hidden={hiddenColumns}
             fieldColumns={fieldColumns}
+            layout={listLayout}
+            onLayout={setListLayout}
             showSubtasks={showSubtasks}
             hiddenByGroup={hiddenByGroup}
             onShowHidden={() => setParams({ done: "1" })}

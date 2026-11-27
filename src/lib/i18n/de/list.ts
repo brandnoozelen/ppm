@@ -7,6 +7,8 @@ export default {
   showDone: "Erledigte anzeigen",
   hiddenInGroup: (n: number) => `${n} ausgeblendet`,
   showHidden: "anzeigen",
+  moveColumn: (c: string) => `Spalte ${c} verschieben (Pfeil links/rechts)`,
+  columnWidth: (c: string) => `Breite der Spalte ${c}`,
   dragHandle: (key: string) => `${key} verschieben`,
   dragHint: "Ziehen oder mit Pfeil hoch/runter verschieben",
   subtaskCount: (key: string, n: number) => (n === 1 ? `1 Unteraufgabe von ${key}` : `${n} Unteraufgaben von ${key}`),

@@ -1,11 +1,11 @@
 "use client";
 
 import type { FieldDef } from "@/lib/custom-fields";
-import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown, Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
+import type { ColumnMenuProps } from "./column-menu";
 import type { ListColumn } from "./list-columns";
 import deList from "@/lib/i18n/de/list";
 import deProject from "@/lib/i18n/de/project";
@@ -59,8 +59,6 @@ export function AddTicketRow({ statusName, colSpan, onCreate, label, placeholder
   );
 }
 
-// The menu's content loads on first open (JS budget of the space page).
-const ColumnMenu = dynamic(() => import("./column-menu").then((m) => m.ColumnMenu));
 
 /** Toolbar switches of the list as borderless chips: done tickets, subtasks, columns. */
 export function ListOptions(props: {
@@ -75,6 +73,11 @@ export function ListOptions(props: {
   fields?: FieldDef[];
   shownFields?: string[];
   onShownFields?: (ids: string[]) => void;
+  /**
+   * The column menu, loaded on first open by the caller: this module is itself loaded with
+   * next/dynamic, and a nested next/dynamic here confuses Turbopack's dev chunk manifest (404).
+   */
+  menu: (props: ColumnMenuProps) => ReactNode;
 }) {
   const fields = props.fields ?? [];
   const shown = props.shownFields ?? [];
@@ -105,7 +108,7 @@ export function ListOptions(props: {
           {t.list.columns}
           <ChevronDown size={14} />
         </summary>
-        {open ? <ColumnMenu alignLeft={alignLeft} hidden={props.hidden} onHidden={props.onHidden} fields={fields} shown={shown} onShownFields={props.onShownFields} /> : null}
+        {open ? props.menu({ alignLeft, hidden: props.hidden, onHidden: props.onHidden, fields, shown, onShownFields: props.onShownFields }) : null}
       </details>
     </>
   );

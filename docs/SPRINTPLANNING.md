@@ -242,9 +242,9 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Sammelaktionen: Fälligkeit/Start, Felder, Tags, in Liste verschieben, löschen, duplizieren (F17) – Duplikat ohne Checkliste, Kommentare, Anhänge und Unteraufgaben
 
 ### 11c – Spalten und Seitenleiste (M)
-- [ ] Spalten per Drag & Drop anordnen und in der Breite ziehen, pro Person gespeichert (F3, F9)
-- [ ] Gewählte Feld-Spalten pro Person und Space merken (heute nur in der Adresse)
-- [ ] Ordner und Listen in der Seitenleiste per Drag & Drop sortieren und zwischen Ordnern verschieben (F2)
+- [x] Spalten per Drag & Drop anordnen und in der Breite ziehen, pro Person gespeichert (F3, F9) – Griff im Spaltenkopf (Tastatur ←/→), Kante ziehen (Tastatur ←/→); Titel und ID bleiben vorn
+- [x] Gewählte Feld-Spalten pro Person und Space merken (heute nur in der Adresse) – `user_pref.list_layout` (Migration 0035)
+- [x] Ordner und Listen in der Seitenleiste per Drag & Drop sortieren und zwischen Ordnern verschieben (F2) – innerhalb eines Space; Sortierschlüssel byteweise (Migration 0036)
 
 ### 11d – Aufgaben-Aktionen und Text (M–L)
 - [ ] Menü „…“ im Aufgaben-Fenster: Duplizieren, Löschen, Verschieben in andere Liste/anderen Space (F13)

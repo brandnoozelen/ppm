@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ListLayout } from "@/lib/list-layout";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -44,6 +45,7 @@ type Props = {
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
   initialSidebarWidth: number;
+  initialListLayout: ListLayout;
   unread: number;
   /** Browser notifications switched on (ADR 015). */
   desktopNotifications: boolean;
@@ -67,7 +69,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialSidebarWidth, unread, desktopNotifications, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialSidebarWidth, initialListLayout, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -84,6 +86,14 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
     (columns: ListColumn[]) => {
       setHiddenColumnsState(columns);
       startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, hiddenColumns: columns }));
+    },
+    [shell.workspaceId],
+  );
+  const [listLayout, setListLayoutState] = useState(initialListLayout);
+  const setListLayout = useCallback(
+    (layout: ListLayout) => {
+      setListLayoutState(layout);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, listLayout: layout }));
     },
     [shell.workspaceId],
   );
@@ -172,7 +182,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
   return (
     <ShellProvider value={shell}>
       <QueryProvider>
-      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth }}>
+      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns, listLayout, setListLayout, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth }}>
       <ToastProvider>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-2">
           {t.common.skipToContent}

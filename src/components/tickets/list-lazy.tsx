@@ -6,13 +6,14 @@ import { updateSubtaskAction } from "@/app/(app)/[workspace]/ticket-actions";
 import { Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
-import { ghostRow } from "./list-extras";
 import { useProjectInfo } from "./context";
 import { useParts, usePartMutation } from "./use-parts";
 import deCommon from "@/lib/i18n/de/common";
 import deList from "@/lib/i18n/de/list";
 
 const MESSAGES = { common: deCommon, list: deList };
+// Same look as the ghost rows in list-extras.tsx (not imported: both load lazily, see there).
+const ghostRow = "inline-flex items-center gap-1.5 rounded-[var(--radius-badge)] px-2 py-1 text-sm text-muted hover:bg-hover hover:text-text";
 
 // Loaded on demand (next/dynamic) to keep the project page within the JS budget: the new-status
 // form for admins and the unfolded subtasks of the list (docs/ONBOARDING.md §4).

@@ -30,6 +30,7 @@ test("list: ID column, column search, hidden done count, checklist, bulk bar, de
   await expect(table(page).getByRole("columnheader", { name: "ID" })).toBeVisible();
 
   // One task done: the "Erledigt" group says how many are hidden instead of a bare 0.
+  await waitForHydration(page.getByRole("button", { name: /^Status von MKT-3/ }));
   await page.getByRole("button", { name: /^Status von MKT-3/ }).click();
   await Promise.all([ticketSaved(page), page.getByRole("menuitem", { name: "Erledigt" }).click()]);
   const reveal = table(page).getByRole("button", { name: "1 ausgeblendet · anzeigen" });

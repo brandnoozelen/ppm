@@ -27,6 +27,7 @@ import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../lib/sidebar-width";
 import { MAX_TIMING_RULE } from "../lib/timing";
 import type { ThemeColors } from "../lib/theme";
+import type { ListLayout } from "../lib/list-layout";
 import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -764,6 +765,8 @@ export const userPref = pgTable(
     sidebarWidth: smallint(),
     /** Own colors (ADR 014); null = the workspace default. Light/dark mode is per device (cookie). */
     themeColors: jsonb().$type<ThemeColors>(),
+    /** List columns: order, widths and field columns per space (src/lib/list-layout.ts, Sprint 11c). */
+    listLayout: jsonb().$type<ListLayout>().notNull().default({ order: [], widths: {}, fields: {} }),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.workspaceId] }),

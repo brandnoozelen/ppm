@@ -62,9 +62,12 @@ test("core flow with the keyboard only: skip link, create, open, change priority
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#main$/);
 
-  // C focuses quick add; Enter creates.
-  await page.keyboard.press("c");
-  await expect(quick).toBeFocused();
+  // C focuses quick add; Enter creates. The shortcut listener attaches right after hydration; retry
+  // the key until it lands (as in tickets.spec.ts).
+  await expect(async () => {
+    await page.keyboard.press("c");
+    await expect(quick).toBeFocused({ timeout: 300 });
+  }).toPass();
   await page.keyboard.type("Per Tastatur angelegt");
   await Promise.all([ticketSaved(page), page.keyboard.press("Enter")]);
   const open = page.getByRole("button", { name: /^MKT-6 öffnen/ });

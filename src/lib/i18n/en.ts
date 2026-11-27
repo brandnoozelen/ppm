@@ -744,6 +744,8 @@ export const en: Messages = {
     showDone: "Show done",
     hiddenInGroup: (n: number) => `${n} hidden`,
     showHidden: "show",
+    moveColumn: (c: string) => `Move column ${c} (arrow left/right)`,
+    columnWidth: (c: string) => `Width of column ${c}`,
     dragHandle: (key: string) => `Move ${key}`,
     dragHint: "Drag, or move with arrow up/down",
     subtaskCount: (key: string, n: number) => (n === 1 ? `1 subtask of ${key}` : `${n} subtasks of ${key}`),
@@ -1653,6 +1655,8 @@ export const en: Messages = {
       deleted: "deleted",
       template: "marked the folder as a template",
       untemplate: "removed the template mark",
+      movedList: (from: string, to: string) => `moved the list from “${from}” to “${to}”`,
+      spaceRoot: "directly in the space",
       fromTemplate: (template: string) => `created the folder from the template “${template}”`,
     },
     member: {
@@ -1766,6 +1770,8 @@ export const en: Messages = {
   },
   lists: {
     newFolder: "New folder",
+    dragFolder: (name: string) => `Move folder ${name}`,
+    dragList: (name: string) => `Move list ${name}`,
     newList: "New list",
     newListInFolder: "New list in folder",
     renameFolder: "Rename folder",

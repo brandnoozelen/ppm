@@ -1,6 +1,8 @@
 // Folders and lists inside a space (ADR 018) – the words ClickUp uses: Ordner, Liste.
 export default {
   newFolder: "Neuer Ordner",
+  dragFolder: (name: string) => `Ordner ${name} verschieben`,
+  dragList: (name: string) => `Liste ${name} verschieben`,
   newList: "Neue Liste",
   newListInFolder: "Neue Liste im Ordner",
   renameFolder: "Ordner umbenennen",

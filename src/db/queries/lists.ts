@@ -92,6 +92,31 @@ export async function renameSpaceFolder(workspaceId: string, folderId: string, n
   if (!rows.length) throw new ListError("not_found");
 }
 
+const sortKey = (sort: string) => {
+  if (!/^[0-9A-Za-z]{1,200}$/.test(sort)) throw new ListError("invalid_folder");
+  return sort;
+};
+
+/** New place of a folder among the folders of its space (sidebar drag & drop, Sprint 11c). */
+export async function moveSpaceFolder(workspaceId: string, folderId: string, sort: string) {
+  const rows = await db.update(spaceFolder).set({ sort: sortKey(sort) }).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), sharedFolder(workspaceId))).returning({ id: spaceFolder.id });
+  if (!rows.length) throw new ListError("not_found");
+}
+
+/** New place of a list: into a folder of the same space (or directly into the space) at `sort`. */
+export async function moveTaskList(workspaceId: string, listId: string, folderId: string | null, sort: string) {
+  const key = sortKey(sort);
+  await db.transaction(async (tx) => {
+    const [cur] = await tx.select({ projectId: taskList.projectId }).from(taskList).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId), sharedList(workspaceId))).limit(1);
+    if (!cur) throw new ListError("not_found");
+    if (folderId) {
+      const [f] = await tx.select({ id: spaceFolder.id }).from(spaceFolder).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), eq(spaceFolder.projectId, cur.projectId))).limit(1);
+      if (!f) throw new ListError("invalid_folder");
+    }
+    await tx.update(taskList).set({ folderId, sort: key }).where(and(eq(taskList.id, listId), eq(taskList.workspaceId, workspaceId)));
+  });
+}
+
 /** Its lists stay, directly in the space (FK ON DELETE SET NULL (folder_id), migration 0027). */
 export async function deleteSpaceFolder(workspaceId: string, folderId: string) {
   const rows = await db.delete(spaceFolder).where(and(eq(spaceFolder.id, folderId), eq(spaceFolder.workspaceId, workspaceId), sharedFolder(workspaceId))).returning({ id: spaceFolder.id });

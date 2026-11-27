@@ -16,7 +16,9 @@ import { FolderRow } from "./folder-row";
 import {
   applyProjectMove,
   computeFolderMove,
+  computeListMove,
   computeProjectMove,
+  computeSpaceFolderMove,
   folderDndId,
   parseDndId,
   projectDndId,
@@ -35,6 +37,8 @@ import {
   createTaskListAction,
   deleteSpaceFolderAction,
   deleteTaskListAction,
+  moveSpaceFolderAction,
+  moveTaskListAction,
   renameSpaceFolderAction,
   renameTaskListAction,
   setFolderTemplateAction,
@@ -92,7 +96,7 @@ export function Explorer({ data }: { data: ExplorerData }) {
   const [folders, setFolders] = useSynced(data.folders);
   const [expanded, setExpanded] = useSynced(data.expandedFolders);
   const [favorites, setFavorites] = useSynced(data.favorites);
-  const [spaceFolders] = useSynced(data.spaceFolders);
+  const [spaceFolders, setSpaceFolders] = useSynced(data.spaceFolders);
   const [lists, setLists] = useSynced(data.lists);
   const [listDialog, setListDialog] = useState<ListDialog | null>(null);
   // Counts change while someone works in a project view (no router.refresh, see explorer-events).
@@ -214,7 +218,30 @@ export function Explorer({ data }: { data: ExplorerData }) {
       if (move) moveProject(move);
       return;
     }
-    if (over.kind !== "folder") return;
+    // Folders and lists inside a space (Sprint 11c).
+    if (active.kind === "spaceFolder") {
+      const move = over.kind === "spaceFolder" ? computeSpaceFolderMove(spaceFolders, active.id, over.id) : null;
+      if (!move) return;
+      const before = spaceFolders;
+      setSpaceFolders(spaceFolders.map((f) => (f.id === move.folderId ? { ...f, sort: move.sort } : f)));
+      startTransition(async () => {
+        const r = await moveSpaceFolderAction({ workspaceId, ...move });
+        if (!r.ok) failed(() => setSpaceFolders(before))(r.error);
+      });
+      return;
+    }
+    if (active.kind === "list") {
+      const move = computeListMove(lists, spaceFolders, active.id, String(e.over.id));
+      if (!move) return;
+      const before = lists;
+      setLists(lists.map((l) => (l.id === move.listId ? { ...l, folderId: move.folderId, sort: move.sort } : l)));
+      startTransition(async () => {
+        const r = await moveTaskListAction({ workspaceId, ...move });
+        if (!r.ok) failed(() => setLists(before))(r.error);
+      });
+      return;
+    }
+    if (active.kind !== "folder" || over.kind !== "folder") return;
     const move = computeFolderMove(folders, active.id, over.id);
     if (!move) return;
     const before = folders;
@@ -228,7 +255,8 @@ export function Explorer({ data }: { data: ExplorerData }) {
   const nameOf = (dndId: string | number) => {
     const ref = parseDndId(String(dndId));
     if (!ref) return "";
-    return ref.kind === "project" ? (projects.find((p) => p.id === ref.id)?.name ?? "") : (folders.find((f) => f.id === ref.id)?.name ?? "");
+    const all = { project: projects, folder: folders, spaceFolder: spaceFolders, list: lists }[ref.kind] as Array<{ id: string; name: string }>;
+    return all.find((x) => x.id === ref.id)?.name ?? "";
   };
   const announcements: Announcements = {
     onDragStart: ({ active }) => t.explorer.dnd.start(nameOf(active.id)),

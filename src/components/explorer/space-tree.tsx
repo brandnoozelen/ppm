@@ -5,10 +5,11 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext } from "react";
 import { useShell } from "@/components/shell/shell-context";
 import { Dropdown } from "@/components/ui/dropdown";
-import { ChevronDown, ChevronRight, Folder, ListIcon, More, Plus } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, Folder, Grip, ListIcon, More, Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
-import { sortByKey, type ListItem, type ProjectItem, type SpaceFolderItem } from "./model";
+import { SortableItem, SortableList, type SortableRender } from "./dnd-bridge";
+import { listDndId, sortByKey, spaceFolderDndId, type ListItem, type ProjectItem, type SpaceFolderItem } from "./model";
 import deLists from "@/lib/i18n/de/lists";
 
 // Folders and lists inside a space in the sidebar (ADR 018): Space → Ordner → Liste, as in ClickUp.
@@ -70,12 +71,16 @@ export function SpaceChildren({ project }: { project: ProjectItem }) {
   const loose = sortByKey(tree.lists.filter((l) => l.projectId === project.id && !l.folderId));
   return (
     <ul id={`space-${project.id}`} className="ml-4 border-l border-border pl-1">
-      {folders.map((f) => (
-        <FolderNode key={f.id} folder={f} project={project} />
-      ))}
-      {loose.map((l) => (
-        <ListNode key={l.id} list={l} project={project} />
-      ))}
+      <SortableList ids={folders.map((f) => spaceFolderDndId(f.id))}>
+        {folders.map((f) => (
+          <FolderNode key={f.id} folder={f} project={project} />
+        ))}
+      </SortableList>
+      <SortableList ids={loose.map((l) => listDndId(l.id))}>
+        {loose.map((l) => (
+          <ListNode key={l.id} list={l} project={project} />
+        ))}
+      </SortableList>
       {folders.length === 0 && loose.length === 0 ? <li className="px-2 py-1 text-xs text-muted">{t.lists.empty}</li> : null}
       <li>
         <button type="button" onClick={() => tree.newList(project.id, null)} className="flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-badge)] px-2 text-xs whitespace-nowrap text-secondary hover:bg-hover hover:text-text">
@@ -99,8 +104,11 @@ function FolderNode({ folder, project }: { folder: SpaceFolderItem; project: Pro
   const lists = sortByKey(tree.lists.filter((l) => l.folderId === folder.id));
   const openCount = lists.reduce((n, l) => n + l.openCount, 0);
   return (
-    <li>
+    <SortableItem id={spaceFolderDndId(folder.id)}>
+      {(s) => (
+    <li ref={s.setNodeRef} style={s.style} className={cn(s.isDragging && "relative z-10 opacity-60")}>
       <div className={rowClass(false)}>
+        {dragGrip(s, t.lists.dragFolder(folder.name))}
         <button
           type="button"
           aria-expanded={open}
@@ -129,13 +137,32 @@ function FolderNode({ folder, project }: { folder: SpaceFolderItem; project: Pro
       </div>
       {open ? (
         <ul id={`space-folder-${folder.id}`} className="ml-4 border-l border-border pl-1">
-          {lists.map((l) => (
-            <ListNode key={l.id} list={l} project={project} />
-          ))}
+          <SortableList ids={lists.map((l) => listDndId(l.id))}>
+            {lists.map((l) => (
+              <ListNode key={l.id} list={l} project={project} />
+            ))}
+          </SortableList>
           {lists.length === 0 ? <li className="px-2 py-1 text-xs text-muted">{t.lists.emptyFolder}</li> : null}
         </ul>
       ) : null}
     </li>
+      )}
+    </SortableItem>
+  );
+}
+
+/** Drag handle (Sprint 11c): pointer, or the keyboard (Space, arrows, Space) via dnd-kit. */
+function dragGrip(s: SortableRender, label: string) {
+  return (
+    <button
+      ref={s.setActivatorNodeRef}
+      type="button"
+      aria-label={label}
+      className="flex size-5 shrink-0 cursor-grab items-center justify-center rounded text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      {...s.handleProps}
+    >
+      <Grip size={12} />
+    </button>
   );
 }
 
@@ -149,8 +176,11 @@ function ListNode({ list, project }: { list: ListItem; project: ProjectItem }) {
   const active = pathname === base && params.get("list") === list.id;
   const href = `${base}?list=${list.id}${defaultView === "board" ? "&view=board" : ""}`;
   return (
-    <li>
+    <SortableItem id={listDndId(list.id)}>
+      {(s) => (
+    <li ref={s.setNodeRef} style={s.style} className={cn(s.isDragging && "relative z-10 opacity-60")}>
       <div className={rowClass(active)}>
+        {dragGrip(s, t.lists.dragList(list.name))}
         <Link href={href} aria-current={active ? "page" : undefined} className={cn("flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-1 text-sm", active ? "font-semibold text-accent-strong" : "text-secondary hover:text-text")}>
           <ListIcon size={14} className="shrink-0 text-muted" />
           <span className="truncate">{list.name}</span>
@@ -168,5 +198,7 @@ function ListNode({ list, project }: { list: ListItem; project: ProjectItem }) {
         />
       </div>
     </li>
+      )}
+    </SortableItem>
   );
 }
