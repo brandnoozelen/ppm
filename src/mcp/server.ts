@@ -45,7 +45,7 @@ const dateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Datum im For
 const keyInput = z.string().min(3).max(25).describe('Aufgaben-ID, z. B. "MKT-12"');
 const typeInput = z
   .enum(TICKET_TYPES)
-  .describe('Aufgabentyp: "epic", "story", "task" (Aufgabe) oder "subtask" (Unteraufgabe). Epic hat keine Eltern; Story/Aufgabe optional ein Epic; Unteraufgabe braucht eine Story oder Aufgabe.');
+  .describe('Aufgabentyp: "epic", "story", "task" (Aufgabe), "milestone" (Meilenstein) oder "subtask" (Unteraufgabe). Epic hat keine Eltern; Story/Aufgabe/Meilenstein optional ein Epic; Unteraufgabe braucht eine Story, Aufgabe oder einen Meilenstein.');
 const parentInput = z
   .union([z.number().int().min(1), z.string().min(1).max(25)])
   .describe('Übergeordnete Aufgabe im selben Space: Aufgabennummer (z. B. 12) oder ID ("MKT-12")');

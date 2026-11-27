@@ -32,6 +32,8 @@ export type TicketRow = {
   extraAssigneeIds: string[];
   startDate: string | null;
   dueDate: string | null;
+  /** "HH:MM" on the due date (Berlin time); null = all day. */
+  dueTime: string | null;
   sort: string;
   createdAt: string;
   updatedAt: string;
@@ -118,6 +120,7 @@ function selectTickets(executor: Tx | typeof db) {
       extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
       startAt: ticket.startAt,
       dueAt: ticket.dueAt,
+      dueTime: ticket.dueTime,
       sort: ticket.sort,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
@@ -155,6 +158,7 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     extraAssigneeIds: r.extraAssigneeIds,
     startDate: timestampToDueDate(r.startAt),
     dueDate: timestampToDueDate(r.dueAt),
+    dueTime: r.dueTime,
     sort: r.sort,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -549,7 +553,7 @@ export async function convertChecklistItem(actor: Actor, checklistItemId: string
         .for("update")
         .limit(1);
       if (!parent) throw new TicketError("not_found");
-      if (parent.type !== "story" && parent.type !== "task") throw new TicketError("checklist_needs_story_or_task");
+      if (parent.type !== "story" && parent.type !== "task" && parent.type !== "milestone") throw new TicketError("checklist_needs_story_or_task");
       const owner = (await projectOwner(tx, actor.workspaceId, parent.projectId)) ?? null;
       if (!ownerAllows(owner, actor.userId)) throw new TicketError("not_found");
 
@@ -726,6 +730,12 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
     if (patch.dueDate !== undefined && patch.dueDate !== timestampToDueDate(current.dueAt)) {
       set.dueAt = dueDateToTimestamp(patch.dueDate);
       await log(tx, actor, ticketId, "due", { from: timestampToDueDate(current.dueAt), to: patch.dueDate });
+    }
+    // The time belongs to a due date: without a date there is no time.
+    const nextTime = nextDue === null ? null : patch.dueTime !== undefined ? patch.dueTime : current.dueTime;
+    if (nextTime !== current.dueTime) {
+      set.dueTime = nextTime;
+      if (patch.dueTime !== undefined) await log(tx, actor, ticketId, "due_time", { from: current.dueTime, to: nextTime });
     }
 
     // Type and parent are checked together: the final state must follow the hierarchy rules

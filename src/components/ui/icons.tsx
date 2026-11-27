@@ -5,10 +5,8 @@
 // carries the meaning; an icon-only button gets an aria-label.
 import {
   Archive as LArchive,
-  Bold as LBold,
   Calendar as LCalendar,
   ChartColumn,
-  Code as LCode,
   Check as LCheck,
   CheckSquare as LCheckSquare,
   ChevronDown as LChevronDown,
@@ -22,16 +20,13 @@ import {
   Flag,
   Folder as LFolder,
   GripVertical,
-  Heading2,
   House,
   Inbox,
-  Italic as LItalic,
   Kanban as LKanban,
-  Link as LLink,
   List as LList,
-  ListOrdered,
   Lock as LLock,
   Menu as LMenu,
+  Milestone as LMilestone,
   MessageSquare,
   MoreHorizontal,
   Maximize2,
@@ -48,9 +43,7 @@ import {
   Square,
   SquareStack,
   Star as LStar,
-  Strikethrough,
   Tag as LTag,
-  Underline as LUnderline,
   User as LUser,
   Users as LUsers,
   X,
@@ -63,7 +56,7 @@ import type { ComponentType } from "react";
 export type IconProps = Omit<LucideProps, "ref">;
 export type Icon = ComponentType<IconProps>;
 
-function icon(Lucide: LucideIcon, name: string): Icon {
+export function icon(Lucide: LucideIcon, name: string): Icon {
   function AppIcon({ size = 16, strokeWidth = 1.75, ...props }: IconProps) {
     return <Lucide size={size} strokeWidth={strokeWidth} aria-hidden={props["aria-label"] ? undefined : true} focusable="false" {...props} />;
   }
@@ -119,16 +112,6 @@ export const Lock = icon(LLock, "Lock");
 export const Calendar = icon(LCalendar, "Calendar");
 export const ListIcon = icon(LList, "ListIcon");
 export const KanbanIcon = icon(LKanban, "KanbanIcon");
-// Text formatting toolbar (Sprint 11d)
-export const BoldIcon = icon(LBold, "BoldIcon");
-export const ItalicIcon = icon(LItalic, "ItalicIcon");
-export const UnderlineIcon = icon(LUnderline, "UnderlineIcon");
-export const StrikeIcon = icon(Strikethrough, "StrikeIcon");
-export const CodeIcon = icon(LCode, "CodeIcon");
-export const HeadingIcon = icon(Heading2, "HeadingIcon");
-export const BulletsIcon = icon(LList, "BulletsIcon");
-export const NumbersIcon = icon(ListOrdered, "NumbersIcon");
-export const LinkIcon = icon(LLink, "LinkIcon");
 /** Pointer from a checklist item to the subtask it becomes. */
 export const SubtaskArrow = icon(CornerDownRight, "SubtaskArrow");
 
@@ -137,3 +120,5 @@ export const IconEpic = icon(Diamond, "IconEpic");
 export const IconStory = icon(SquareStack, "IconStory");
 export const IconTask = icon(Square, "IconTask");
 export const IconSubtask = icon(LCheckSquare, "IconSubtask");
+/** Milestone (Sprint 11d), like ClickUp's milestone task type. */
+export const IconMilestone = icon(LMilestone, "IconMilestone");

@@ -88,7 +88,7 @@ export function AssigneePicker({ value, onChange, ticketLabel, compact }: { valu
  * Due date as a chip: shows "Heute", "Morgen", "18. Nov." and turns into the native date field
  * (keyboard and screen reader friendly) while it has focus.
  */
-export function DueDateInput({ value, onChange, ticketLabel, overdue, today, done }: { value: string | null; onChange: (d: string | null) => void; ticketLabel: string; overdue?: boolean; today: string; done?: boolean }) {
+export function DueDateInput({ value, time, onChange, ticketLabel, overdue, today, done }: { value: string | null; time?: string | null; onChange: (d: string | null) => void; ticketLabel: string; overdue?: boolean; today: string; done?: boolean }) {
   const t = useT(MESSAGES);
   const locale = useLocale();
   // Due today or overdue (and not done) in the danger color, like emuchat.
@@ -117,7 +117,7 @@ export function DueDateInput({ value, onChange, ticketLabel, overdue, today, don
         )}
       />
       <span aria-hidden className={cn("pointer-events-none truncate px-1.5 peer-focus:invisible", !value ? "text-muted" : urgent ? "font-medium text-prio-urgent-ink" : "text-secondary")}>
-        {value ? relativeDue(value, today, locale, t.list.dueRelative) : "–"}
+        {value ? relativeDue(value, today, locale, t.list.dueRelative) + (time ? ` ${time}` : "") : "–"}
       </span>
       {value && overdue ? <span className="sr-only">{t.list.due.overdue}</span> : null}
     </span>

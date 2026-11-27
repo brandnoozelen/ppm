@@ -15,7 +15,7 @@ export default {
   addSubtaskTo: (key: string) => `Unteraufgabe zu ${key} hinzufügen`,
   addSubtaskIn: (key: string) => `Neue Unteraufgabe in ${key} – Titel eingeben und Enter drücken`,
   addSubtask: "Unteraufgabe hinzufügen",
-  types: { epic: "Epic", story: "Story", task: "Aufgabe", subtask: "Unteraufgabe" },
+  types: { epic: "Epic", story: "Story", task: "Aufgabe", subtask: "Unteraufgabe", milestone: "Meilenstein" },
   typeOf: (type: string) => `Typ: ${type}`,
   checklist: "Checkliste",
   checklistProgress: (done: number, total: number) => `${done} von ${total} erledigt`,

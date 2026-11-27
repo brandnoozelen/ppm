@@ -28,6 +28,7 @@ const VALIDATION: Record<string, string> = {
   "Zu viele Felder auf einmal.": "Too many fields at once.",
   "Ungültige Farbe.": "Invalid color.",
   "Ungültiges Datum.": "Invalid date.",
+  "Ungültige Uhrzeit.": "Invalid time.",
   "Ungültige Eingabe.": "Invalid input.",
 };
 const VALIDATION_PATTERNS: Array<[RegExp, string]> = [
@@ -752,7 +753,7 @@ export const en: Messages = {
     addSubtaskTo: (key: string) => `Add a subtask to ${key}`,
     addSubtaskIn: (key: string) => `New subtask in ${key} – type a title and press Enter`,
     addSubtask: "Add subtask",
-    types: { epic: "Epic", story: "Story", task: "Task", subtask: "Subtask" },
+    types: { epic: "Epic", story: "Story", task: "Task", subtask: "Subtask", milestone: "Milestone" },
     typeOf: (type: string) => `Type: ${type}`,
     checklist: "Checklist",
     checklistProgress: (done: number, total: number) => `${done} of ${total} done`,
@@ -825,6 +826,7 @@ export const en: Messages = {
     priorityOf: (ticket: string, p: string) => `Priority of ${ticket}: ${p}`,
     assigneeOf: (ticket: string, name: string) => `Assignee of ${ticket}: ${name}`,
     dueOf: (ticket: string) => `Due date of ${ticket}`,
+    dueTimeOf: (ticket: string) => `Time of ${ticket}`,
     startOf: (ticket: string) => `Start date of ${ticket}`,
     start: "Start",
     extraAssignees: "Further people",
@@ -960,6 +962,8 @@ export const en: Messages = {
     type: (from: string, to: string) => `changed the type from ${from} to ${to}`,
     parent: (to: string) => `moved the task under ${to}`,
     parentRemoved: "removed the parent task",
+    dueTime: (time: string) => `set the due time to ${time}`,
+    dueTimeRemoved: "removed the due time",
     space: (from: string, to: string) => `moved the task to another space (${from} → ${to})`,
     checklist_converted: (t: string, key: string) => `converted “${t}” into the subtask ${key}`,
     deleted: "deleted the task",
@@ -992,7 +996,7 @@ export const en: Messages = {
     },
   },
   hierarchy: {
-    types: { epic: "Epic", story: "Story", task: "Task", subtask: "Subtask" },
+    types: { epic: "Epic", story: "Story", task: "Task", subtask: "Subtask", milestone: "Milestone" },
     type: "Type",
     typeOf: (type: string) => `Type: ${type}`,
     parent: "Parent",

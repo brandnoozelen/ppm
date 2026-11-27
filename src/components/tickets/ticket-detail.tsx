@@ -278,6 +278,19 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
               }}
               className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueDate && "text-muted", dueUrgent && "font-medium text-prio-urgent-ink")}
             />
+            {/* Time of day (feedback 2026-11-27, Sprint 11d): only with a date; empty = all day. */}
+            {ticket.dueDate ? (
+              <input
+                type="time"
+                value={ticket.dueTime ?? ""}
+                aria-label={t.ticket.dueTimeOf(key)}
+                onChange={(e) => {
+                  const next = e.target.value || null;
+                  if (next !== ticket.dueTime) onPatch({ dueTime: next });
+                }}
+                className={cn("h-7 rounded-[var(--radius-badge)] bg-transparent px-1 text-sm hover:bg-hover", !ticket.dueTime && "text-muted")}
+              />
+            ) : null}
             {ticket.dueDate ? (
               <span className={cn("text-xs", dueUrgent ? "text-prio-urgent-ink" : "text-muted")}>
                 {overdue ? <span className="sr-only">{t.list.due.overdue}: </span> : null}
@@ -302,7 +315,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         <ChildTickets ticket={ticket} tickets={tickets} onOpen={onOpen} onCreate={onCreateChild} />
 
         {parts.data ? (
-          <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task"} />
+          <Subtasks subtasks={parts.data.subtasks} actions={actions} canConvert={ticket.type === "story" || ticket.type === "task" || ticket.type === "milestone"} />
         ) : parts.isError ? (
           <p className="text-xs text-prio-urgent-ink">{t.detail.activityError}</p>
         ) : (

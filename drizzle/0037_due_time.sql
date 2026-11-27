@@ -1,0 +1,2 @@
+ALTER TABLE "ticket" ADD COLUMN "due_time" varchar(5);--> statement-breakpoint
+ALTER TABLE "ticket" ADD CONSTRAINT "ticket_due_time" CHECK ("ticket"."due_time" IS NULL OR "ticket"."due_time" ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');

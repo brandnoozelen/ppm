@@ -115,6 +115,7 @@ export async function handleBulkDuplicate(ctx: Ctx, body: unknown) {
       });
       const rest = {
         ...(src.description ? { description: src.description } : {}),
+        ...(src.dueDate && src.dueTime ? { dueTime: src.dueTime } : {}),
         ...(src.labelIds.length ? { labelIds: src.labelIds } : {}),
         ...(Object.keys(src.fields).length ? { fields: src.fields } : {}),
       };

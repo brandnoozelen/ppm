@@ -24,8 +24,8 @@ describe("parentProblem (allowed and forbidden parents)", () => {
   it("matches the allowed lists", () => {
     expect(allowedParentTypes("epic")).toEqual([]);
     expect(allowedParentTypes("story")).toEqual(["epic"]);
-    expect(allowedParentTypes("subtask")).toEqual(["story", "task"]);
-    expect(allowedChildTypes("epic")).toEqual(["story", "task"]);
+    expect(allowedParentTypes("subtask")).toEqual(["story", "task", "milestone"]);
+    expect(allowedChildTypes("epic")).toEqual(["story", "task", "milestone"]);
     expect(allowedChildTypes("task")).toEqual(["subtask"]);
     expect(allowedChildTypes("subtask")).toEqual([]);
   });
@@ -60,4 +60,14 @@ it("recognizes ticket types", () => {
   expect(isTicketType("epic")).toBe(true);
   expect(isTicketType("bug")).toBe(false);
   expect(isTicketType(null)).toBe(false);
+});
+
+describe("milestone (Sprint 11d)", () => {
+  it("follows the rules of a task", () => {
+    expect(hierarchyProblem("milestone", null, [])).toBeNull();
+    expect(hierarchyProblem("milestone", "epic", ["subtask"])).toBeNull();
+    expect(hierarchyProblem("subtask", "milestone", [])).toBeNull();
+    expect(hierarchyProblem("milestone", "task", [])).toBe("parent_must_be_epic");
+    expect(allowedChildTypes("epic")).toContain("milestone");
+  });
 });

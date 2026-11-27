@@ -247,11 +247,11 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - [x] Ordner und Listen in der Seitenleiste per Drag & Drop sortieren und zwischen Ordnern verschieben (F2) – innerhalb eines Space; Sortierschlüssel byteweise (Migration 0036)
 
 ### 11d – Aufgaben-Aktionen und Text (M–L)
-- [ ] Menü „…“ im Aufgaben-Fenster: Duplizieren, Löschen, Verschieben in andere Liste/anderen Space (F13)
-- [ ] Formatierung für Beschreibung und Kommentare: fett, kursiv, unterstrichen, durchgestrichen, Code, Listen,
+- [x] Menü „…“ im Aufgaben-Fenster: Duplizieren, Löschen, Verschieben in andere Liste/anderen Space (F13) – neue Nummer im Ziel-Space, Unteraufgaben ziehen mit, Status nach Namen, Timing-Verknüpfungen entfallen
+- [x] Formatierung für Beschreibung und Kommentare: fett, kursiv, unterstrichen, durchgestrichen, Code, Listen,
   Link, Überschrift – als Leiste über dem Textfeld, gespeichert als Markdown (kein schwerer Editor, Regel 4) (F5)
-- [ ] Uhrzeit bei Fälligkeit (F10)
-- [ ] Typ „Meilenstein“ (F6)
+- [x] Uhrzeit bei Fälligkeit (F10) – `ticket.due_time` (Migration 0037); der ClickUp-Abgleich überträgt keine Uhrzeit
+- [x] Typ „Meilenstein“ (F6) – Regeln wie Aufgabe (Migration 0038)
 
 ### 11e – Kommentare und Inbox (M–L)
 - [ ] Im Kommentar-Thread antworten (F6)

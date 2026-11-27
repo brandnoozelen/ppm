@@ -287,7 +287,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               case "assignee":
                                 return <td key={c.id} className={cell}><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} /></span></td>;
                               case "due":
-                                return <td key={c.id} className={cell}><DueDateInput value={t.dueDate} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td>;
+                                return <td key={c.id} className={cell}><DueDateInput value={t.dueDate} time={t.dueTime} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td>;
                               case "priority":
                                 return <td key={c.id} className={cell}><PriorityPicker value={t.priority} ticketLabel={key} onChange={(priority) => onPatch(t.id, { priority })} /></td>;
                               default:

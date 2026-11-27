@@ -1,6 +1,6 @@
 "use client";
 
-import { IconEpic, IconStory, IconSubtask, IconTask } from "@/components/ui/icons";
+import { IconEpic, IconMilestone, IconStory, IconSubtask, IconTask } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketType } from "@/lib/ticket-hierarchy";
@@ -11,8 +11,8 @@ const MESSAGES = { list: deList };
 // The same shapes and colors as in emuchat (Redesign X2): epic violet diamond, story green stack,
 // task and subtask neutral. The name is always there as text for screen readers. Colors are ink
 // tokens (≥ 4.5:1 on every background, tokens.test.ts).
-const ICON = { epic: IconEpic, story: IconStory, task: IconTask, subtask: IconSubtask } as const;
-const COLOR = { epic: "text-status-review-ink", story: "text-status-done-ink", task: "text-muted", subtask: "text-muted" } as const;
+const ICON = { epic: IconEpic, story: IconStory, task: IconTask, subtask: IconSubtask, milestone: IconMilestone } as const;
+const COLOR = { epic: "text-status-review-ink", story: "text-status-done-ink", task: "text-muted", subtask: "text-muted", milestone: "text-status-active-ink" } as const;
 
 /**
  * Ticket type symbol. `id` lets a surrounding button or card point at the text via

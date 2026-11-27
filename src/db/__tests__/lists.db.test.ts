@@ -139,6 +139,14 @@ describe("folders and lists", () => {
     expect(alone).toMatchObject({ projectId: a.p1, type: "task", parentId: null });
   });
 
+  it("a due time needs a due date: clearing the date clears the time", async () => {
+    const task = await createTicket(a.actor, { projectId: a.p1, title: "Mit Uhrzeit", dueDate: "2026-12-01" });
+    expect((await updateTicket(a.actor, task.id, { dueTime: "14:30" })).dueTime).toBe("14:30");
+    expect((await updateTicket(a.actor, task.id, { dueDate: "2026-12-02" })).dueTime).toBe("14:30");
+    expect((await updateTicket(a.actor, task.id, { dueDate: null })).dueTime).toBeNull();
+    expect((await updateTicket(a.actor, task.id, { dueTime: "09:00" })).dueTime).toBeNull();
+  });
+
   it("at most MAX_LISTS_PER_SPACE lists per space", async () => {
     expect(MAX_LISTS_PER_SPACE).toBe(500);
     const { lists: existing } = await lists.listStructure(b.ws, b.p2);

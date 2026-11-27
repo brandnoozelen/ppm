@@ -2,7 +2,8 @@
 
 import type { RefObject } from "react";
 import { flushSync } from "react-dom";
-import { BoldIcon, BulletsIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, NumbersIcon, StrikeIcon, UnderlineIcon, type Icon } from "@/components/ui/icons";
+import { BoldIcon, BulletsIcon, CodeIcon, HeadingIcon, ItalicIcon, LinkIcon, NumbersIcon, StrikeIcon, UnderlineIcon } from "@/components/ui/format-icons";
+import type { Icon } from "@/components/ui/icons";
 import { applyFormat, formatForKey, type Format } from "@/lib/format-text";
 import { useT } from "@/lib/i18n/client";
 import deDetail from "@/lib/i18n/de/detail";

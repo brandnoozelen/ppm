@@ -37,6 +37,7 @@ export function describeTaskActivity(a: { type: string; payload: unknown }, t: P
     case "imported": return t.activity.imported(str(p.source), p.ref ? String(p.ref) : "");
     case "type": return t.activity.type(isTicketType(p.from) ? t.hierarchy.types[p.from] : str(p.from), isTicketType(p.to) ? t.hierarchy.types[p.to] : str(p.to));
     case "parent": return p.to ? t.activity.parent(str(p.to)) : t.activity.parentRemoved;
+    case "due_time": return p.to ? t.activity.dueTime(str(p.to)) : t.activity.dueTimeRemoved;
     case "space": return t.activity.space(str(p.from), str(p.to));
     case "checklist_converted": return t.activity.checklist_converted(str(p.title), str(p.key));
     default: return a.type;

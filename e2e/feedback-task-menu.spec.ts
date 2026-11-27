@@ -111,3 +111,26 @@ test("formatting toolbar: description and comment get bold, strike-through and a
   await comment.press("ControlOrMeta+Enter");
   await expect(task.locator("del", { hasText: "alt" })).toBeVisible();
 });
+
+test("milestone type and a due time", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const path = await createWorkspace(page, `max@${uniqueDomain("milestone")}`, "Milestone GmbH");
+  await page.goto(`${path}/p/MKT?t=MKT-2`);
+  const task = page.getByRole("dialog");
+  const type = task.getByLabel("Typ", { exact: true });
+  await waitForHydration(type);
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()), type.selectOption({ label: "Meilenstein" })]);
+  await expect(task.getByText("Meilenstein").first()).toBeVisible();
+
+  // A due date, then a time of day; the list shows both.
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()), task.getByLabel("Fälligkeit von MKT-2").fill("2026-12-24")]);
+  const time = task.getByLabel("Uhrzeit von MKT-2");
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()), time.fill("14:30")]);
+  await task.getByRole("tab", { name: "Aktivität" }).click();
+  await expect(task.getByText("hat die Uhrzeit der Fälligkeit auf 14:30 Uhr gesetzt")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const row = page.locator("tr", { has: page.getByRole("button", { name: /^MKT-2 öffnen:/ }) });
+  await expect(row).toContainText("14:30");
+  await expect(row.getByText("Typ: Meilenstein")).toBeAttached();
+  await shot(page, "milestone-time");
+});

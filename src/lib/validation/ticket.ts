@@ -62,6 +62,8 @@ export const ticketPatchSchema = z
     extraAssigneeIds: extraAssigneesSchema,
     startDate: dueDateSchema,
     dueDate: dueDateSchema,
+    /** Time of day on the due date, "HH:MM" (Berlin); null = all day. */
+    dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Ungültige Uhrzeit.").nullable(),
     labelIds: z.array(z.uuid()).max(20),
     type: ticketTypeSchema,
     parentId: z.uuid().nullable(),
