@@ -177,9 +177,14 @@ export async function spaceOfList(workspaceId: string, listId: string) {
 /** Open tasks per list of a space – shown next to the list in the sidebar. */
 export async function openCountsByList(workspaceId: string): Promise<Map<string, number>> {
   const rows = await db.execute<{ list_id: string; n: number }>(sql`
-    select t."list_id", count(*)::int as n
-    from ${ticket} t join "status" s on s."id" = t."status_id"
-    where t."workspace_id" = ${workspaceId} and t."list_id" is not null and s."category" <> 'done'
-    group by t."list_id"`);
+    select x."list_id", count(*)::int as n
+    from (
+      select t."list_id", t."status_id" from ${ticket} t where t."workspace_id" = ${workspaceId} and t."list_id" is not null
+      union all
+      -- Tasks added to further lists count there too (Sprint 12).
+      select l."list_id", t."status_id" from "ticket_list_link" l join ${ticket} t on t."id" = l."ticket_id" where l."workspace_id" = ${workspaceId}
+    ) x join "status" s on s."id" = x."status_id"
+    where s."category" <> 'done'
+    group by x."list_id"`);
   return new Map(rows.map((r) => [r.list_id, Number(r.n)]));
 }

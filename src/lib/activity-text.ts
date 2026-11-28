@@ -27,6 +27,8 @@ export function describeTaskActivity(a: { type: string; payload: unknown }, t: P
     }
     case "list": return p.to ? t.activity.list(str(p.to)) : t.activity.listRemoved;
     case "assignees": return t.activity.assignees((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
+    case "merged": return t.activity.merged(((p.from as string[]) ?? []).join(", "));
+    case "lists": return t.activity.lists((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "labels": return t.activity.labels((p.added as string[]) ?? [], (p.removed as string[]) ?? []);
     case "subtask_added": return t.activity.subtask_added(str(p.title));
     case "subtask_done": return t.activity.subtask_done(str(p.title));

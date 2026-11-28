@@ -28,6 +28,7 @@ import deViews from "./de/views";
 import deFilters from "./de/filters";
 import deQuickAdd from "./de/quickAdd";
 import deList from "./de/list";
+import deBulk from "./de/bulk";
 import deTicket from "./de/ticket";
 import deBoard from "./de/board";
 import deView from "./de/view";
@@ -93,6 +94,7 @@ export const de = {
   filters: deFilters,
   quickAdd: deQuickAdd,
   list: deList,
+  bulk: deBulk,
   ticket: deTicket,
   board: deBoard,
   view: deView,

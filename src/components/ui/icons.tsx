@@ -119,6 +119,7 @@ export const SubtaskArrow = icon(CornerDownRight, "SubtaskArrow");
 export const IconEpic = icon(Diamond, "IconEpic");
 export const IconStory = icon(SquareStack, "IconStory");
 export const IconTask = icon(Square, "IconTask");
-export const IconSubtask = icon(LCheckSquare, "IconSubtask");
+// A subtask is an arrow, not a ticked box: next to the row checkbox a box read as a second checkbox (feedback 28.11.).
+export const IconSubtask = icon(CornerDownRight, "IconSubtask");
 /** Milestone (Sprint 11d), like ClickUp's milestone task type. */
 export const IconMilestone = icon(LMilestone, "IconMilestone");

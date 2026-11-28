@@ -157,6 +157,7 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         priority: input.priority ?? 0,
         assigneeId: input.assigneeId ?? null,
         extraAssigneeIds: input.extraAssigneeIds ?? [],
+        extraListIds: [],
         startDate: input.startDate ?? null,
         dueDate: input.dueDate ?? null,
         dueTime: null,

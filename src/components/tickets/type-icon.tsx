@@ -16,12 +16,14 @@ const COLOR = { epic: "text-status-review-ink", story: "text-status-done-ink", t
 
 /**
  * Ticket type symbol. `id` lets a surrounding button or card point at the text via
- * aria-describedby; `withLabel` shows the name next to the symbol.
+ * aria-describedby; `withLabel` shows the name next to the symbol. `quietTask`: a plain task shows no
+ * symbol (list rows, board cards) – its empty square looked like a second checkbox (feedback 28.11.).
  */
-export function TypeIcon({ type, id, withLabel, className }: { type: TicketType; id?: string; withLabel?: boolean; className?: string }) {
+export function TypeIcon({ type, id, withLabel, quietTask, className }: { type: TicketType; id?: string; withLabel?: boolean; quietTask?: boolean; className?: string }) {
   const t = useT(MESSAGES);
   const Icon = ICON[type];
   const name = t.list.types[type];
+  if (quietTask && type === "task" && !withLabel) return <span id={id} className="sr-only">{t.list.typeOf(name)}</span>;
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-1", COLOR[type], className)} title={withLabel ? undefined : name}>
       <Icon size={14} />

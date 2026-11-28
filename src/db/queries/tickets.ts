@@ -1,12 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { activity, label, membership, notification, project, status, subtask, taskList, ticket, ticketAssignee, ticketLabel, user } from "@/db/schema";
+import { activity, attachment, comment, label, membership, notification, project, status, subtask, taskList, ticket, ticketAssignee, ticketLabel, ticketListLink, user } from "@/db/schema";
 import { listInSpace } from "@/db/queries/lists";
 import type { Tx } from "@/db/queries/workspaces";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { keyBetween } from "@/lib/fractional";
-import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS } from "@/lib/limits";
 import type { FieldValues } from "@/lib/custom-fields";
 import { setTicketFieldValues } from "@/db/queries/custom-fields";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
@@ -26,6 +26,8 @@ export type TicketRow = {
   statusId: string;
   /** List inside the space (ADR 018); null = directly in the space. */
   listId: string | null;
+  /** Further lists of the space the task also shows in ("Hinzufügen zu", Sprint 12). */
+  extraListIds: string[];
   priority: number;
   assigneeId: string | null;
   /** Further people besides the main assignee, in the order they were added. */
@@ -67,6 +69,7 @@ export type TicketErrorCode =
   | "invalid_list"
   | "invalid_timing"
   | "same_space"
+  | "merge_too_much"
   | HierarchyProblem;
 
 export class TicketError extends Error {
@@ -118,6 +121,7 @@ function selectTickets(executor: Tx | typeof db) {
       priority: ticket.priority,
       assigneeId: ticket.assigneeId,
       extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
+      extraListIds: sql<string[]>`coalesce((select array_agg(tl."list_id" order by tl."created_at", tl."list_id") from "ticket_list_link" tl where tl."ticket_id" = "ticket"."id"), '{}')`,
       startAt: ticket.startAt,
       dueAt: ticket.dueAt,
       dueTime: ticket.dueTime,
@@ -156,6 +160,7 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     priority: r.priority,
     assigneeId: r.assigneeId,
     extraAssigneeIds: r.extraAssigneeIds,
+    extraListIds: r.extraListIds,
     startDate: timestampToDueDate(r.startAt),
     dueDate: timestampToDueDate(r.dueAt),
     dueTime: r.dueTime,
@@ -277,6 +282,8 @@ export async function moveTicketToProject(actor: Actor, ticketId: string, projec
         );
       };
 
+      // Further lists belong to the old space.
+      await tx.delete(ticketListLink).where(inArray(ticketListLink.ticketId, ids));
       // Timings stay inside a space: drop the links that would cross over.
       await tx.update(ticket).set({ timingAnchorId: null }).where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.timingAnchorId, ids)));
       await tx.update(ticket).set({ timingAnchorId: null }).where(inArray(ticket.id, ids));
@@ -299,6 +306,64 @@ export async function moveTicketToProject(actor: Actor, ticketId: string, projec
         await log(tx, actor, x.id, "space", { from: `${cur.key}-${x.number}`, to: `${target.key}-${number}` });
       }
       return (await loadTicket(tx, actor.workspaceId, cur.id))!;
+    }),
+  );
+}
+
+/**
+ * "Zusammenführen" (Sprint 12, like ClickUp's merge): the other tasks of the same space go into `targetId` –
+ * comments, files, checklist, activity, subtasks, tags, people, empty fields and lists move over, their
+ * descriptions are appended – and are then deleted. Refused when the result would break a limit.
+ */
+export async function mergeTickets(actor: Actor, targetId: string, sourceIds: string[]): Promise<TicketRow> {
+  const ids = [...new Set(sourceIds)].filter((id) => id !== targetId);
+  if (ids.length === 0) throw new TicketError("not_found");
+  return withHierarchyErrors(() =>
+    db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ id: ticket.id, projectId: ticket.projectId, number: ticket.number, title: ticket.title, description: ticket.description, parentId: ticket.parentId, assigneeId: ticket.assigneeId, listId: ticket.listId, key: project.key, owner: project.ownerUserId })
+        .from(ticket)
+        .innerJoin(project, eq(project.id, ticket.projectId))
+        .where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.id, [targetId, ...ids])))
+        .for("update", { of: ticket });
+      const target = rows.find((r) => r.id === targetId);
+      const sources = ids.map((id) => rows.find((r) => r.id === id));
+      if (!target || sources.some((s) => !s) || rows.some((r) => !ownerAllows(r.owner, actor.userId))) throw new TicketError("not_found");
+      const from = sources as NonNullable<(typeof sources)[number]>[];
+      // Same space only; a task is never merged into its own subtask (deleting the parent would take it along).
+      if (from.some((s) => s.projectId !== target.projectId)) throw new TicketError("same_space");
+      if (target.parentId && ids.includes(target.parentId)) throw new TicketError("invalid_parent");
+
+      const all = [targetId, ...ids];
+      const countOf = async (table: typeof subtask | typeof attachment) =>
+        Number((await tx.select({ n: sql<number>`count(*)` }).from(table).where(inArray(table.ticketId, all)))[0]?.n ?? 0);
+      const extras = await tx.select({ ticketId: ticketAssignee.ticketId, userId: ticketAssignee.userId }).from(ticketAssignee).where(inArray(ticketAssignee.ticketId, all));
+      const people = new Set([...from.map((s) => s.assigneeId), ...extras.map((e) => e.userId)].filter((u): u is string => Boolean(u) && u !== target.assigneeId));
+      const keyOf = (r: { key: string; number: number }) => `${r.key}-${r.number}`;
+      const description = [target.description ?? "", ...from.filter((s) => s.description).map((s) => `---\n**${keyOf(s)} ${s.title}**\n\n${s.description}`)].filter(Boolean).join("\n\n");
+      if ((await countOf(subtask)) > MAX_SUBTASKS || (await countOf(attachment)) > MAX_ATTACHMENTS_PER_TICKET || people.size > MAX_EXTRA_ASSIGNEES || description.length > MAX_DESCRIPTION) {
+        throw new TicketError("merge_too_much");
+      }
+
+      await tx.update(comment).set({ ticketId: targetId }).where(inArray(comment.ticketId, ids));
+      await tx.update(attachment).set({ ticketId: targetId }).where(inArray(attachment.ticketId, ids));
+      await tx.update(subtask).set({ ticketId: targetId }).where(inArray(subtask.ticketId, ids));
+      await tx.update(activity).set({ ticketId: targetId }).where(inArray(activity.ticketId, ids));
+      await tx.update(ticket).set({ parentId: targetId }).where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.parentId, ids)));
+      await tx.update(ticket).set({ timingAnchorId: targetId }).where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.timingAnchorId, ids)));
+      await tx.execute(sql`insert into "ticket_label" ("ticket_id", "label_id", "workspace_id")
+        select ${targetId}, "label_id", "workspace_id" from "ticket_label" where "ticket_id" in ${ids} on conflict do nothing`);
+      await tx.execute(sql`insert into "ticket_field_value" ("ticket_id", "field_id", "workspace_id", "value")
+        select distinct on ("field_id") ${targetId}, "field_id", "workspace_id", "value" from "ticket_field_value" where "ticket_id" in ${ids} on conflict do nothing`);
+      if (people.size) await tx.insert(ticketAssignee).values([...people].map((userId) => ({ ticketId: targetId, workspaceId: actor.workspaceId, userId }))).onConflictDoNothing();
+      // The other tasks' lists: the merged task shows there too.
+      const lists = new Set([...from.map((s) => s.listId), ...(await tx.select({ listId: ticketListLink.listId }).from(ticketListLink).where(inArray(ticketListLink.ticketId, ids))).map((l) => l.listId)].filter((l): l is string => Boolean(l) && l !== target.listId));
+      if (lists.size) await tx.insert(ticketListLink).values([...lists].map((listId) => ({ ticketId: targetId, listId, projectId: target.projectId, workspaceId: actor.workspaceId }))).onConflictDoNothing();
+      if (description !== (target.description ?? "")) await tx.update(ticket).set({ description }).where(eq(ticket.id, targetId));
+
+      await log(tx, actor, targetId, "merged", { from: from.map(keyOf) });
+      await tx.delete(ticket).where(and(eq(ticket.workspaceId, actor.workspaceId), inArray(ticket.id, ids)));
+      return (await loadTicket(tx, actor.workspaceId, targetId))!;
     }),
   );
 }
@@ -771,6 +836,25 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
         .update(ticket)
         .set({ listId: patch.listId })
         .where(and(eq(ticket.parentId, ticketId), eq(ticket.workspaceId, actor.workspaceId), eq(ticket.type, "subtask")));
+    }
+
+    // "Hinzufügen zu" (Sprint 12): further lists of the same space; the task's own list is never one of them.
+    const homeList = patch.listId !== undefined ? patch.listId : current.listId;
+    const links = await tx.select({ listId: ticketListLink.listId }).from(ticketListLink).where(eq(ticketListLink.ticketId, ticketId));
+    const have = links.map((l) => l.listId);
+    const want = patch.extraListIds !== undefined ? [...new Set(patch.extraListIds)].filter((id) => id !== homeList) : have.filter((id) => id !== homeList);
+    const added = want.filter((id) => !have.includes(id));
+    const removed = have.filter((id) => !want.includes(id));
+    if (added.length || removed.length) {
+      for (const id of added) if (!(await listInSpace(tx, actor.workspaceId, current.projectId, id))) throw new TicketError("invalid_list");
+      if (removed.length) await tx.delete(ticketListLink).where(and(eq(ticketListLink.ticketId, ticketId), inArray(ticketListLink.listId, removed)));
+      if (added.length) await tx.insert(ticketListLink).values(added.map((listId) => ({ ticketId, listId, projectId: current.projectId, workspaceId: actor.workspaceId })));
+      // Only what the person asked for is logged (moving the home list into a linked one just drops the link).
+      if (patch.extraListIds !== undefined) {
+        const names = await tx.select({ id: taskList.id, name: taskList.name }).from(taskList).where(and(eq(taskList.workspaceId, actor.workspaceId), inArray(taskList.id, [...added, ...removed])));
+        const nameOf = (id: string) => names.find((n) => n.id === id)?.name ?? "?";
+        await log(tx, actor, ticketId, "lists", { added: added.map(nameOf), removed: removed.map(nameOf) });
+      }
     }
 
     // Reordering is not logged – it is not a change of the ticket's content.
