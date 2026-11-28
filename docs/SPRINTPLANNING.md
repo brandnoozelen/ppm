@@ -265,12 +265,14 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 - „Hinzufügen zu“ und „Zusammenführen“ (F13, F17): werden gebraucht → Sprint 12
 
 ## Sprint 12 – Hinzufügen zu und Zusammenführen (geplant ab 28.11.2026)
-- [ ] „Hinzufügen zu“: eine Aufgabe zusätzlich in weiteren Listen (bleibt eine Aufgabe, wie ClickUp „Tasks in Multiple Lists“);
+- [x] „Hinzufügen zu“: eine Aufgabe zusätzlich in weiteren Listen (bleibt eine Aufgabe, wie ClickUp „Tasks in Multiple Lists“);
   im „…“-Menü und als Sammel-Aktion; Listenansicht und Zähler der Seitenleiste berücksichtigen die zusätzlichen Listen
-- [ ] „Zusammenführen“: mehrere Aufgaben in eine Ziel-Aufgabe – Kommentare, Dateien, Checkliste, Unteraufgaben, Tags,
+- [x] „Zusammenführen“: mehrere Aufgaben in eine Ziel-Aufgabe – Kommentare, Dateien, Checkliste, Unteraufgaben, Tags,
   Personen wandern mit, Beschreibungen werden angehängt, die übrigen Aufgaben werden gelöscht (Aktivität vermerkt es);
   im „…“-Menü und als Sammel-Aktion
 - ClickUp-Abgleich bleibt unverändert (nur ClickUp → PPM)
+- Umgesetzt 28.11.: Tabelle `ticket_list_link` (Migration 0042, nur Listen desselben Space), „Auch in“ im Aufgabenfenster, „…“ → „Zusammenführen …“, Sammel-Aktionen „Zu Liste hinzufügen“ und „Zusammenführen“; Grenzen (Checkliste, Dateien, Personen, Beschreibung) werden vor dem Zusammenführen geprüft
+- [x] Typ-Symbol „Aufgabe“ (leeres Quadrat) sah in der Liste wie ein zweites Kästchen aus: in Liste/Board kein Symbol für normale Aufgaben, Unteraufgabe als Pfeil ↳
 
 ### Offen bei Len
 - 78 Aufgaben „Ramadan AK 2027“ (Space Adventskalender 2026, A2-3394 … A2-3468, A2-3520, A2-3532, A2-3533): in PPM vorhanden,

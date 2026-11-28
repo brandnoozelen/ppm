@@ -232,7 +232,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                             aria-describedby={`type-${t.id}`}
                           >
                             {/* The button's name is key + title; the type is its description (aria-describedby). */}
-                            <TypeIcon type={t.type} id={`type-${t.id}`} />
+                            <TypeIcon type={t.type} id={`type-${t.id}`} quietTask />
                             <span className={cn("truncate", done ? "text-muted line-through" : isOpen ? "font-semibold" : "font-medium")}>{t.title}</span>
                           </button>
                           {pending ? null : (

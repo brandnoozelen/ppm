@@ -493,6 +493,29 @@ export const ticketLabel = pgTable(
  * Further people on a ticket besides ticket.assignee_id (ADR 009). Never the main assignee
  * itself (the queries keep that apart); at most MAX_EXTRA_ASSIGNEES per ticket (trigger, 0020).
  */
+/**
+ * "Hinzufügen zu" (Sprint 12, like ClickUp's tasks in multiple lists): a task shows in further lists of
+ * its space besides its own (ticket.list_id). Same space by the composite keys; gone with the task or list.
+ */
+export const ticketListLink = pgTable(
+  "ticket_list_link",
+  {
+    ticketId: uuid().notNull(),
+    listId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.listId] }),
+    foreignKey({ columns: [t.ticketId, t.projectId], foreignColumns: [ticket.id, ticket.projectId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.listId, t.projectId], foreignColumns: [taskList.id, taskList.projectId] }).onDelete("cascade"),
+    index().on(t.listId),
+  ],
+);
+
 export const ticketAssignee = pgTable(
   "ticket_assignee",
   {

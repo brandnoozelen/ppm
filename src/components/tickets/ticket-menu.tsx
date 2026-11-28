@@ -31,7 +31,9 @@ export function TicketMenu({ ticket, ticketKey, onOpenKey, onClose }: { ticket: 
   const qc = useQueryClient();
   const toast = useToast();
   const router = useRouter();
-  const [mode, setMode] = useState<"move" | "delete" | null>(null);
+  const [mode, setMode] = useState<"move" | "delete" | "merge" | null>(null);
+  const [mergeIds, setMergeIds] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<MoveTarget[] | null>(null);
   const [spaceId, setSpaceId] = useState("");
@@ -98,6 +100,28 @@ export function TicketMenu({ ticket, ticketKey, onOpenKey, onClose }: { ticket: 
     }
   };
 
+  // "Zusammenführen" (Sprint 12): other tasks of this space go into this one.
+  const candidates = (qc.getQueryData<TicketRow[]>(key) ?? [])
+    .filter((x) => x.id !== ticket.id && !x.id.startsWith("temp-") && x.id !== ticket.parentId)
+    .filter((x) => !query.trim() || `${project.key}-${x.number} ${x.title}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 50);
+  const merge = async () => {
+    setBusy(true);
+    try {
+      const row = await send<TicketRow>("POST", url, { action: "merge", targetId: ticket.id, ticketIds: mergeIds });
+      qc.setQueryData<TicketRow[]>(key, (list) => list?.filter((x) => !mergeIds.includes(x.id)).map((x) => (x.id === row.id ? row : x)));
+      void qc.invalidateQueries({ queryKey: ["parts", ticket.id] });
+      toast({ message: t.detail.mergedInto(mergeIds.length, ticketKey), tone: "success" });
+      setMode(null);
+      setMergeIds([]);
+      router.refresh();
+    } catch (e) {
+      failed(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const target = targets?.find((p) => p.id === spaceId);
   return (
     <>
@@ -109,6 +133,7 @@ export function TicketMenu({ ticket, ticketKey, onOpenKey, onClose }: { ticket: 
         items={[
           { label: t.detail.duplicate, onSelect: () => void duplicate() },
           { label: t.detail.moveToSpace, onSelect: openMove },
+          { label: t.detail.mergeInto, onSelect: () => setMode("merge") },
           { label: t.detail.delete, onSelect: () => setMode("delete"), danger: true },
         ]}
       />
@@ -154,6 +179,39 @@ export function TicketMenu({ ticket, ticketKey, onOpenKey, onClose }: { ticket: 
             <Button type="submit" variant="primary" disabled={!target || busy}>{t.detail.move}</Button>
           </div>
         </form>
+      </Dialog>
+      <Dialog open={mode === "merge"} onClose={() => setMode(null)} title={t.detail.mergeTitle(ticketKey)}>
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-muted">{t.detail.mergeHint}</p>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label={t.detail.mergeSearch}
+            placeholder={t.detail.mergeSearch}
+            className={field}
+          />
+          <ul aria-label={t.detail.mergeCandidates} className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+            {candidates.map((x) => (
+              <li key={x.id}>
+                <label className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-badge)] px-1 py-1 text-sm hover:bg-hover">
+                  <input
+                    type="checkbox"
+                    checked={mergeIds.includes(x.id)}
+                    onChange={(e) => setMergeIds((ids) => (e.target.checked ? [...ids, x.id] : ids.filter((id) => id !== x.id)))}
+                    className="size-4 accent-[var(--accent)]"
+                  />
+                  <span className="font-mono text-xs text-muted">{project.key}-{x.number}</span>
+                  <span className="truncate">{x.title}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMode(null)}>{t.detail.cancel}</Button>
+            <Button variant="primary" disabled={mergeIds.length === 0 || busy} onClick={() => void merge()}>{t.detail.merge(mergeIds.length)}</Button>
+          </div>
+        </div>
       </Dialog>
       <Dialog open={mode === "delete"} onClose={() => setMode(null)} title={t.detail.deleteTitle(ticketKey)}>
         <p className="text-sm">{t.detail.deleteHint}</p>

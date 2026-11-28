@@ -185,7 +185,7 @@ async function handle(method: string, request: Request, path: string[]): Promise
       const info = local ? await listInfo(ctx, local) : null;
       if (!info) return notFound("List");
       const tc = await taskContext(ctx);
-      const sample = await taskJson(ctx, tc, { id: "", projectId: info.projectId, number: 0, type: "task", parentId: null, title: "", description: null, statusId: "", listId: info.id, priority: 0, assigneeId: null, extraAssigneeIds: [], startDate: null, dueDate: null, dueTime: null, sort: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), completedAt: null, labelIds: [], subtaskTotal: 0, subtaskDone: 0, commentCount: 0, attachmentCount: 0, fields: {}, timingAnchorId: null, timingRule: null, timingFollowers: 0 });
+      const sample = await taskJson(ctx, tc, { id: "", projectId: info.projectId, number: 0, type: "task", parentId: null, title: "", description: null, statusId: "", listId: info.id, priority: 0, assigneeId: null, extraAssigneeIds: [], extraListIds: [], startDate: null, dueDate: null, dueTime: null, sort: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), completedAt: null, labelIds: [], subtaskTotal: 0, subtaskDone: 0, commentCount: 0, attachmentCount: 0, fields: {}, timingAnchorId: null, timingRule: null, timingFollowers: 0 });
       return ok({ fields: sample.custom_fields });
     }
     case "GET list/:id/task": {

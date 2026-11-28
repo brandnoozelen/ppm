@@ -249,7 +249,7 @@ function CardBody({ ticket, today, lifted }: { ticket: TicketRow; today: string;
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border border-border-subtle bg-content p-3 text-sm shadow-sm hover:border-border", lifted && "rotate-1 shadow-float", pending && "opacity-60")}>
       <div className="flex items-center gap-2">
-        <TypeIcon type={ticket.type} id={lifted ? undefined : `card-type-${ticket.id}`} />
+        <TypeIcon type={ticket.type} id={lifted ? undefined : `card-type-${ticket.id}`} quietTask />
         <span className="font-mono text-xs text-muted">{key}</span>
         <TicketMeta className="ml-auto" subtaskDone={ticket.subtaskDone} subtaskTotal={ticket.subtaskTotal} commentCount={ticket.commentCount} attachmentCount={ticket.attachmentCount} />
       </div>

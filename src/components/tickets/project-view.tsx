@@ -157,7 +157,8 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   // it the whole space. New tasks go into the list on screen.
   const currentList = info.lists.find((l) => l.id === params.get("list")) ?? null;
   const currentFolder = currentList?.folderId ? (info.spaceFolders.find((f) => f.id === currentList.folderId) ?? null) : null;
-  const tickets = useMemo(() => (currentList ? allTickets.filter((x) => x.listId === currentList.id) : allTickets), [allTickets, currentList]);
+  // A list shows its own tasks and those added to it ("Hinzufügen zu", Sprint 12).
+  const tickets = useMemo(() => (currentList ? allTickets.filter((x) => x.listId === currentList.id || x.extraListIds.includes(currentList.id)) : allTickets), [allTickets, currentList]);
   const newListId = currentList?.id ?? null;
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
@@ -180,7 +181,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const openTickets = allTickets.filter((x) => !doneStatusIds.has(x.statusId));
   const spaceOpenCount = openTickets.length;
   // Per list as well (sidebar counts, ADR 018) – a string, so the effect runs only on real changes.
-  const listCounts = info.lists.map((l) => `${l.id}:${openTickets.filter((x) => x.listId === l.id).length}`).join(",");
+  const listCounts = info.lists.map((l) => `${l.id}:${openTickets.filter((x) => x.listId === l.id || x.extraListIds.includes(l.id)).length}`).join(",");
   useEffect(() => announceOpenCount({ projectId: project.id, openCount: spaceOpenCount, lists: listCounts }), [project.id, spaceOpenCount, listCounts]);
   const openCount = tickets.filter((x) => !doneStatusIds.has(x.statusId)).length;
   const filtered = useMemo(

@@ -1,7 +1,7 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createTicket, deleteTicket, getTicket, TicketError, updateTicket, type TicketRow } from "@/db/queries/tickets";
+import { createTicket, deleteTicket, getTicket, mergeTickets, TicketError, updateTicket, type TicketRow } from "@/db/queries/tickets";
 import { json, jsonError } from "@/lib/api";
 import { getT } from "@/lib/i18n/server";
 import { bulkPatchSchema, createTicketSchema, ticketPatchSchema } from "@/lib/validation/ticket";
@@ -56,9 +56,13 @@ export async function handleBulk(ctx: Ctx, body: unknown) {
   if (!patch.success) return jsonError(400, "invalid_input", t.validation(patch.error.issues[0]?.message ?? t.common.invalidInput));
   try {
     const rows: TicketRow[] = [];
-    const { addLabelId, removeLabelId, ...rest } = patch.data;
+    const { addLabelId, removeLabelId, addListId, ...rest } = patch.data;
     for (const id of new Set(input.data.ticketIds)) {
-      if (addLabelId || removeLabelId) {
+      if (addListId) {
+        const current = await getTicket(ctx.workspace.id, id);
+        if (!current) throw new TicketError("not_found");
+        rows.push(await updateTicket(actor(ctx), id, { extraListIds: [...new Set([...current.extraListIds, addListId])] }));
+      } else if (addLabelId || removeLabelId) {
         // One tag more or less; each task keeps its other tags.
         const current = await getTicket(ctx.workspace.id, id);
         if (!current) throw new TicketError("not_found");
@@ -117,12 +121,27 @@ export async function handleBulkDuplicate(ctx: Ctx, body: unknown) {
         ...(src.description ? { description: src.description } : {}),
         ...(src.dueDate && src.dueTime ? { dueTime: src.dueTime } : {}),
         ...(src.labelIds.length ? { labelIds: src.labelIds } : {}),
+        ...(src.extraListIds.length ? { extraListIds: src.extraListIds } : {}),
         ...(Object.keys(src.fields).length ? { fields: src.fields } : {}),
       };
       rows.push(Object.keys(rest).length ? await updateTicket(actor(ctx), copy.id, rest) : copy);
     }
     revalidatePath(`/${ctx.workspace.slug}`, "layout");
     return json(rows);
+  } catch (e) {
+    return ticketError(e);
+  }
+}
+
+/** "Zusammenführen" (Sprint 12): the selected tasks go into `targetId` and are deleted. */
+export async function handleBulkMerge(ctx: Ctx, body: unknown) {
+  const t = await getT();
+  const input = z.object({ targetId: z.uuid(), ticketIds: z.array(z.uuid()).min(1).max(MAX_BULK) }).safeParse(body);
+  if (!input.success) return jsonError(400, "invalid_input", t.common.invalidInput);
+  try {
+    const row = await mergeTickets(actor(ctx), input.data.targetId, input.data.ticketIds);
+    revalidatePath(`/${ctx.workspace.slug}`, "layout");
+    return json(row);
   } catch (e) {
     return ticketError(e);
   }

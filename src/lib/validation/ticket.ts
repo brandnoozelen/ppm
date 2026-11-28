@@ -69,6 +69,8 @@ export const ticketPatchSchema = z
     parentId: z.uuid().nullable(),
     /** List in the same space (ADR 018); null = directly in the space. */
     listId: z.uuid().nullable(),
+    /** Further lists of the space the task also shows in ("Hinzufügen zu", Sprint 12). */
+    extraListIds: z.array(z.uuid()).max(50),
     /** Custom field values (ADR 017): field id → value, null clears; checked per type on the server. */
     fields: fieldValuesSchema,
     /** Timing (ADR 022): key date task in the same space (null = none) and the rule in words. */
@@ -100,6 +102,8 @@ export const bulkPatchSchema = z
     /** Add or remove one tag, the other tags of each task stay. */
     addLabelId: z.uuid(),
     removeLabelId: z.uuid(),
+    /** "Hinzufügen zu": one more list of the space (Sprint 12). */
+    addListId: z.uuid(),
   })
   .partial()
   .refine((p) => Object.keys(p).length === 1, "Genau ein Feld pro Sammel-Aktion.");

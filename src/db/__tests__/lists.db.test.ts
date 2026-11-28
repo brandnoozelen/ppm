@@ -8,7 +8,8 @@ vi.mock("server-only", () => ({}));
 const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
-const { createTicket, getTicket, moveTicketToProject, updateTicket, TicketError } = await import("@/db/queries/tickets");
+const { createTicket, getTicket, mergeTickets, moveTicketToProject, updateTicket, TicketError } = await import("@/db/queries/tickets");
+const parts = await import("@/db/queries/ticket-parts");
 const lists = await import("@/db/queries/lists");
 const { MAX_LISTS_PER_SPACE } = await import("@/lib/limits");
 
@@ -145,6 +146,47 @@ describe("folders and lists", () => {
     expect((await updateTicket(a.actor, task.id, { dueDate: "2026-12-02" })).dueTime).toBe("14:30");
     expect((await updateTicket(a.actor, task.id, { dueDate: null })).dueTime).toBeNull();
     expect((await updateTicket(a.actor, task.id, { dueTime: "09:00" })).dueTime).toBeNull();
+  });
+
+  it("a task in further lists of its space (Hinzufügen zu): counted there, never in another space", async () => {
+    const l1 = await lists.createTaskList(a.ws, { projectId: a.p1, folderId: null, name: "Eins" });
+    const l2 = await lists.createTaskList(a.ws, { projectId: a.p1, folderId: null, name: "Zwei" });
+    const fremd = await lists.createTaskList(a.ws, { projectId: a.p2, folderId: null, name: "Fremd" });
+    const task = await createTicket(a.actor, { projectId: a.p1, title: "Überall", listId: l1.id });
+    expect((await updateTicket(a.actor, task.id, { extraListIds: [l2.id, l1.id] })).extraListIds).toEqual([l2.id]);
+    expect((await lists.openCountsByList(a.ws)).get(l2.id)).toBeGreaterThanOrEqual(1);
+    expect(await code(updateTicket(a.actor, task.id, { extraListIds: [fremd.id] }))).toBe("invalid_list");
+    // Moving the task into the linked list drops the link.
+    expect((await updateTicket(a.actor, task.id, { listId: l2.id })).extraListIds).toEqual([]);
+  });
+
+  it("merging moves comments, checklist, subtasks, tags and lists into the target and deletes the others", async () => {
+    const l = await lists.createTaskList(a.ws, { projectId: a.p1, folderId: null, name: "Merge" });
+    const target = await createTicket(a.actor, { projectId: a.p1, title: "Ziel" });
+    const other = await createTicket(a.actor, { projectId: a.p1, title: "Quelle", listId: l.id });
+    await updateTicket(a.actor, other.id, { description: "Text der Quelle" });
+    await parts.createComment(a.actor, other.id, "Kommentar der Quelle");
+    await parts.createSubtask(a.actor, other.id, "Punkt der Quelle");
+    const child = await createTicket(a.actor, { projectId: a.p1, title: "Kind", type: "subtask", parentId: other.id });
+
+    const merged = await mergeTickets(a.actor, target.id, [other.id]);
+    expect(merged.description).toContain("Text der Quelle");
+    expect(merged.extraListIds).toEqual([l.id]);
+    expect(await getTicket(a.ws, other.id)).toBeNull();
+    expect((await getTicket(a.ws, child.id))!.parentId).toBe(target.id);
+    expect((await parts.listComments(a.ws, target.id)).map((c) => c.body)).toEqual(["Kommentar der Quelle"]);
+    expect((await parts.listSubtasks(a.ws, target.id)).map((s) => s.title)).toEqual(["Punkt der Quelle"]);
+    const [entry] = await db.select().from(schema.activity).where(and(eq(schema.activity.ticketId, target.id), eq(schema.activity.type, "merged")));
+    expect(entry?.payload).toMatchObject({ from: [`BOX-${other.number}`] });
+
+    const elsewhere = await createTicket(a.actor, { projectId: a.p2, title: "Anderer Space" });
+    expect(await code(mergeTickets(a.actor, target.id, [elsewhere.id]))).toBe("same_space");
+    expect(await code(mergeTickets(b.actor, target.id, [elsewhere.id]))).toBe("not_found");
+    // Too many checklist items together: refused, nothing moved.
+    const full = await createTicket(a.actor, { projectId: a.p1, title: "Voll" });
+    for (let i = 0; i < 5; i++) await parts.createSubtask(a.actor, full.id, `P${i}`);
+    expect(await code(mergeTickets(a.actor, full.id, [target.id]))).toBe("merge_too_much");
+    expect(await getTicket(a.ws, target.id)).not.toBeNull();
   });
 
   it("at most MAX_LISTS_PER_SPACE lists per space", async () => {

@@ -26,6 +26,9 @@ export default {
   attachment_removed: (f: string) => `hat ${f} entfernt`,
   labels: (added: string[], removed: string[]) =>
     [added.length ? `Tags hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+  lists: (added: string[], removed: string[]) =>
+    [added.length ? `auch in Liste: ${added.join(", ")}` : "", removed.length ? `nicht mehr in: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+  merged: (keys: string) => `hat ${keys} in diese Aufgabe zusammengeführt`,
   type: (from: string, to: string) => `hat den Typ von ${from} auf ${to} geändert`,
   parent: (to: string) => `hat die Aufgabe ${to} untergeordnet`,
   parentRemoved: "hat die übergeordnete Aufgabe entfernt",

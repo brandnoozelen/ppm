@@ -1,0 +1,25 @@
+// Bulk bar strings (Sprint 11b/12) – apart from ./list.ts, which the space page loads at once; the bar
+// itself loads only when something is selected.
+export default {
+  bulkRegion: "Sammel-Aktionen",
+  bulkDeleted: (n: number) => (n === 1 ? "1 Aufgabe gelöscht." : `${n} Aufgaben gelöscht.`),
+  bulkDuplicated: (n: number) => (n === 1 ? "1 Aufgabe dupliziert." : `${n} Aufgaben dupliziert.`),
+  bulkDeleteConfirm: (n: number) => (n === 1 ? "1 Aufgabe samt Unteraufgaben löschen?" : `${n} Aufgaben samt Unteraufgaben löschen?`),
+  bulkDelete: "Löschen",
+  bulkDuplicate: "Duplizieren",
+  bulkDates: "Datum",
+  bulkStartLabel: "Start am",
+  bulkDueLabel: "Fällig am",
+  bulkDueClear: "Fälligkeit entfernen",
+  bulkAddLabel: "Tag hinzufügen",
+  bulkRemoveLabel: "Tag entfernen",
+  bulkAddToList: "Zu Liste hinzufügen",
+  bulkMerge: "Zusammenführen",
+  bulkMergeTarget: "In welche Aufgabe? Die anderen gehen darin auf und werden gelöscht.",
+  bulkMerged: (n: number) => (n === 1 ? "1 Aufgabe zusammengeführt." : `${n} Aufgaben zusammengeführt.`),
+  bulkMove: "In Liste verschieben",
+  bulkField: "Feld",
+  bulkFieldChoose: "Feld wählen",
+  bulkFieldValue: (field: string) => `Neuer Wert für ${field}`,
+  bulkDone: (n: number) => (n === 1 ? "1 Aufgabe geändert." : `${n} Aufgaben geändert.`),
+} as const;
