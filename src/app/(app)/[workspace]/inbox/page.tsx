@@ -20,7 +20,7 @@ export default async function InboxPage({ params }: Props) {
     <div className="mx-auto flex max-w-5xl flex-col gap-2 p-4 md:p-6">
       <header className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-xl font-semibold">{t.inbox.title}</h1>
-        <span className="text-[13px] text-muted">{t.inbox.unread(unread)}</span>
+        <span className="text-[13px] text-muted">{t.inboxTools.unread(unread)}</span>
       </header>
       <InboxList workspaceId={ctx.workspace.id} slug={slug} items={items} now={now.toISOString()} timeZone={prefs.timezone} />
     </div>

@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
-import { ExtraAssigneeStack } from "./people-parts";
+import { ExtraAssigneeStack } from "./people-stack";
 import type { ListColumn } from "./list-columns";
 import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
@@ -285,7 +285,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               case "status":
                                 return <td key={c.id} className={cell}><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td>;
                               case "assignee":
-                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} /></span></td>;
+                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} onRemove={(id) => onPatch(t.id, { extraAssigneeIds: t.extraAssigneeIds.filter((x) => x !== id) })} /></span></td>;
                               case "due":
                                 return <td key={c.id} className={cell}><DueDateInput value={t.dueDate} time={t.dueTime} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td>;
                               case "priority":

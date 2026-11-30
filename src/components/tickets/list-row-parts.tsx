@@ -4,7 +4,7 @@ import type { TicketRow } from "@/db/queries/tickets";
 import { ChevronDown, ChevronRight, Grip, Pencil, Plus } from "@/components/ui/icons";
 import { useT } from "@/lib/i18n/client";
 import { useProjectInfo } from "./context";
-import { ExtraAssigneeStack } from "./people-parts";
+import { ExtraAssigneeStack } from "./people-stack";
 import { DueValue, PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
 import deList from "@/lib/i18n/de/list";
 

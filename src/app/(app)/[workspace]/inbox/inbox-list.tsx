@@ -228,7 +228,7 @@ export function InboxList({ workspaceId, slug, items: initial, now: nowIso, time
       <div id="inbox-panel" role="tabpanel" aria-labelledby={`inbox-tab-${tab}`} className="flex flex-col gap-5">
         {groups.length === 0 ? (
           <p className="rounded-[var(--radius-card)] border border-dashed border-border p-8 text-center text-[13px] text-muted">
-            {filtered ? t.inboxTools.noMatch : items.length === 0 && tab === "primary" ? t.inbox.empty : t.inboxTools.emptyTab[tab]}
+            {filtered ? t.inboxTools.noMatch : items.length === 0 && tab === "primary" ? t.inboxTools.empty : t.inboxTools.emptyTab[tab]}
           </p>
         ) : (
           sections.map(({ s, rows }) => (

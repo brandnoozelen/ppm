@@ -1,6 +1,8 @@
 // Inbox filters and actions (Sprint 11e) – apart from ./inbox.ts, which every page loads for the
 // sidebar badge, so these strings stay out of the other pages' JS.
 export default {
+  unread: (n: number) => (n === 1 ? "1 ungelesen" : `${n} ungelesen`),
+  empty: "Keine Benachrichtigungen. Hier landen Zuweisungen, Erwähnungen und Statuswechsel an deinen Aufgaben.",
   filters: "Filter",
   onlyUnread: "Nur ungelesene",
   typeLabel: "Art",

@@ -2,6 +2,7 @@
 
 import { Avatar } from "@/components/ui/avatar";
 import { Dropdown } from "@/components/ui/dropdown";
+import { Close } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useProjectInfo } from "./context";
@@ -66,7 +67,7 @@ export function AssigneePicker({ value, onChange, ticketLabel, compact }: { valu
   const ordered = [...members].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0));
   return (
     // data-assignee-picker: target of the "A" shortcut in the ticket detail (not the localized label).
-    <span data-assignee-picker className="contents">
+    <span data-assignee-picker className="group/rm relative inline-flex min-w-0">
     <Dropdown
       trigger={<PersonValue person={current} compact={compact} />}
       triggerLabel={t.ticket.assigneeOf(ticketLabel, current?.name ?? t.list.unassigned)}
@@ -80,7 +81,17 @@ export function AssigneePicker({ value, onChange, ticketLabel, compact }: { valu
         { label: t.list.unassigned, icon: <Avatar user={null} size="sm" />, onSelect: () => value !== null && onChange(null) },
       ]}
     />
+    {current ? <RemoveX label={`${ticketLabel}: ${t.ticket.removePerson(current.name)}`} onClick={() => onChange(null)} /> : null}
     </span>
+  );
+}
+
+/** Small cross on an avatar like ClickUp: shows on hover of the surrounding `group/rm` (keyboard: the menu's "Nicht zugewiesen"). */
+export function RemoveX({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" tabIndex={-1} aria-label={label} title={label} onClick={onClick} className="absolute -top-1 -left-1 z-10 hidden size-4 items-center justify-center rounded-full bg-muted text-content group-hover/rm:flex hover:bg-text">
+      <Close size={10} strokeWidth={3} />
+    </button>
   );
 }
 

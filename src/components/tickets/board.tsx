@@ -30,7 +30,7 @@ import { useProjectInfo } from "./context";
 import { DueValue, PriorityValue, StatusLabel } from "./ticket-ui";
 import { TicketMeta } from "./ticket-meta";
 import { TypeIcon } from "./type-icon";
-import { ExtraAssigneeStack } from "./people-parts";
+import { ExtraAssigneeStack } from "./people-stack";
 import deBoard from "@/lib/i18n/de/board";
 import deList from "@/lib/i18n/de/list";
 
