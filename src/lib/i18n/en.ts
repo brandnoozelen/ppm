@@ -1815,7 +1815,7 @@ export const en: Messages = {
     emailText: "for assignments, mentions, comments and due dates",
     emailModes: {
       instant: ["Instantly", "A few minutes later – only what you haven't read in PPM by then. Several things come in one mail."],
-      daily: ["Once a day", "A summary at 7 a.m. (only when there is something)."],
+      daily: ["Once a day", "A summary at 7 a.m.: tasks due today and overdue plus the news (only when there is something)."],
       off: ["No e-mails", "You see everything in the inbox."],
     },
     quiet: "Quiet time",

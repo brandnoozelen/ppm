@@ -35,7 +35,7 @@ export default {
   emailText: "bei Zuweisungen, Erwähnungen, Kommentaren und Fälligkeiten",
   emailModes: {
     instant: ["Sofort", "Wenige Minuten danach – nur, was du bis dahin nicht in PPM gelesen hast. Mehreres kommt in einer Mail."],
-    daily: ["Einmal täglich", "Morgens um 7 Uhr eine Zusammenfassung (nur wenn es etwas gibt)."],
+    daily: ["Einmal täglich", "Morgens um 7 Uhr eine Zusammenfassung: heute fällige und überfällige Aufgaben und die Neuigkeiten (nur wenn es etwas gibt)."],
     off: ["Keine E-Mails", "Du siehst alles in der Inbox."],
   },
   quiet: "Ruhezeit",
