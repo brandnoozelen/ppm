@@ -116,13 +116,28 @@ describe("daily digest", () => {
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     await createTicket({ userId: cleo, workspaceId: ids.ws }, { projectId, title: "morgen fällig", assigneeId: cleo, dueDate: tomorrow.toISOString().slice(0, 10) });
     await setNotificationPrefs(ids.ws, cleo, { ...DEFAULT_NOTIFICATION_PREFS, email: "off" });
+    // Anna has read all her news but has an overdue task and one due today (like ClickUp's Daily Summary).
+    const past = new Date(`${berlinToday}T00:00:00Z`);
+    past.setUTCDate(past.getUTCDate() - 3);
+    await createTicket(asAnna(), { projectId, title: "längst fällig", assigneeId: cleo, dueDate: past.toISOString().slice(0, 10) }).then((t) =>
+      db.insert(schema.ticketAssignee).values({ ticketId: t.id, workspaceId: ids.ws, userId: anna }),
+    );
+    await createTicket(asAnna(), { projectId, title: "heute fällig", assigneeId: anna, dueDate: berlinToday });
+    await createTicket(asAnna(), { projectId, title: "erledigt", assigneeId: anna, dueDate: berlinToday, statusId: statuses.find((s) => s.category === "done")!.id });
+    await markRead(ids.ws, anna);
 
     sent.length = 0;
     const first = await runDailyDigest(now, { force: true });
     expect(first.reminders).toBeGreaterThanOrEqual(1);
     const recipients = sent.filter((m) => m.to.endsWith(`@${run}.de`)).map((m) => m.to.split("@")[0]).sort();
-    expect(recipients).toEqual([`${run}-ben`]); // Anna read hers, Cleo opted out
+    expect(recipients).toEqual([`${run}-anna`, `${run}-ben`]); // Cleo opted out
     expect(sent.find((m) => m.to.startsWith(`${run}-ben`))!.text).toContain("hat dir PRJ-2 „für Ben“ zugewiesen");
+    const forAnna = sent.find((m) => m.to.startsWith(`${run}-anna`))!;
+    expect(forAnna.subject).toBe("Tageszusammenfassung | N");
+    expect(forAnna.text).toContain("Heute fällig: 1 · Morgen: 0 · Überfällig: 1");
+    expect(forAnna.text).toContain("längst fällig");
+    expect(forAnna.text).not.toContain("erledigt");
+    expect(forAnna.text).not.toContain("Neuigkeiten");
 
     const cleoNotes = await listNotifications(ids.ws, cleo);
     expect(cleoNotes.filter((n) => n.type === "due_tomorrow")).toHaveLength(1);
@@ -132,7 +147,7 @@ describe("daily digest", () => {
     expect(sent.filter((m) => m.to.endsWith(`@${run}.de`))).toEqual([]);
     const again = await db.select().from(schema.notification).where(and(eq(schema.notification.userId, cleo), eq(schema.notification.type, "due_tomorrow")));
     expect(again).toHaveLength(1);
-  });
+  }, 60_000); // runs over every workspace in the test database
 });
 
 describe("instant e-mails (ADR 015)", () => {

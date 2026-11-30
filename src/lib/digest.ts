@@ -1,13 +1,15 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db/client";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/mail";
 import { describeNotification } from "@/lib/notification-text";
 import { INSTANT_MAIL_DELAY_MIN, isQuiet } from "@/lib/notification-prefs";
+import { SUMMARY_SECTION_MAX, hasContent, summaryHtml, summarySubject, summaryText, type DailySummary, type SummaryTask } from "@/lib/daily-summary";
 
-// Daily e-mail digest (KONZEPT §2.8): one mail per person and workspace with what happened in the
-// last 24 hours, plus "due tomorrow" reminders. No per-event mail flood. People who chose "instant"
+// Daily e-mail digest (KONZEPT §2.8): one mail per person and workspace in the layout of ClickUp's
+// Daily Summary (src/lib/daily-summary.ts) – tasks due today and overdue, then what happened in the
+// last 24 hours; plus "due tomorrow" reminders. No per-event mail flood. People who chose "instant"
 // get runInstantMails() instead (ADR 015). Idempotent per day:
 // each recipient is claimed atomically (last_digest_on = today) before the mail goes out.
 
@@ -115,7 +117,8 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
       )
     returning id`);
 
-  // 2) Recipients with unread news from the last 24 h who did not get today's digest yet.
+  // 2) Recipients who did not get today's summary yet and have unread news from the last 24 h or
+  //    open tasks due today or overdue (like ClickUp's Daily Summary).
   const candidates = await db.execute<Candidate>(sql`
     select distinct m.user_id, m.workspace_id, u.email, u.name, w.name as ws_name, w.slug as ws_slug
     from membership m
@@ -125,17 +128,20 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
     where m.status = 'active'
       and coalesce(up.email_notifications, 'daily') = 'daily'
       and up.last_digest_on is distinct from ${today}
-      and exists (
-        select 1 from notification n
-        where n.user_id = m.user_id and n.workspace_id = m.workspace_id and n.read_at is null
-          and n.created_at > now() - interval '24 hours'
+      and (
+        exists (
+          select 1 from notification n
+          where n.user_id = m.user_id and n.workspace_id = m.workspace_id and n.read_at is null
+            and n.created_at > now() - interval '24 hours'
+        )
+        or exists (${myOpenTasks(sql`m.user_id`, sql`m.workspace_id`)} and (t.due_at at time zone 'UTC')::date <= ${today}::date)
       )`);
 
   let sent = 0;
   for (const c of candidates) {
     // One failing recipient (e.g. account deleted during the run) must not stop the others.
     try {
-      sent += await sendDigestTo(c, today);
+      sent += await sendDigestTo(c, today, tomorrowIso);
     } catch (e) {
       console.error("digest: recipient skipped", e instanceof Error ? e.message : e);
     }
@@ -146,7 +152,68 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
 
 type Candidate = { user_id: string; workspace_id: string; email: string; name: string; ws_name: string; ws_slug: string };
 
-async function sendDigestTo(c: Candidate, today: string): Promise<number> {
+/**
+ * Open tasks of a person (main or further assignee) in a visible, not archived space – the start of
+ * a `select … from ticket t … where …` the caller narrows by due day. Personal spaces of others
+ * stay out (ADR 023).
+ */
+function myOpenTasks(userId: SQL, workspaceId: SQL) {
+  return sql`
+    select t.id from ticket t
+    join status s on s.id = t.status_id and s.category <> 'done'
+    join project p on p.id = t.project_id and p.archived_at is null and (p.owner_user_id is null or p.owner_user_id = ${userId})
+    where t.workspace_id = ${workspaceId} and t.due_at is not null
+      and (t.assignee_id = ${userId} or exists (select 1 from ticket_assignee ta where ta.ticket_id = t.id and ta.user_id = ${userId}))`;
+}
+
+type DueRow = {
+  number: number; title: string; key: string; due: string; due_time: string | null; status: string; color: string;
+  space: string; folder: string | null; list: string | null; people: Array<{ id: string; name: string }> | null; total: string;
+};
+
+/** Tasks due today or overdue (up to SUMMARY_SECTION_MAX each) plus the counts for the header. */
+async function dueTasks(c: Candidate, today: string, tomorrow: string) {
+  const [counts] = await db.execute<{ today: string; tomorrow: string; overdue: string }>(sql`
+    select count(*) filter (where d = ${today}::date) as today, count(*) filter (where d = ${tomorrow}::date) as tomorrow,
+      count(*) filter (where d < ${today}::date) as overdue
+    from (select (t2.due_at at time zone 'UTC')::date as d from ticket t2 where t2.id in (${myOpenTasks(sql`${c.user_id}`, sql`${c.workspace_id}::uuid`)})) x`);
+  const rows = (overdue: boolean) =>
+    db.execute<DueRow>(sql`
+      select t.number, t.title, p.key, to_char(t.due_at at time zone 'UTC', 'YYYY-MM-DD') as due, t.due_time,
+        s.name as status, s.color, p.name as space, f.name as folder, l.name as list,
+        (select json_agg(json_build_object('id', u.id, 'name', u.name) order by x.ord, u.name)
+           from (select t.assignee_id as id, 0 as ord where t.assignee_id is not null
+                 union select ta.user_id, 1 from ticket_assignee ta where ta.ticket_id = t.id and ta.user_id is distinct from t.assignee_id) x
+           join "user" u on u.id = x.id) as people,
+        count(*) over () as total
+      from ticket t
+      join status s on s.id = t.status_id
+      join project p on p.id = t.project_id
+      left join task_list l on l.id = t.list_id
+      left join space_folder f on f.id = l.folder_id
+      where t.id in (${myOpenTasks(sql`${c.user_id}`, sql`${c.workspace_id}::uuid`)})
+        and (t.due_at at time zone 'UTC')::date ${overdue ? sql`<` : sql`=`} ${today}::date
+      order by ${overdue ? sql`t.due_at desc` : sql`t.due_time nulls last`}, t.priority desc, t.number
+      limit ${SUMMARY_SECTION_MAX}`);
+  const toTask = (r: DueRow): SummaryTask => ({
+    key: `${r.key}-${r.number}`,
+    projectKey: r.key,
+    title: r.title,
+    due: r.due,
+    dueTime: r.due_time,
+    status: { name: r.status, color: r.color },
+    path: [r.space, r.folder, r.list].filter((p): p is string => Boolean(p)),
+    people: r.people ?? [],
+  });
+  const [todayRows, overdueRows] = await Promise.all([rows(false), rows(true)]);
+  return {
+    counts: { today: Number(counts?.today ?? 0), tomorrow: Number(counts?.tomorrow ?? 0), overdue: Number(counts?.overdue ?? 0) },
+    today: todayRows.map(toTask),
+    overdue: overdueRows.map(toTask),
+  };
+}
+
+async function sendDigestTo(c: Candidate, today: string, tomorrow: string): Promise<number> {
   // Atomic claim: only one run (or instance) sends today's digest for this person.
   const claimed = await db.execute(sql`
     insert into user_pref (user_id, workspace_id, last_digest_on) values (${c.user_id}, ${c.workspace_id}, ${today})
@@ -165,9 +232,11 @@ async function sendDigestTo(c: Candidate, today: string): Promise<number> {
       and n.created_at > now() - interval '24 hours'
     order by n.created_at desc
     limit 20`);
-  const items = lines.map((l) => describeNotification({ type: l.type, actor: l.actor, key: l.key && l.number ? `${l.key}-${l.number}` : null, title: l.title, payload: l.payload ?? {} }));
+  const news = lines.map((l) => describeNotification({ type: l.type, actor: l.actor, key: l.key && l.number ? `${l.key}-${l.number}` : null, title: l.title, payload: l.payload ?? {} }));
+  const summary: DailySummary = { name: c.name, workspaceName: c.ws_name, appUrl: env.APP_URL, slug: c.ws_slug, news, ...(await dueTasks(c, today, tomorrow)) };
+  if (!hasContent(summary)) return 0;
   try {
-    await sendMail(notificationMail(c, items));
+    await sendMail({ to: c.email, subject: summarySubject(summary), text: summaryText(summary), html: summaryHtml(summary) });
     return 1;
   } catch (e) {
     // Logged without personal data; the claim stays – better one missed digest than duplicates.

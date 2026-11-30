@@ -290,6 +290,14 @@ Feedback Len mit Screenshot ClickUp-Posteingang: „genauso umsetzen“.
 - [x] Beim Überfahren/Fokus: gelesen/ungelesen, später erinnern, „Löschen“ (→ Gelöscht, mit Rückgängig; dort „Wiederherstellen“)
 - Migration 0043 (`notification.cleared_at`); Erwähnungen/Antworten merken sich ab jetzt den Kommentar (`payload.commentId`). ClickUp-Abgleich unberührt.
 
+### Tageszusammenfassung wie ClickUp (30.11.2026)
+Feedback Len mit Screenshot der ClickUp-„Daily Summary“.
+- [x] Betreff „Tageszusammenfassung | Workspace“; oben Heute fällig / Morgen / Überfällig (Zahlen)
+- [x] Abschnitte „Heute fällig“ und „Überfällig“ (je höchstens 10, dann „+ n weitere“ → Meine Aufgaben): Status-Label in Statusfarbe, Pfad Space › Ordner › **Liste**, Titel als Link, Personen (2 + „+n“)
+- [x] Darunter die Neuigkeiten der letzten 24 Stunden wie bisher
+- [x] Kommt um 7 Uhr an alle mit „Einmal täglich“, sobald etwas heute fällig/überfällig ist oder es Neuigkeiten gibt (vorher nur bei Neuigkeiten); erledigte Aufgaben, archivierte und fremde persönliche Spaces bleiben draußen
+- Keine Migration; `src/lib/daily-summary.ts` (Aufbau), `src/lib/digest.ts` (Abfragen)
+
 ## Backlog (nach MVP)
 - Ticket-Vorlagen
 - Wiederkehrende Tickets
