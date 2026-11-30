@@ -643,14 +643,11 @@ export const en: Messages = {
   },
   inbox: {
     title: "Inbox",
-    unread: (n: number) => `${n} unread`,
-    empty: "No notifications. Assignments, mentions and status changes on your tasks show up here.",
-    markAll: "Mark all as read",
-    settingsHint: "E-mails, desktop notifications and quiet time:",
-    settingsLink: "Notification settings",
     navLabel: (n: number) => (n ? `Inbox, ${n} unread` : "Inbox"),
   },
   inboxTools: {
+    unread: (n: number) => `${n} unread`,
+    empty: "No notifications. Assignments, mentions and status changes on your tasks show up here.",
     filters: "Filters",
     onlyUnread: "Unread only",
     typeLabel: "Kind",

@@ -1,7 +1,7 @@
 "use client";
 
-// Further people on a ticket besides the main assignee (ADR 009): editor in the ticket detail and
-// a small avatar stack for list rows and board cards.
+// Further people on a ticket besides the main assignee (ADR 009): editor in the ticket detail (loaded
+// with the detail); the avatar stack for list rows and board cards is in ./people-stack.tsx.
 
 import { Avatar } from "@/components/ui/avatar";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -63,28 +63,5 @@ export function ExtraAssignees({ value, mainAssignee, ticketLabel, onChange }: P
         </li>
       ) : null}
     </ul>
-  );
-}
-
-/** Avatars of the further people (at most `max`, then "+n"). Renders nothing without any. */
-export function ExtraAssigneeStack({ ids, max = 2 }: { ids: string[]; max?: number }) {
-  const t = useT(MESSAGES);
-  const { members } = useProjectInfo();
-  const people = ids.map((id) => members.find((m) => m.id === id)).filter((m) => m !== undefined);
-  if (people.length === 0) return null;
-  const shown = people.slice(0, max);
-  const rest = people.length - shown.length;
-  return (
-    <span className="inline-flex shrink-0 items-center -space-x-1">
-      {shown.map((m) => (
-        <Avatar key={m.id} user={m} size="sm" className="ring-2 ring-content" />
-      ))}
-      {rest > 0 ? (
-        <span className="pl-1.5 text-xs text-muted" title={people.slice(max).map((m) => m.name).join(", ")}>
-          +{rest}
-          <span className="sr-only"> ({t.ticket.morePeople(rest)})</span>
-        </span>
-      ) : null}
-    </span>
   );
 }
