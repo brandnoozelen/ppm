@@ -763,6 +763,8 @@ export const notification = pgTable(
     emailedAt: timestamp({ withTimezone: true }),
     /** "Später erinnern" (Sprint 11e): hidden until then, back as unread. */
     snoozedUntil: timestamp({ withTimezone: true }),
+    /** "Löschen" in the inbox: moved to the tab "Gelöscht", can come back. */
+    clearedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId, t.workspaceId, t.readAt)],

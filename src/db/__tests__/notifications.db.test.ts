@@ -10,7 +10,8 @@ const { db } = await import("@/db/client");
 const schema = await import("@/db/schema");
 const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, updateTicket } = await import("@/db/queries/tickets");
-const { DEFAULT_NOTIFICATION_PREFS, listNotifications, markRead, markUnread, setNotificationPrefs, snooze, unreadCount } = await import("@/db/queries/notifications");
+const { createComment } = await import("@/db/queries/ticket-parts");
+const { DEFAULT_NOTIFICATION_PREFS, clearNotifications, listInbox, listNotifications, markRead, restoreNotifications, markUnread, setNotificationPrefs, snooze, unreadCount } = await import("@/db/queries/notifications");
 const { runDailyDigest, runInstantMails } = await import("@/lib/digest");
 
 const run = `n${Date.now().toString(36)}`;
@@ -80,6 +81,29 @@ describe("inbox: unread again, remind later, muted kinds (Sprint 11e)", () => {
     await setNotificationPrefs(ids.ws, cleo, DEFAULT_NOTIFICATION_PREFS);
     await createTicket(asAnna(), { projectId, title: "wieder laut", assigneeId: cleo });
     expect((await listNotifications(ids.ws, cleo)).length).toBe(before + 1);
+  });
+});
+
+describe("inbox like ClickUp (feedback 2026-11-30)", () => {
+  it("shows the comment of a mention, its task status; clearing moves it to Gelöscht and back", async () => {
+    const t = await createTicket(asAnna(), { projectId, title: "Kommentar-Test" });
+    await createComment(asAnna(), t.id, `@[ben](${ben}) **Vielen Dank.** Ist alles fein!`);
+    const before = await unreadCount(ids.ws, ben);
+    const [m] = (await listInbox(ids.ws, ben)).filter((n) => n.ticketId === t.id);
+    expect(m).toMatchObject({ type: "mention", ticketTitle: "Kommentar-Test", actorName: "anna", clearedAt: null, status: { category: "open" } });
+    expect(m!.excerpt).toContain("Vielen Dank.");
+
+    await clearNotifications(ids.ws, ben, [m!.id]);
+    expect(await unreadCount(ids.ws, ben)).toBe(before - 1);
+    expect((await listNotifications(ids.ws, ben)).some((n) => n.id === m!.id)).toBe(false);
+    const cleared = (await listInbox(ids.ws, ben)).find((n) => n.id === m!.id)!;
+    expect(cleared.clearedAt).not.toBeNull();
+    expect(cleared.readAt).not.toBeNull();
+    // Nobody else can clear it.
+    await restoreNotifications(ids.ws, anna, [m!.id]);
+    expect((await listInbox(ids.ws, ben)).find((n) => n.id === m!.id)!.clearedAt).not.toBeNull();
+    await restoreNotifications(ids.ws, ben, [m!.id]);
+    expect((await listInbox(ids.ws, ben)).find((n) => n.id === m!.id)!.clearedAt).toBeNull();
   });
 });
 

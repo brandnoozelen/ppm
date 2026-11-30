@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { notification, project, ticket, user, userPref } from "@/db/schema";
+import { comment, notification, project, status, ticket, user, userPref } from "@/db/schema";
 import { DEFAULT_PREFS } from "@/db/queries/explorer";
 import { isEmailMode, NOTIFICATION_TYPES, type EmailMode } from "@/lib/notification-prefs";
 
@@ -37,7 +37,7 @@ export async function listNotifications(workspaceId: string, userId: string, lim
     .leftJoin(user, eq(user.id, notification.actorId))
     .leftJoin(ticket, eq(ticket.id, notification.ticketId))
     .leftJoin(project, eq(project.id, ticket.projectId))
-    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), due()))
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), due(), isNull(notification.clearedAt)))
     // A reminder that has come back sorts by its reminder time.
     .orderBy(sql`${notification.readAt} is not null`, desc(sql`coalesce(${notification.snoozedUntil}, ${notification.createdAt})`))
     .limit(limit);
@@ -58,8 +58,91 @@ export async function unreadCount(workspaceId: string, userId: string): Promise<
   const [row] = await db
     .select({ n: count() })
     .from(notification)
-    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), isNull(notification.readAt), due()));
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), isNull(notification.readAt), due(), isNull(notification.clearedAt)));
   return row?.n ?? 0;
+}
+
+/** One notification as the inbox shows it (like ClickUp: tabs, one row per task, comment excerpt). */
+export type InboxRow = NotificationRow & {
+  ticketId: string | null;
+  actorId: string | null;
+  actorImage: string | null;
+  priority: number;
+  status: { name: string; color: string; category: "open" | "active" | "done" } | null;
+  excerpt: string | null;
+  snoozedUntil: string | null;
+  clearedAt: string | null;
+};
+
+/** Everything of the inbox: also reminders still waiting ("Später") and cleared ones ("Gelöscht"). */
+export async function listInbox(workspaceId: string, userId: string, limit = 500): Promise<InboxRow[]> {
+  const rows = await db
+    .select({
+      id: notification.id,
+      type: notification.type,
+      payload: notification.payload,
+      createdAt: notification.createdAt,
+      readAt: notification.readAt,
+      snoozedUntil: notification.snoozedUntil,
+      clearedAt: notification.clearedAt,
+      ticketId: notification.ticketId,
+      actorId: notification.actorId,
+      actorName: user.name,
+      actorImage: user.image,
+      number: ticket.number,
+      ticketTitle: ticket.title,
+      priority: ticket.priority,
+      projectKey: project.key,
+      statusName: status.name,
+      statusColor: status.color,
+      statusCategory: status.category,
+      excerpt: sql<string | null>`left(${comment.body}, 300)`,
+    })
+    .from(notification)
+    .leftJoin(user, eq(user.id, notification.actorId))
+    .leftJoin(ticket, eq(ticket.id, notification.ticketId))
+    .leftJoin(project, eq(project.id, ticket.projectId))
+    .leftJoin(status, eq(status.id, ticket.statusId))
+    .leftJoin(comment, and(sql`${comment.id}::text = ${notification.payload}->>'commentId'`, eq(comment.workspaceId, workspaceId)))
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId)))
+    .orderBy(desc(sql`coalesce(${notification.snoozedUntil}, ${notification.createdAt})`))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    payload: (r.payload ?? {}) as Record<string, unknown>,
+    createdAt: r.createdAt.toISOString(),
+    readAt: r.readAt ? r.readAt.toISOString() : null,
+    snoozedUntil: r.snoozedUntil ? r.snoozedUntil.toISOString() : null,
+    clearedAt: r.clearedAt ? r.clearedAt.toISOString() : null,
+    ticketId: r.ticketId,
+    actorId: r.actorId,
+    actorName: r.actorName,
+    actorImage: r.actorImage,
+    ticketKey: r.projectKey && r.number ? `${r.projectKey}-${r.number}` : null,
+    ticketTitle: r.ticketTitle,
+    projectKey: r.projectKey,
+    priority: r.priority ?? 0,
+    status: r.statusName && r.statusColor && r.statusCategory ? { name: r.statusName, color: r.statusColor, category: r.statusCategory } : null,
+    excerpt: r.excerpt,
+  }));
+}
+
+/** "Löschen" in the inbox: out of Primär/Andere into "Gelöscht" (read at the same time). */
+export async function clearNotifications(workspaceId: string, userId: string, ids: string[]) {
+  const now = new Date();
+  await db
+    .update(notification)
+    .set({ clearedAt: now, readAt: sql`coalesce(${notification.readAt}, ${now.toISOString()}::timestamptz)` })
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), inArray(notification.id, ids)));
+}
+
+/** Back from "Gelöscht". */
+export async function restoreNotifications(workspaceId: string, userId: string, ids: string[]) {
+  await db
+    .update(notification)
+    .set({ clearedAt: null })
+    .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), inArray(notification.id, ids)));
 }
 
 /** Marks the given (or all) notifications of this user in this workspace as read. */
@@ -89,7 +172,7 @@ export async function markUnread(workspaceId: string, userId: string, ids: strin
 export async function snooze(workspaceId: string, userId: string, ids: string[], until: Date) {
   await db
     .update(notification)
-    .set({ snoozedUntil: until, readAt: null })
+    .set({ snoozedUntil: until, readAt: null, clearedAt: null })
     .where(and(eq(notification.workspaceId, workspaceId), eq(notification.userId, userId), inArray(notification.id, ids)));
 }
 

@@ -281,6 +281,15 @@ Schon erledigt (PR #15): Seitenleiste in der Breite ziehbar (Folie 2, 7), Liste 
 
 ---
 
+## Sprint 13 – Inbox wie ClickUp (30.11.2026)
+Feedback Len mit Screenshot ClickUp-Posteingang: „genauso umsetzen“.
+- [x] Reiter Primär (Zuweisungen, Erwähnungen, Antworten, Fälligkeit) / Andere (Statuswechsel) / Später (Erinnerungen) / Gelöscht
+- [x] Oben: Filter (nur ungelesene, Art), Zahnrad → Benachrichtigungen einstellen, „Alles löschen“
+- [x] Abschnitte Heute / Gestern / Letzte 7 Tage / Älter (Zeitzone der Person)
+- [x] Eine Zeile pro Aufgabe: Status-Punkt, Titel, Person, was passiert ist (bei Erwähnung/Antwort der Kommentar), Priorität ab Hoch, Uhrzeit/Datum, ungelesen-Punkt
+- [x] Beim Überfahren/Fokus: gelesen/ungelesen, später erinnern, „Löschen“ (→ Gelöscht, mit Rückgängig; dort „Wiederherstellen“)
+- Migration 0043 (`notification.cleared_at`); Erwähnungen/Antworten merken sich ab jetzt den Kommentar (`payload.commentId`). ClickUp-Abgleich unberührt.
+
 ## Backlog (nach MVP)
 - Ticket-Vorlagen
 - Wiederkehrende Tickets
