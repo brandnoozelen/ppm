@@ -88,24 +88,45 @@ test("inbox: assignment notifies the colleague, badge, mark read, e-mail setting
   await kim.reload();
   await expect(kim.getByRole("radio", { name: /^Keine E-Mails/ })).toBeChecked();
 
-  // Inbox tools (Sprint 11e): unread again, filters, remind later, switch a kind off.
+  // Inbox like ClickUp (feedback 2026-11-30): tabs, filter, actions on hover, remind later, clear.
   await kim.goto(`${path}/inbox`);
-  const actions = kim.getByRole("button", { name: /^Aktionen: Owner hat dir MKT-2/ });
-  await waitForHydration(actions);
-  await actions.click();
-  await kim.getByRole("menuitem", { name: "Als ungelesen markieren" }).click();
+  const row = kim.getByRole("link", { name: /Owner hat dir MKT-2/ });
+  const unreadBtn = kim.getByRole("button", { name: /^Als ungelesen markieren: Owner hat dir MKT-2/ });
+  await waitForHydration(unreadBtn);
+  await expect(kim.getByRole("tab", { name: /Primär/ })).toHaveAttribute("aria-selected", "true");
+  await expect(kim.getByRole("heading", { name: "Heute" })).toBeVisible();
+  await row.hover();
+  await unreadBtn.click();
   await expect(kim.getByRole("link", { name: "Inbox, 1 ungelesen" })).toBeVisible();
+  await kim.getByText("Filter", { exact: true }).click();
   await kim.getByRole("checkbox", { name: "Nur ungelesene" }).check();
-  await expect(kim.getByRole("link", { name: /Owner hat dir MKT-2/ })).toBeVisible();
+  await expect(row).toBeVisible();
   await kim.getByRole("combobox", { name: "Art" }).selectOption({ label: "Erwähnungen" });
   await expect(kim.getByText("Keine Benachrichtigungen für diesen Filter.")).toBeVisible();
-  await kim.getByRole("combobox", { name: "Art" }).selectOption({ label: "Zuweisungen" });
-  await actions.click();
-  await kim.getByRole("menuitem", { name: "Später erinnern: Morgen, 9 Uhr" }).click();
+  await kim.getByRole("combobox", { name: "Art" }).selectOption({ label: "Alle Arten" });
+  await kim.getByRole("checkbox", { name: "Nur ungelesene" }).uncheck();
+  await kim.getByText("Filter", { exact: true }).click();
+  if (process.env.SHOTS) await kim.screenshot({ path: `${process.env.SHOTS}/inbox-clickup.png` });
+  await row.hover();
+  if (process.env.SHOTS) await kim.screenshot({ path: `${process.env.SHOTS}/inbox-clickup-hover.png` });
+  await kim.getByRole("button", { name: /^Später erinnern: Owner hat dir MKT-2/ }).click();
+  await kim.getByRole("menuitem", { name: "Morgen, 9 Uhr" }).click();
   await expect(kim.getByText("Wir erinnern dich daran.")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await kim.getByRole("tab", { name: /Später/ }).click();
+  await expect(row).toBeVisible();
+  await expect(kim.getByText(/^Erinnert /)).toBeVisible();
   await kim.reload();
-  await expect(kim.getByRole("link", { name: /Owner hat dir MKT-2/ })).toHaveCount(0);
   await expect(kim.getByRole("link", { name: "Inbox", exact: true })).toBeVisible();
+  await kim.getByRole("tab", { name: /Später/ }).click();
+  await row.hover();
+  await kim.getByRole("button", { name: /^Löschen: Owner hat dir MKT-2/ }).click();
+  await expect(kim.getByText("1 Benachrichtigung gelöscht.")).toBeVisible();
+  await kim.getByRole("tab", { name: /Gelöscht/ }).click();
+  await expect(row).toBeVisible();
+  await row.hover();
+  await kim.getByRole("button", { name: /^Wiederherstellen: Owner hat dir MKT-2/ }).click();
+  await expect(row).toHaveCount(0);
 
   await kim.goto(`${path}/settings/preferences#notifications`);
   await waitForHydration(kim.locator("#notifications").getByRole("checkbox", { name: "Zuweisungen", exact: true }));

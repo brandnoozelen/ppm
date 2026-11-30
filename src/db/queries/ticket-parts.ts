@@ -332,11 +332,11 @@ export async function createComment(actor: Actor, ticketId: string, body: string
     const personal = await ticketOwner(tx, actor.workspaceId, ticketId);
     const mentioned = personal ? [] : await mentionable(tx, actor.workspaceId, mentionedUserIds(body), actor.userId);
     if (mentioned.length > 0) {
-      await tx.insert(notification).values(mentioned.map((userId) => ({ userId, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "mention" })));
+      await tx.insert(notification).values(mentioned.map((userId) => ({ userId, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "mention", payload: { commentId: row!.id } })));
     }
     if (parent && !personal && !mentioned.includes(parent.authorId)) {
       const [author] = await mentionable(tx, actor.workspaceId, [parent.authorId], actor.userId);
-      if (author) await tx.insert(notification).values({ userId: author, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "reply" });
+      if (author) await tx.insert(notification).values({ userId: author, workspaceId: actor.workspaceId, ticketId, actorId: actor.userId, type: "reply", payload: { commentId: row!.id } });
     }
     await touch(tx, ticketId);
     return (await listComments(actor.workspaceId, ticketId, tx)).find((c) => c.id === row!.id)!;

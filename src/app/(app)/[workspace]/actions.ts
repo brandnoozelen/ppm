@@ -12,7 +12,7 @@ import { getPrefs, lastFolderSort, lastProjectSort, updatePrefs } from "@/db/que
 import { createFolder, deleteFolder, folderExists, folderName as getExplorerFolderName, moveFolder, renameFolder } from "@/db/queries/folders";
 import { diff, logChange, spaceSnapshot } from "@/db/queries/change-log";
 import { createSavedView, deleteSavedView, type SavedViewRow } from "@/db/queries/views";
-import { markRead, markUnread, snooze } from "@/db/queries/notifications";
+import { clearNotifications, markRead, markUnread, restoreNotifications, snooze } from "@/db/queries/notifications";
 import {
   createProjectWithDefaults,
   createStatus,
@@ -340,7 +340,7 @@ export async function setWorkloadThresholdAction(formData: FormData) {
 
 export async function markNotificationsReadAction(input: { workspaceId: string; ids?: string[] }): Promise<Result> {
   const t = await getT();
-  const parsed = z.object({ workspaceId: id, ids: z.array(id).max(200).optional() }).safeParse(input);
+  const parsed = z.object({ workspaceId: id, ids: z.array(id).max(500).optional() }).safeParse(input);
   if (!parsed.success) return { ok: false, error: t.common.invalidInput };
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   await markRead(ctx.workspace.id, ctx.user.id, parsed.data.ids);
@@ -351,7 +351,7 @@ export async function markNotificationsReadAction(input: { workspaceId: string; 
 /** "Als ungelesen markieren" in the inbox (Sprint 11e). */
 export async function markNotificationsUnreadAction(input: { workspaceId: string; ids: string[] }): Promise<Result> {
   const t = await getT();
-  const parsed = z.object({ workspaceId: id, ids: z.array(id).min(1).max(200) }).safeParse(input);
+  const parsed = z.object({ workspaceId: id, ids: z.array(id).min(1).max(500) }).safeParse(input);
   if (!parsed.success) return { ok: false, error: t.common.invalidInput };
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   await markUnread(ctx.workspace.id, ctx.user.id, parsed.data.ids);
@@ -359,10 +359,22 @@ export async function markNotificationsUnreadAction(input: { workspaceId: string
   return { ok: true };
 }
 
+/** "Löschen" in the inbox (into the tab "Gelöscht") or back again. */
+export async function clearNotificationsAction(input: { workspaceId: string; ids: string[]; restore?: boolean }): Promise<Result> {
+  const t = await getT();
+  const parsed = z.object({ workspaceId: id, ids: z.array(id).min(1).max(500), restore: z.boolean().optional() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: t.common.invalidInput };
+  const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
+  if (parsed.data.restore) await restoreNotifications(ctx.workspace.id, ctx.user.id, parsed.data.ids);
+  else await clearNotifications(ctx.workspace.id, ctx.user.id, parsed.data.ids);
+  refresh(ctx.workspace.slug);
+  return { ok: true };
+}
+
 /** "Später erinnern" (Sprint 11e): back as unread at `until` (in the future, at most 60 days ahead). */
 export async function snoozeNotificationsAction(input: { workspaceId: string; ids: string[]; until: string }): Promise<Result> {
   const t = await getT();
-  const parsed = z.object({ workspaceId: id, ids: z.array(id).min(1).max(200), until: z.iso.datetime({ offset: true }) }).safeParse(input);
+  const parsed = z.object({ workspaceId: id, ids: z.array(id).min(1).max(500), until: z.iso.datetime({ offset: true }) }).safeParse(input);
   if (!parsed.success) return { ok: false, error: t.common.invalidInput };
   const until = new Date(parsed.data.until);
   const now = Date.now();
