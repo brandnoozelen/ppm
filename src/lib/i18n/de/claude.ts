@@ -1,11 +1,11 @@
 export default {
-  title: "Mit Claude verbinden",
-  navLabel: "Claude",
+  title: "API & Claude",
+  navLabel: "API & Claude",
   intro:
-    "Mit einem persönlichen API-Token kann Claude (Claude Code oder Claude Desktop) in diesem Workspace Aufgaben lesen, anlegen und ändern – mit deinen Rechten. Änderungen erscheinen in der Aktivität mit „via Claude“.",
+    "Mit einem persönlichen API-Token können andere Programme in diesem Workspace Aufgaben lesen, anlegen und ändern – mit deinen Rechten: Portale wie das B2B Cockpit über die ClickUp-kompatible Schnittstelle (/api/clickup/v2) oder Claude (Claude Code, Claude Desktop). Änderungen erscheinen im Protokoll mit „über die Schnittstelle“ bzw. „via Claude“.",
   createTitle: "Neues Token",
   nameLabel: "Name des Tokens",
-  namePlaceholder: "z. B. Claude Code Laptop",
+  namePlaceholder: "z. B. B2B Portal oder Claude Code Laptop",
   create: "Token erstellen",
   creating: "Erstellt …",
   createdOnce: "Token erstellt. Es wird nur jetzt angezeigt – kopiere es an einen sicheren Ort.",

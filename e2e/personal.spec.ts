@@ -111,7 +111,7 @@ test("sidebar order, settings tabs, tags for members, clickable overview", async
   // Settings: all former sidebar pages as tabs; a new tag from the settings.
   await page.goto(`${path}/settings/preferences`);
   const tabs = page.getByRole("navigation", { name: "Einstellungen" });
-  for (const tab of ["Profil", "Darstellung & Benachrichtigungen", "Sicherheit", "Claude", "Mitglieder", "Tags", "Daten", "Integrationen"]) {
+  for (const tab of ["Profil", "Darstellung & Benachrichtigungen", "Sicherheit", "API & Claude", "Mitglieder", "Tags", "Daten", "Integrationen"]) {
     await expect(tabs.getByRole("link", { name: tab, exact: true })).toBeVisible();
   }
   await tabs.getByRole("link", { name: "Tags", exact: true }).click();
