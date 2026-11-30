@@ -19,7 +19,7 @@ export default {
   allow: "Erlauben",
   deny: "Ablehnen",
   invalid: "Diese Anfrage ist ungültig oder abgelaufen. Starte die Verbindung in Claude bitte neu.",
-  revokeHint: "Du kannst den Zugriff jederzeit unter „Mit Claude verbinden“ wieder entfernen.",
+  revokeHint: "Du kannst den Zugriff jederzeit unter „Einstellungen → API & Claude“ wieder entfernen.",
   connectedTitle: "Verbundene Apps",
   connectedNone: "Keine App über „Connector hinzufügen“ verbunden.",
   connectedSince: (d: string) => `verbunden seit ${d}`,
