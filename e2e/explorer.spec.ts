@@ -73,7 +73,7 @@ test("projects can be reordered with the keyboard", async ({ page }) => {
   await createWorkspace(page, `kim@${uniqueDomain("dnd")}`, "Dnd AG");
   await newProject(page, "Zweites", { key: "ZWO" });
   const links = () => sidebar(page).locator("section[aria-labelledby='projects-heading'] a").allInnerTexts();
-  await expect.poll(links).toEqual(["📣\nMarketing\n5", "Zweites"]);
+  await expect.poll(links).toEqual(["📣\nMarketing\n5", "Z\nZweites"]);
 
   const handle = sidebar(page).getByRole("button", { name: "Zweites verschieben" });
   await handle.focus();
@@ -83,9 +83,9 @@ test("projects can be reordered with the keyboard", async ({ page }) => {
   await page.keyboard.press("ArrowUp");
   await page.waitForTimeout(200);
   await Promise.all([saved(page, "projectId"), page.keyboard.press("Space")]);
-  await expect.poll(links).toEqual(["Zweites", "📣\nMarketing\n5"]);
+  await expect.poll(links).toEqual(["Z\nZweites", "📣\nMarketing\n5"]);
   await page.reload();
-  await expect.poll(links).toEqual(["Zweites", "📣\nMarketing\n5"]);
+  await expect.poll(links).toEqual(["Z\nZweites", "📣\nMarketing\n5"]);
 });
 
 test("project settings: rename, statuses, archive with undo", async ({ page }) => {

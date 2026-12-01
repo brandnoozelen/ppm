@@ -14,12 +14,13 @@ const saved = (page: Page, field: string) =>
   page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined && (r.request().postData() ?? "").includes(field));
 const headers = (page: Page) => table(page).locator("thead th").evaluateAll((ths) => ths.map((th) => th.getAttribute("title")).filter(Boolean));
 
-test("list columns: move and resize, remembered per person; field columns remembered per space", async ({ page }) => {
+test("list columns: move and resize, remembered per person and view; field columns remembered per space", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const path = await createWorkspace(page, `mia@${uniqueDomain("layout")}`, "Layout GmbH");
   await page.goto(`${path}/p/MKT`);
   await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
-  await expect.poll(() => headers(page)).toEqual(["Status", "Person", "Fällig", "Priorität", "Kommentare"]);
+  // The status is the icon before the title (feedback 2026-12-01), no column of its own.
+  await expect.poll(() => headers(page)).toEqual(["Person", "Fällig", "Priorität", "Kommentare"]);
 
   // Keyboard: ← on the grip of "Fällig" moves it in front of "Person".
   const dueGrip = table(page).getByRole("button", { name: "Spalte Fällig verschieben (Pfeil links/rechts)" });
@@ -27,24 +28,24 @@ test("list columns: move and resize, remembered per person; field columns rememb
   // The header islands hydrate late on a slow machine: press again until the column has moved.
   const firstSave = saved(page, "listLayout");
   await expect(async () => {
-    if ((await headers(page))[1] !== "Fällig") {
+    if ((await headers(page))[0] !== "Fällig") {
       await dueGrip.focus();
       await page.keyboard.press("ArrowLeft");
     }
-    expect(await headers(page)).toEqual(["Status", "Fällig", "Person", "Priorität", "Kommentare"]);
+    expect(await headers(page)).toEqual(["Fällig", "Person", "Priorität", "Kommentare"]);
   }).toPass({ timeout: 20_000 });
   await firstSave;
 
-  // Mouse: "Priorität" dragged onto the left half of "Status".
-  const status = table(page).locator("thead th[title='Status']");
+  // Mouse: "Priorität" dragged onto the left half of "Fällig".
+  const status = table(page).locator("thead th[title='Fällig']");
   await Promise.all([
     saved(page, "listLayout"),
     table(page).getByRole("button", { name: "Spalte Priorität verschieben (Pfeil links/rechts)" }).dragTo(status, { targetPosition: { x: 4, y: 10 } }),
   ]);
-  await expect.poll(() => headers(page)).toEqual(["Priorität", "Status", "Fällig", "Person", "Kommentare"]);
+  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Kommentare"]);
 
-  // Width: → on the edge widens "Status" by 16 px.
-  const edge = table(page).getByRole("separator", { name: "Breite der Spalte Status" });
+  // Width: → on the edge widens "Fällig" by 16 px.
+  const edge = table(page).getByRole("separator", { name: "Breite der Spalte Fällig" });
   const before = Number(await edge.getAttribute("aria-valuenow"));
   await edge.focus();
   await Promise.all([saved(page, "listLayout"), page.keyboard.press("ArrowRight")]);
@@ -52,9 +53,9 @@ test("list columns: move and resize, remembered per person; field columns rememb
   await shot(page, "layout-columns");
 
   await page.reload();
-  await expect.poll(() => headers(page)).toEqual(["Priorität", "Status", "Fällig", "Person", "Kommentare"]);
-  await waitForHydration(table(page).getByRole("separator", { name: "Breite der Spalte Status" }));
-  await expect(table(page).getByRole("separator", { name: "Breite der Spalte Status" })).toHaveAttribute("aria-valuenow", String(before + 16));
+  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Kommentare"]);
+  await waitForHydration(table(page).getByRole("separator", { name: "Breite der Spalte Fällig" }));
+  await expect(table(page).getByRole("separator", { name: "Breite der Spalte Fällig" })).toHaveAttribute("aria-valuenow", String(before + 16));
 
   // A field column stays switched on for this space, also without anything in the address.
   await page.goto(`${path}/settings/fields`);
