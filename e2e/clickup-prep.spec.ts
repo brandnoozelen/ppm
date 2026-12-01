@@ -81,7 +81,10 @@ test("docked panel: list stays usable, width by keyboard, choice is remembered",
   await expect(page.getByRole("separator", { name: "Breite der Seitenleiste" })).toHaveAttribute("aria-valuenow", String(before + 40));
 
   // Esc inside the panel closes it; switching back gives the big window.
-  await page.getByRole("complementary", { name: "MKT-2" }).getByRole("button", { name: "Als großes Fenster anzeigen" }).click();
+  // The panel is a lazily loaded island: wait until its buttons are hydrated before switching.
+  const toWindow = page.getByRole("complementary", { name: "MKT-2" }).getByRole("button", { name: "Als großes Fenster anzeigen" });
+  await waitForHydration(toWindow);
+  await toWindow.click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
