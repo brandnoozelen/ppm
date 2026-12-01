@@ -80,7 +80,7 @@ export function Rail({ user, menuOptions }: { user: User; menuOptions: PersonalM
           triggerClassName="flex size-10 items-center justify-center rounded-[var(--radius-card)] text-rail-muted hover:bg-rail-hover hover:text-rail-fg aria-expanded:bg-rail-hover aria-expanded:text-rail-fg"
           items={menu}
         />
-        <Tooltip content={t.shell.pages.profile} side="bottom">
+        <Tooltip content={t.shell.pages.profile}>
           <Link
             href={profile}
             aria-label={t.shell.profileOf(user.name)}

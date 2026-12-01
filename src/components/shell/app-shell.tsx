@@ -229,7 +229,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
               onOpenPalette={() => setPaletteOpen(true)}
               menuOptions={menuOptions}
             />
-            <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-content md:pr-[var(--ticket-panel,0px)]">
+            <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto bg-content md:pr-[var(--ticket-panel,0px)]">
               {children}
             </main>
           </div>
