@@ -256,6 +256,47 @@ describe("ClickUp sync", () => {
     expect((await listFields(a.wsId)).map((f) => f.name)).not.toEqual(expect.arrayContaining(["Timing in Worten"]));
   });
 
+  it("lists and spaces take the columns of their ClickUp list view (feedback 2026-12-01)", async () => {
+    data.views = {
+      "list:l-1": {
+        views: [
+          { type: "board", name: "Board", columns: { fields: [{ field: "assignee", idx: 0, hidden: false }] } },
+          { type: "list", name: "Liste", columns: { fields: [
+            { field: "assignee", idx: 0, hidden: false, width: 160 },
+            { field: "cf_cf-uvp", idx: 2, hidden: false, width: 120 },
+            { field: "cf_cf-monat-a", idx: 1, hidden: false },
+            { field: "cf_cf-monat-b", idx: 3, hidden: false },
+            { field: "dueDate", idx: 4, hidden: true },
+            { field: "timeTracked", idx: 5, hidden: false },
+          ] } },
+        ],
+        required_views: {},
+      },
+    };
+    // The runs above read the views already (none then); a day later they are read again.
+    await db.update(schema.taskList).set({ viewColumns: null }).where(eq(schema.taskList.workspaceId, a.wsId));
+    await db.update(schema.project).set({ viewColumns: null }).where(eq(schema.project.workspaceId, a.wsId));
+    const result = await runSync(integrationId, "manual", { connector: connector() });
+    expect(result?.error).toBeNull();
+    const lists = await db.select({ name: schema.taskList.name, viewColumns: schema.taskList.viewColumns }).from(schema.taskList).where(eq(schema.taskList.workspaceId, a.wsId));
+    const fields = await listFields(a.wsId);
+    const id = (name: string) => fields.find((f) => f.name === name)!.id;
+    const spring = lists.find((l) => l.name === "Frühjahr")!.viewColumns!;
+    // ClickUp order, the two "Monat" fields as one column, hidden and unknown ones left out.
+    expect(spring.columns).toEqual(["assignee", id("Monat"), id("UVP")]);
+    expect(spring.widths).toEqual({ assignee: 160, [id("UVP")]: 120 });
+    // A list without a list view in ClickUp: read, nothing to show (the older settings apply).
+    expect(lists.find((l) => l.name === "Allgemein")!.viewColumns).toMatchObject({ columns: [], widths: {} });
+    const [space] = await db.select({ viewColumns: schema.project.viewColumns }).from(schema.project).where(and(eq(schema.project.workspaceId, a.wsId), eq(schema.project.name, "Marketing")));
+    expect(space!.viewColumns).toMatchObject({ columns: [] });
+    expect(result!.counts.views).toBeGreaterThanOrEqual(4);
+
+    // Read once a day: the next run asks ClickUp again only for what is older.
+    const again = await runSync(integrationId, "manual", { connector: connector() });
+    expect(again!.counts.views ?? 0).toBe(0);
+    delete data.views;
+  });
+
   it("stores only the sealed token and keeps workspaces apart", async () => {
     const [row] = await db.select({ credentials: schema.integration.credentials }).from(schema.integration).where(eq(schema.integration.id, integrationId));
     expect(row!.credentials).toMatch(/^v1:/);

@@ -201,6 +201,9 @@ const prefsInput = z.object({
       order: z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS),
       widths: z.record(z.string().max(64), z.number().int().min(COLUMN_MIN).max(COLUMN_MAX)).refine((w) => Object.keys(w).length <= MAX_LAYOUT_COLUMNS),
       fields: z.record(z.string().max(64), z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS)).refine((f) => Object.keys(f).length <= MAX_LAYOUT_SPACES),
+      // Own columns per list or space and the switched-on calculations (feedback 2026-12-01).
+      views: z.record(z.string().max(64), z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS)).refine((v) => Object.keys(v).length <= MAX_LAYOUT_SPACES).optional(),
+      calcs: z.array(z.string().max(64)).max(MAX_LAYOUT_COLUMNS).optional(),
     })
     .transform(cleanListLayout)
     .optional(),

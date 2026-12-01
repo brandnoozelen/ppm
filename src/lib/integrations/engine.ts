@@ -15,6 +15,8 @@ import {
   type SyncIntegration,
 } from "@/db/queries/integration-sync";
 import { openIntegrationToken } from "@/db/queries/integrations";
+import { fieldRefMap, pendingViews, saveViewColumns } from "@/db/queries/view-sync";
+import { fromClickUpColumns } from "@/lib/integrations/view-import";
 import { env } from "@/lib/env";
 import { CredentialsError } from "./crypto";
 import { PROVIDER_NAMES, type ProviderId, type SyncTrigger } from "./providers";
@@ -30,6 +32,9 @@ export const LEASE_MS = 5 * 60_000;
 /** Comments cost one request per task: at most this long per run, the rest follows next time. */
 const COMMENT_BUDGET_MS = 4 * 60_000;
 const COMMENT_BATCH = 25;
+/** Columns of the list views (one request per list or space): at most this long per run. */
+const VIEW_BUDGET_MS = 2 * 60_000;
+const VIEW_BATCH = 50;
 /** Overlap for the delta: ClickUp's filter is "greater than", clocks and pages may lag a little. */
 const DELTA_OVERLAP_MS = 60_000;
 
@@ -124,6 +129,7 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
 
     await writer.flushStatusMappings();
     await syncComments(integ, connector, writer, counts, options.commentBudgetMs ?? COMMENT_BUDGET_MS, () => saveRun(integ, run.id, counts, cursor));
+    await syncViews(integ, connector, counts, VIEW_BUDGET_MS, () => saveRun(integ, run.id, counts, cursor));
 
     await finishRun(integ, run.id, counts, cursor, null);
     await releaseIntegration(integ, { lastSyncAt: new Date(), status: "active", lastError: null, clearFullResync: Boolean(cfg.fullResync) });
@@ -135,6 +141,39 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
     // A revoked token needs a person; anything else is retried by the next poll.
     await releaseIntegration(integ, { lastSyncAt: new Date(), lastError: code, ...(code === "unauthorized" ? { status: "error" as const } : {}) });
     return { runId: run.id, counts, error: code };
+  }
+}
+
+/**
+ * Columns of the list views (feedback 2026-12-01): which columns each list and space shows in the
+ * source, read again once a day. Time-boxed; a problem with the source ends this step quietly (the
+ * tasks are in, the next run carries on), a list that is gone counts as "no list view".
+ */
+export async function syncViews(integ: SyncIntegration, connector: Connector, counts: RunCounts, budgetMs: number, save: () => Promise<void>) {
+  if (!connector.listViewColumns) return;
+  const fields = await fieldRefMap(integ);
+  const until = Date.now() + budgetMs;
+  while (Date.now() < until) {
+    const batch = await pendingViews(integ, VIEW_BATCH);
+    if (!batch.length) return;
+    for (const view of batch) {
+      if (Date.now() >= until) break;
+      let raw: unknown[] | null;
+      try {
+        raw = await connector.listViewColumns(view.kind, view.externalId);
+      } catch (e) {
+        if (!(e instanceof ConnectorError && e.code === "not_found")) {
+          console.error("integration sync: views paused", { integrationId: integ.id, code: errorCode(e) });
+          await save();
+          return;
+        }
+        raw = null;
+      }
+      await saveViewColumns(integ, view, raw ? fromClickUpColumns(raw as Parameters<typeof fromClickUpColumns>[0], (id) => fields.get(id)) : { columns: [], widths: {} });
+      counts.views = (counts.views ?? 0) + 1;
+    }
+    await save();
+    await renewLease(integ.id, LEASE_MS);
   }
 }
 

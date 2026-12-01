@@ -29,6 +29,7 @@ import type {
 } from "../types";
 import { ConnectorError } from "../types";
 import { ClickUpClient, type ClientOptions } from "./client";
+import { pickListView } from "@/lib/integrations/view-import";
 import { CLICKUP_WEBHOOK_EVENTS } from "./webhook";
 
 export const PAGE_SIZE = 100;
@@ -263,6 +264,12 @@ export class ClickUpConnector implements Connector {
 
   downloadAttachment(file: ExternalAttachment): Promise<ReadableStream<Uint8Array>> {
     return this.client.download(file.url);
+  }
+
+  /** GET /list/{id}/view or /space/{id}/view → the columns of the list view ClickUp opens with. */
+  async listViewColumns(kind: "space" | "list", id: string): Promise<unknown[] | null> {
+    const res = await this.client.get<Obj>(`/${kind}/${encodeURIComponent(id)}/view`);
+    return pickListView(res)?.columns ?? null;
   }
 
   /** GET /task/{id} – same task shape as the list endpoint; 404 → null. */

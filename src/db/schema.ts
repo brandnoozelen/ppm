@@ -28,6 +28,7 @@ import { SIDEBAR_MAX, SIDEBAR_MIN } from "../lib/sidebar-width";
 import { MAX_TIMING_RULE } from "../lib/timing";
 import type { ThemeColors } from "../lib/theme";
 import type { ListLayout } from "../lib/list-layout";
+import type { ViewColumns } from "../lib/view-columns";
 import { REACTIONS } from "../lib/reactions";
 import { EMAIL_MODES } from "../lib/notification-prefs";
 import {
@@ -273,6 +274,8 @@ export const project = pgTable(
     key: varchar({ length: MAX_PROJECT_KEY }).notNull(),
     color: varchar({ length: 7 }).notNull(),
     icon: varchar({ length: 16 }),
+    /** Columns of the space's ClickUp list view (src/lib/view-columns.ts); null = not read (yet). */
+    viewColumns: jsonb().$type<ViewColumns>(),
     /** Last issued ticket number; incremented atomically. */
     ticketSeq: integer().notNull().default(0),
     sort: text().notNull(),
@@ -328,6 +331,8 @@ export const taskList = pgTable(
     /** Null: the list sits directly in the space. Deleting a folder moves its lists there first. */
     folderId: uuid(),
     name: varchar({ length: MAX_LIST_NAME }).notNull(),
+    /** Columns of the list's ClickUp list view (src/lib/view-columns.ts); null = not read (yet). */
+    viewColumns: jsonb().$type<ViewColumns>(),
     sort: text().notNull(),
     createdAt: createdAt(),
   },
@@ -831,7 +836,7 @@ export const userPref = pgTable(
     /** Notification types the person switched off (src/lib/notification-prefs.ts); a trigger drops them on insert. */
     mutedNotifications: jsonb().$type<string[]>().notNull().default([]),
     /** List columns: order, widths and field columns per space (src/lib/list-layout.ts, Sprint 11c). */
-    listLayout: jsonb().$type<ListLayout>().notNull().default({ order: [], widths: {}, fields: {} }),
+    listLayout: jsonb().$type<ListLayout>().notNull().default({ order: [], widths: {}, fields: {}, views: {}, calcs: [] }),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.workspaceId] }),

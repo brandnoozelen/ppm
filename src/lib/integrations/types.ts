@@ -113,6 +113,11 @@ export interface Connector {
   pullAttachments?(taskId: string): Promise<ExternalAttachment[]>;
   /** The bytes of one file from pullAttachments; throws ConnectorError when it is gone or too slow. */
   downloadAttachment?(file: ExternalAttachment): Promise<ReadableStream<Uint8Array>>;
+  /**
+   * Columns of the list view of a list or space (raw, provider shape; src/lib/view-columns.ts);
+   * null when it has no list view. Throws ConnectorError (not_found when the container is gone).
+   */
+  listViewColumns?(kind: "space" | "list", id: string): Promise<unknown[] | null>;
   /** One task as it is now; null when the provider no longer has it (deleted, no access). */
   getTask?(taskId: string): Promise<ExternalTask | null>;
   /** Real-time events (optional): register, inspect and remove the provider webhook. */

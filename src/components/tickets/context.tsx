@@ -18,6 +18,8 @@ export type ProjectInfo = {
   /** Folders and lists of this space (ADR 018), in sidebar order. */
   spaceFolders: Array<{ id: string; name: string; isTemplate?: boolean }>;
   lists: Array<{ id: string; name: string; folderId: string | null }>;
+  /** Columns of the ClickUp list views by list or space id (feedback 2026-12-01); only views that have some. */
+  viewColumns?: Record<string, { columns: string[]; widths: Record<string, number> }>;
   currentUserId: string;
 };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { SpaceIcon } from "@/components/ui/space-icon";
 import { useIsMutating } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -21,6 +22,8 @@ import { useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
 import { compareFieldValues } from "@/lib/custom-fields";
+import { DATA_COLUMNS, resolveColumns, toggleColumn } from "@/lib/view-columns";
+import type { ListColumn } from "./list-columns";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
 import { QuickAdd } from "./quick-add";
 import { TicketList } from "./ticket-list";
@@ -141,7 +144,6 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   // Field columns: remembered per person and space (Sprint 11c); an old link with ?fields= still wins.
   const urlFields = params.get("fields");
   const shownFieldIds = useMemo(() => (urlFields !== null ? urlFields.split(",").filter(Boolean) : (listLayout.fields[info.project.id] ?? [])), [urlFields, listLayout.fields, info.project.id]);
-  const fieldColumns = useMemo(() => info.fields.filter((f) => shownFieldIds.includes(f.id)), [info.fields, shownFieldIds]);
   const { canAdmin } = useShell();
 
   const [labels, setLabels] = useState(initialLabels);
@@ -159,6 +161,26 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const currentFolder = currentList?.folderId ? (info.spaceFolders.find((f) => f.id === currentList.folderId) ?? null) : null;
   // A list shows its own tasks and those added to it ("Hinzufügen zu", Sprint 12).
   const tickets = useMemo(() => (currentList ? allTickets.filter((x) => x.listId === currentList.id || x.extraListIds.includes(currentList.id)) : allTickets), [allTickets, currentList]);
+  // Columns of what is on screen (feedback 2026-12-01): the person's own for this list or space, else
+  // the ones of its ClickUp list view, else the older settings. An old link with ?fields= still wins.
+  const viewKey = currentList?.id ?? project.id;
+  const columns = useMemo(
+    () =>
+      resolveColumns({
+        viewKey,
+        viewDefault: urlFields !== null ? null : (info.viewColumns?.[viewKey] ?? null),
+        layout: urlFields !== null ? { ...listLayout, views: {} } : listLayout,
+        hidden: hiddenColumns,
+        legacyFields: shownFieldIds,
+        fieldIds: info.fields.map((f) => f.id),
+      }),
+    [viewKey, urlFields, info.viewColumns, info.fields, listLayout, hiddenColumns, shownFieldIds],
+  );
+  const saveColumns = (ids: string[]) => {
+    setListLayout({ ...listLayout, views: { ...listLayout.views, [viewKey]: ids } });
+    if (urlFields !== null) setParams({ fields: null });
+  };
+  const isField = (id: string) => info.fields.some((f) => f.id === id);
   const newListId = currentList?.id ?? null;
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
@@ -303,8 +325,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
       <div className="flex flex-col gap-4">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
-            {project.icon ? <span aria-hidden className="text-xl">{project.icon}</span> : null}
+            <SpaceIcon name={project.name} color={project.color} icon={project.icon} size="md" />
             {currentList ? (
               // Space › Ordner › Liste, like the path in ClickUp.
               <nav aria-label={t.lists.list} className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
@@ -399,15 +420,17 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
                   onShowDone={(on) => setParams({ done: on ? "1" : null })}
                   showSubtasks={showSubtasks}
                   onShowSubtasks={(on) => setParams({ subtasks: on ? "1" : null })}
-                  hidden={hiddenColumns}
-                  onHidden={setHiddenColumns}
-                  fields={info.fields}
-                  shownFields={shownFieldIds}
-                  menu={(p) => <ColumnMenu {...p} />}
-                  onShownFields={(ids) => {
-                    setListLayout({ ...listLayout, fields: { ...listLayout.fields, [project.id]: ids } });
-                    if (urlFields !== null) setParams({ fields: null });
+                  hidden={[...(hiddenColumns.includes("key") ? (["key"] as ListColumn[]) : []), ...DATA_COLUMNS.filter((c) => !columns.columns.includes(c))]}
+                  onHidden={(next) => {
+                    // The task ID column is one switch for all views; the others belong to this view.
+                    if (next.includes("key") !== hiddenColumns.includes("key")) setHiddenColumns(next.includes("key") ? [...hiddenColumns, "key"] : hiddenColumns.filter((c) => c !== "key"));
+                    const changed = DATA_COLUMNS.find((c) => next.includes(c) === columns.columns.includes(c));
+                    if (changed) saveColumns(toggleColumn(columns.columns, changed, !next.includes(changed)));
                   }}
+                  fields={info.fields}
+                  shownFields={columns.columns.filter(isField)}
+                  menu={(p) => <ColumnMenu {...p} />}
+                  onShownFields={(ids) => saveColumns([...columns.columns.filter((id) => !isField(id) || ids.includes(id)), ...ids.filter((id) => !columns.columns.includes(id))])}
                 />
               </>
             ) : null}
@@ -461,7 +484,10 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
             onOpen={open}
             onPatch={(ticketId, patch) => update.mutate({ ticketId, patch })}
             hidden={hiddenColumns}
-            fieldColumns={fieldColumns}
+            columns={columns.columns}
+            widths={columns.widths}
+            onColumns={saveColumns}
+            fieldColumns={info.fields}
             layout={listLayout}
             onLayout={setListLayout}
             showSubtasks={showSubtasks}

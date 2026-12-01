@@ -7,11 +7,18 @@ export type ListLayout = {
   order: string[];
   /** Width in px per column id. */
   widths: Record<string, number>;
-  /** Shown custom field columns per space (project id → field ids). */
+  /** Shown custom field columns per space (project id → field ids); before views existed. */
   fields: Record<string, string[]>;
+  /**
+   * The person's own columns per view (list or space id → column ids in order, built-in and fields),
+   * saved once they change a column there (feedback 2026-12-01). Wins over the view's ClickUp columns.
+   */
+  views: Record<string, string[]>;
+  /** Field columns whose "Berechnen" under each group is switched on (sum for numbers, else filled count). */
+  calcs: string[];
 };
 
-export const EMPTY_LIST_LAYOUT: ListLayout = { order: [], widths: {}, fields: {} };
+export const EMPTY_LIST_LAYOUT: ListLayout = { order: [], widths: {}, fields: {}, views: {}, calcs: [] };
 export const COLUMN_MIN = 64;
 export const COLUMN_MAX = 640;
 export const COLUMN_STEP = 16;
@@ -34,7 +41,11 @@ export function cleanListLayout(value: unknown): ListLayout {
   if (v.fields && typeof v.fields === "object") {
     for (const [k, list] of Object.entries(v.fields).slice(0, MAX_LAYOUT_SPACES)) if (ID.test(k)) fields[k] = ids(list).slice(0, MAX_LAYOUT_COLUMNS);
   }
-  return { order, widths, fields };
+  const views: Record<string, string[]> = {};
+  if (v.views && typeof v.views === "object") {
+    for (const [k, list] of Object.entries(v.views).slice(0, MAX_LAYOUT_SPACES)) if (ID.test(k)) views[k] = ids(list).slice(0, MAX_LAYOUT_COLUMNS);
+  }
+  return { order, widths, fields, views, calcs: ids(v.calcs).slice(0, MAX_LAYOUT_COLUMNS) };
 }
 
 /** `ids` (in their default order) arranged by the saved order; ids it does not know keep their default place after the known ones. */

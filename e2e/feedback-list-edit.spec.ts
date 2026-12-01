@@ -42,7 +42,9 @@ test("list: edit fields and title in place, sum of a number column", async ({ pa
     await expect(input).toHaveCount(0);
   }
   await expect(table(page).getByRole("button", { name: "Budget von MKT-1: 10,5 € – bearbeiten" })).toBeVisible();
-  await expect(table(page).getByRole("cell", { name: "Summe Budget: 15 €" })).toBeVisible();
+  // "Berechnen" under the column, like ClickUp (feedback 2026-12-01): a click shows the sum.
+  await table(page).getByRole("button", { name: "Budget berechnen" }).click();
+  await expect(table(page).getByRole("button", { name: "Summe Budget: 15 € – Berechnung für Budget ausblenden" })).toBeVisible();
   await shot(page, "list-edit-sum");
 
   // The title: the pencil turns it into a text box; Enter saves, Escape keeps the old one.
@@ -61,7 +63,7 @@ test("list: edit fields and title in place, sum of a number column", async ({ pa
   // Everything is stored.
   await page.reload();
   await expect(table(page).getByRole("button", { name: "MKT-1 öffnen: Neuer Titel aus der Liste" })).toBeVisible();
-  await expect(table(page).getByRole("cell", { name: "Summe Budget: 15 €" })).toBeVisible();
+  await expect(table(page).getByRole("button", { name: "Summe Budget: 15 € – Berechnung für Budget ausblenden" })).toBeVisible(); // the calculation is remembered
 });
 
 test("list: subtasks fold under their task and are added right there", async ({ page }) => {
@@ -185,6 +187,6 @@ test("list: drag & drop and arrow keys reorder tasks and move them to another st
   await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   const header = table(page).getByRole("rowheader", { name: /In Arbeit/ });
   await Promise.all([ticketSaved(page), table(page).getByRole("button", { name: "MKT-1 verschieben" }).dragTo(header)]);
-  await expect(table(page).getByRole("button", { name: /^Status von MKT-1/ })).toContainText("In Arbeit");
+  await expect(table(page).getByRole("button", { name: /^Status von MKT-1/ })).toHaveAccessibleName(/In Arbeit/);
   await shot(page, "list-dnd");
 });

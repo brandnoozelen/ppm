@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SpaceIcon } from "@/components/ui/space-icon";
 import {
   ChartCard,
   DueHeatmap,
@@ -57,7 +58,7 @@ export default async function DashboardPage({ params, searchParams }: Props) {
           </Link>
           {projects.map((p) => (
             <Link key={p.id} href={`${base}/dashboard?project=${p.key}`} aria-current={project?.id === p.id ? "page" : undefined} className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px]", project?.id === p.id ? "border-accent bg-accent/10" : "border-border text-muted hover:text-text")}>
-              <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: p.color }} />
+              <SpaceIcon name={p.name} color={p.color} size="xs" />
               {p.name}
             </Link>
           ))}

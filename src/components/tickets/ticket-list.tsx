@@ -5,7 +5,8 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
 import { ChevronDown, ChevronRight, CommentIcon } from "@/components/ui/icons";
 import { keyForIndex } from "@/lib/fractional";
-import { moveColumn, orderColumns, type ListLayout } from "@/lib/list-layout";
+import { moveColumn, type ListLayout } from "@/lib/list-layout";
+import { DATA_COLUMNS } from "@/lib/view-columns";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
@@ -15,7 +16,7 @@ import type { ListColumn } from "./list-columns";
 import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
 import { AssigneePicker, DueDateInput, PriorityPicker, StatusPicker } from "./pickers";
-import { PersonValue, PriorityValue, StatusLabel } from "./ticket-ui";
+import { PersonValue, PriorityValue } from "./ticket-ui";
 import { TicketMeta } from "./ticket-meta";
 import { TypeIcon } from "./type-icon";
 import deList from "@/lib/i18n/de/list";
@@ -30,7 +31,9 @@ const RowActions = dynamic(() => import("./list-row-parts").then((m) => m.RowAct
 const RowGrip = dynamic(() => import("./list-row-parts").then((m) => m.RowGrip));
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));
 const FieldValueCell = dynamic(() => import("./list-field-cells").then((m) => m.FieldValueCell));
-const SumRow = dynamic(() => import("./list-field-cells").then((m) => m.SumRow));
+const RowStatus = dynamic(() => import("./status-icon").then((m) => m.RowStatus));
+const GroupStatusLabel = dynamic(() => import("./status-icon").then((m) => m.GroupStatusLabel));
+const CalcRow = dynamic(() => import("./list-field-cells").then((m) => m.CalcRow));
 const ColumnHeader = dynamic(() => import("./list-header").then((m) => m.ColumnHeader));
 /** Default widths of the data columns until a person drags their own. */
 const COL_CLASS = { status: "w-36", assignee: "w-40", due: "w-32", priority: "w-32", comments: "w-24 text-right" };
@@ -45,12 +48,18 @@ type Props = {
   onPatch: (ticketId: string, patch: TicketPatch) => void;
   today: string;
   openTicketId: string | null;
-  /** Columns the person switched off. */
+  /** Built-in columns the person switched off – here only the task ID column counts. */
   hidden?: readonly ListColumn[];
-  /** Order and widths of the columns (per person, Sprint 11c) and how to save a change. */
+  /** The view's columns after the title, in order (built-in and field ids; src/lib/view-columns.ts). */
+  columns?: readonly string[];
+  /** Widths per column id: the person's, else the view's from ClickUp. */
+  widths?: Record<string, number>;
+  /** A column moved: the new order of the view's columns. */
+  onColumns?: (ids: string[]) => void;
+  /** The person's layout (widths, calculations) and how to save a change. */
   layout?: ListLayout;
   onLayout?: (layout: ListLayout) => void;
-  /** Custom fields shown as extra columns; a click on a cell edits the value in place. */
+  /** Custom fields of the space; those in `columns` show as columns, a click on a cell edits the value in place. */
   fieldColumns?: FieldDef[];
   /** Status grouping only: "+ Ticket hinzufügen" at the end of each group. */
   onAddToGroup?: (statusId: string, title: string) => void;
@@ -69,7 +78,7 @@ type Props = {
  * The list (Redesign X2, like emuchat): grouped, each group header with its colored label, the count
  * and a collapse toggle; 40 px rows with only a subtle bottom line; values are borderless chips.
  */
-export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], fieldColumns = [], layout, onLayout, onAddToGroup, onAddSubtask, onMove, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
+export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, onPatch, today, openTicketId, hidden = [], columns = [], widths = {}, onColumns, fieldColumns = [], layout, onLayout, onAddToGroup, onAddSubtask, onMove, showSubtasks, hiddenByGroup, onShowHidden }: Props) {
   const t = useT(MESSAGES);
   const tl = t.list; // `t` is the ticket inside the row loop
   const tm = t.meta;
@@ -78,15 +87,13 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   // The cell being edited in place: "<ticket id>:title" or "<ticket id>:<field id>".
   const [editing, setEditing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const numberFields = fieldColumns.filter((f) => f.type === "number");
   const showGroupHeaders = groupBy !== "none";
   const doneIds = new Set(statuses.filter((s) => s.category === "done").map((s) => s.id));
   const numberOf = new Map(groups.flatMap((g) => g.tickets.map((x) => [x.id, x.number] as const)));
   const show = (c: ListColumn) => !hidden.includes(c);
-  const dataCols = (["status", "assignee", "due", "priority", "comments"] as const).filter(show);
-  // Everything after the checkbox: key, title and the visible data columns.
-  // Data and field columns in the person's order (Sprint 11c); key and title stay in front.
-  const cols = orderColumns([...dataCols, ...fieldColumns.map((f) => f.id)], layout?.order ?? []).map((id) => ({ id, field: fieldColumns.find((f) => f.id === id) }));
+  // Everything after the checkbox: key, title and the view's columns in its order (feedback 2026-12-01).
+  const cols = columns.map((id) => ({ id, field: fieldColumns.find((f) => f.id === id) })).filter((c) => c.field || (DATA_COLUMNS as readonly string[]).includes(c.id));
+  const hasComments = cols.some((c) => c.id === "comments");
   const colLabel = { status: t.project.colStatus, assignee: tl.colAssignee, due: tl.colDue, priority: t.project.colPriority, comments: tl.colComments };
   const span = 1 + (show("key") ? 1 : 0) + cols.length;
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
@@ -96,7 +103,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   const groupLabel = (g: Group<TicketRow>): ReactNode => {
     if (groupBy === "status") {
       const status = statuses.find((s) => s.id === g.key);
-      if (status) return <StatusLabel status={status} />;
+      if (status) return <GroupStatusLabel status={status} />;
     }
     if (groupBy === "priority") return <PriorityValue value={Number(g.key.slice(1))} showNone />;
     if (groupBy === "assignee") return <PersonValue person={members.find((m) => m.id === g.key) ?? null} />;
@@ -216,8 +223,11 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                         />
                       </td>
                       {show("key") ? <td className="py-1 pr-2 font-mono text-xs whitespace-nowrap text-muted">{key}</td> : null}
-                      <td className={cn("w-full max-w-0 py-1 pr-3", nested && "pl-6")}>
+                      {/* At least 26rem for the title: with many columns the table scrolls sideways, like ClickUp. */}
+                      <td className={cn("w-full max-w-0 py-1 pr-3 md:min-w-[26rem]", nested && "pl-6")}>
                         <div className="flex min-w-0 items-center gap-2">
+                          {/* Status as an icon before the title, like ClickUp (feedback 2026-12-01). */}
+                          {pending ? null : <RowStatus value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} />}
                           {editing === `${t.id}:title` ? (
                             <TitleEditor value={t.title} label={tl.titleOf(key)} onSave={(title) => onPatch(t.id, { title })} onDone={() => setEditing(null)} />
                           ) : (
@@ -247,7 +257,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                           )}
                           </>
                           )}
-                          {!show("comments") && t.commentCount > 0 ? (
+                          {!hasComments && t.commentCount > 0 ? (
                             <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
                               <CommentIcon size={14} />
                               {t.commentCount}
@@ -271,12 +281,12 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                       ) : (
                         <>
                           {cols.map((c) => {
-                            const style = layout?.widths[c.id] ? { maxWidth: layout.widths[c.id] } : undefined;
+                            const style = widths[c.id] ? { maxWidth: widths[c.id] } : undefined;
                             const cell = "hidden py-1 pr-2 md:table-cell";
                             if (c.field) {
                               const f = c.field;
                               return (
-                                <td key={c.id} className={cn(cell, "text-xs", !style && "max-w-48")} style={style}>
+                                <td key={c.id} className={cn(cell, "text-xs", !style && "max-w-48", f.type === "number" && "text-right")} style={style}>
                                   <FieldValueCell field={f} value={t.fields[f.id]} ticketKey={key} nameOf={nameOf} onSave={(value) => onPatch(t.id, { fields: { [f.id]: value } })} />
                                 </td>
                               );
@@ -285,7 +295,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               case "status":
                                 return <td key={c.id} className={cell}><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td>;
                               case "assignee":
-                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center gap-1"><AssigneePicker value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={1} onRemove={(id) => onPatch(t.id, { extraAssigneeIds: t.extraAssigneeIds.filter((x) => x !== id) })} /></span></td>;
+                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center"><AssigneePicker compact value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={2} onRemove={(id) => onPatch(t.id, { extraAssigneeIds: t.extraAssigneeIds.filter((x) => x !== id) })} /></span></td>;
                               case "due":
                                 return <td key={c.id} className={cell}><DueDateInput value={t.dueDate} time={t.dueTime} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td>;
                               case "priority":
@@ -326,17 +336,17 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
               <span className="sr-only">{t.list.select}</span>
             </th>
             {show("key") ? <th scope="col" className={cn(head, "w-20")}>{t.project.colKey}</th> : null}
-            <th scope="col" className={head}>{t.project.colTitle}</th>
+            <th scope="col" className={cn(head, "md:min-w-[26rem]")}>{t.project.colTitle}</th>
             {cols.map((c, i) => (
               <ColumnHeader
                 key={c.id}
                 id={c.id}
                 label={c.field?.name ?? colLabel[c.id as keyof typeof colLabel]}
                 className={COL_CLASS[c.id as keyof typeof COL_CLASS]}
-                width={layout?.widths[c.id]}
+                width={widths[c.id]}
                 index={i}
                 count={cols.length}
-                onMove={(id, index) => layout && onLayout?.({ ...layout, order: moveColumn(cols.map((x) => x.id), layout.order, id, index) })}
+                onMove={(id, index) => onColumns?.(moveColumn(cols.map((x) => x.id), cols.map((x) => x.id), id, index))}
                 onWidth={(id, px) => layout && onLayout?.({ ...layout, widths: { ...layout.widths, [id]: px } })}
               />
             ))}
@@ -407,7 +417,9 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
               {closed
                 ? null
                 : top(g).map((t) => renderRow(t, false, g))}
-              {!closed && numberFields.length > 0 && g.tickets.length > 0 ? <SumRow fields={cols.map((c) => c.field)} tickets={g.tickets} labelSpan={span - cols.length} nameOf={nameOf} /> : null}
+              {!closed && g.tickets.length > 0 && cols.some((c) => c.field) && layout && onLayout ? (
+                <CalcRow fields={cols.map((c) => c.field)} tickets={g.tickets} labelSpan={span - cols.length} nameOf={nameOf} calcs={layout.calcs} onCalcs={(calcs) => onLayout({ ...layout, calcs })} />
+              ) : null}
               {!closed && canAdd && onAddToGroup ? <AddTicketRow statusName={g.label} colSpan={span} onCreate={(title) => onAddToGroup(g.key, title)} /> : null}
             </tbody>
           );

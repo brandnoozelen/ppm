@@ -104,7 +104,7 @@ export type RunCursor = {
   maxUpdated?: string | null;
 };
 
-export type RunCounts = { read: number; created: number; updated: number; unchanged: number; skipped: number; errors: number; comments: number; unlinked: number; duplicates: number; attachments?: number };
+export type RunCounts = { read: number; created: number; updated: number; unchanged: number; skipped: number; errors: number; comments: number; unlinked: number; duplicates: number; attachments?: number; views?: number };
 export const emptyCounts = (): RunCounts => ({ read: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0, comments: 0, unlinked: 0, duplicates: 0 });
 
 /**
