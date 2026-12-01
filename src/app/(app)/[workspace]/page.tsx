@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SpaceIcon } from "@/components/ui/space-icon";
 import { Button } from "@/components/ui/button";
 import { listArchivedProjects, listProjectsWithTickets } from "@/db/queries/projects";
 import { hasRole, requireMember } from "@/lib/authz";
@@ -54,8 +55,7 @@ export default async function WorkspacePage({ params }: Props) {
         <section key={p.id} className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface">
           <h2 className="border-b border-border font-semibold">
             <Link href={`/${slug}/p/${p.key}`} className="flex items-center gap-2 px-4 py-2 hover:bg-hover">
-              <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />
-              {p.icon ? <span aria-hidden>{p.icon}</span> : null}
+              <SpaceIcon name={p.name} color={p.color} icon={p.icon} />
               {p.name}
             </Link>
           </h2>
@@ -80,7 +80,7 @@ export default async function WorkspacePage({ params }: Props) {
           <ul className="rounded-[var(--radius-card)] border border-border bg-surface">
             {archived.map((p) => (
               <li key={p.id} className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-0">
-                <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />
+                <SpaceIcon name={p.name} color={p.color} />
                 <span className="flex-1">{p.name}</span>
                 <span className="font-mono text-[13px] text-muted">{p.key}</span>
                 <form action={setProjectArchivedAction}>

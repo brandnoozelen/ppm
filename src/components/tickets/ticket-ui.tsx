@@ -40,7 +40,7 @@ const PALETTE_TONE: Record<PaletteColor, string> = {
 };
 
 // The four default status colors (project-templates.ts) map onto the meaning colors.
-const DEFAULT_COLOR_TONE: Record<string, keyof typeof TONE> = { "#78716C": "open", "#3B82F6": "active", "#9B5DE5": "review", "#22C55E": "done" };
+export const DEFAULT_COLOR_TONE: Record<string, keyof typeof TONE> = { "#78716C": "open", "#3B82F6": "active", "#9B5DE5": "review", "#22C55E": "done" };
 
 /**
  * Label colors of a status: the default colors become the fixed meaning colors (Offen beige,
@@ -57,10 +57,11 @@ export function statusTone(status: Pick<StatusOption, "name" | "color" | "catego
   return TONE[status.category];
 }
 
-/** A status as a small uppercase label (IN ARBEIT, OFFEN …). */
-export function StatusLabel({ status, className }: { status: Pick<StatusOption, "name" | "color" | "category">; className?: string }) {
+/** A status as a small uppercase label (IN ARBEIT, OFFEN …); `icon` goes in front (group headers, like ClickUp). */
+export function StatusLabel({ status, className, icon }: { status: Pick<StatusOption, "name" | "color" | "category">; className?: string; icon?: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex h-5 max-w-full items-center truncate rounded px-1.5 text-[11px] font-bold tracking-wide whitespace-nowrap uppercase", statusTone(status), className)}>
+    <span className={cn("inline-flex h-5 max-w-full items-center gap-1 truncate rounded px-1.5 text-[11px] font-bold tracking-wide whitespace-nowrap uppercase", statusTone(status), className)}>
+      {icon}
       {status.name}
     </span>
   );
@@ -144,7 +145,7 @@ export function PersonValue({ person, compact = false }: { person: { id: string;
     );
   }
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-secondary">
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-secondary" title={compact ? person.name : undefined}>
       <Avatar user={person} size="sm" />
       {compact ? null : <span className="truncate">{person.name}</span>}
     </span>

@@ -645,6 +645,13 @@ export const en: Messages = {
     title: "Inbox",
     navLabel: (n: number) => (n ? `Inbox, ${n} unread` : "Inbox"),
   },
+  listCalc: {
+    calc: "Calculate",
+    calcFor: (field: string) => `Calculate ${field}`,
+    calcOff: (field: string) => `Hide calculation for ${field}`,
+    filled: (n: number, total: number) => `${n} of ${total}`,
+    filledOf: (field: string, n: number, total: number) => `${field}: ${n} of ${total} filled`,
+  },
   inboxTools: {
     unread: (n: number) => `${n} unread`,
     empty: "No notifications. Assignments, mentions and status changes on your tasks show up here.",

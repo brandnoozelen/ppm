@@ -5,7 +5,7 @@ import { Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { MAX_TITLE } from "@/lib/limits";
-import { parseQuickAdd, type QuickAddResult } from "@/lib/quick-add";
+import type { parseQuickAdd, QuickAddResult } from "@/lib/quick-add";
 import { useProjectInfo } from "./context";
 import { todayInBerlin } from "./list-model";
 import deList from "@/lib/i18n/de/list";
@@ -19,15 +19,24 @@ export const QuickAdd = forwardRef<HTMLInputElement, { onCreate: (ticket: QuickA
   const locale = useLocale();
   const { members, currentUserId } = useProjectInfo();
   const [text, setText] = useState("");
-  const parsed = parseQuickAdd(text, { members, today: todayInBerlin(), currentUserId, locale });
+  // The parser loads on the first focus (JS budget of the space page); until then the text is the title.
+  const [parse, setParse] = useState<typeof parseQuickAdd | null>(null);
+  const load = () => import("@/lib/quick-add").then((m) => (setParse(() => m.parseQuickAdd), m.parseQuickAdd));
+  const context = { members, today: todayInBerlin(), currentUserId, locale };
+  const parsed: QuickAddResult = parse ? parse(text, context) : { title: text, tokens: [] };
   const near = text.length > MAX_TITLE * 0.8;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!parsed.title.trim()) return;
-        onCreate(parsed);
+        if (!text.trim()) return;
+        const submitted = text;
         setText("");
+        void (parse ? Promise.resolve(parse) : load()).then((p) => {
+          const result = p(submitted, context);
+          if (result.title.trim()) onCreate(result);
+          else setText(submitted);
+        });
       }}
       className="flex flex-col gap-1"
     >
@@ -40,6 +49,7 @@ export const QuickAdd = forwardRef<HTMLInputElement, { onCreate: (ticket: QuickA
           value={text}
           maxLength={MAX_TITLE}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => void (parse || load())}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               setText("");

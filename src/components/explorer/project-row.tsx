@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Dropdown, type DropdownItem } from "@/components/ui/dropdown";
 import { Grip, More } from "@/components/ui/icons";
+import { SpaceIcon } from "@/components/ui/space-icon";
 import { projectHref, useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
@@ -87,8 +88,7 @@ function ProjectRowView({ project, folders, favorite, onToggleFavorite, onMoveTo
       {handle ?? <span className="w-5 shrink-0" />}
       {withTree ? <SpaceToggle project={project} /> : null}
       <Link href={projectHref(shell, project.key)} aria-current={active ? "page" : undefined} className={cn("flex min-w-0 flex-1 items-center gap-2 py-1 text-sm", active ? "font-semibold text-accent-strong" : "text-secondary hover:text-text")}>
-        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
-        {project.icon ? <span aria-hidden>{project.icon}</span> : null}
+        <SpaceIcon name={project.name} color={project.color} icon={project.icon} />
         <span className="truncate">{project.name}</span>
         {project.openCount > 0 ? (
           <span className="ml-auto text-xs font-normal text-muted tabular-nums" aria-label={t.explorer.openCount(project.openCount)}>

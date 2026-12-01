@@ -41,6 +41,8 @@ export type FakeData = {
   }>;
   tasks: FakeTask[];
   comments: Record<string, FakeComment[]>;
+  /** Answers of GET /list/{id}/view and /space/{id}/view by "list:<id>" / "space:<id>"; default: no views. */
+  views?: Record<string, unknown>;
 };
 
 export type FakeOptions = {
@@ -193,6 +195,9 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
     if ((m = /^\/space\/([^/]+)\/folder$/.exec(path))) {
       const s = data.spaces.find((x) => x.id === m![1]);
       return s ? json(200, { folders: s.folders }) : json(404, { err: "not found" });
+    }
+    if ((m = /^\/(list|space)\/([^/]+)\/view$/.exec(path))) {
+      return json(200, data.views?.[`${m[1]}:${m[2]}`] ?? { views: [], required_views: {} });
     }
     if ((m = /^\/space\/([^/]+)\/list$/.exec(path))) {
       const s = data.spaces.find((x) => x.id === m![1]);

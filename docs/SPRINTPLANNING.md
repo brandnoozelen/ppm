@@ -298,6 +298,16 @@ Feedback Len mit Screenshot der ClickUp-„Daily Summary“.
 - [x] Kommt um 7 Uhr an alle mit „Einmal täglich“, sobald etwas heute fällig/überfällig ist oder es Neuigkeiten gibt (vorher nur bei Neuigkeiten); erledigte Aufgaben, archivierte und fremde persönliche Spaces bleiben draußen
 - Keine Migration; `src/lib/daily-summary.ts` (Aufbau), `src/lib/digest.ts` (Abfragen)
 
+### Aussehen wie ClickUp und Spalten aus ClickUp (01.12.2026)
+Feedback Len mit Screenshots (Liste „Kundenabstimmung“ in PPM und ClickUp, ClickUp-Seitenleiste).
+- [x] Space-Icons: farbiges Quadrat mit Anfangsbuchstaben (oder eigenem Icon) statt Punkt – Seitenleiste, Kopf, Übersicht, Dashboard, eingeklappte Leiste
+- [x] Status als Symbol vor dem Titel (leerer Ring / halb / Haken), Klick ändert den Status; Gruppenkopf mit Symbol; Status-Spalte nur noch, wenn die Ansicht sie hat
+- [x] Personen-Spalte nur Avatare (Name beim Überfahren), weitere Personen als Stapel
+- [x] Dropdown- und Label-Felder als Farbflächen, Zahlen rechtsbündig; „Berechnen“ unter jeder Feldspalte (Summe bzw. „n von m“ ausgefüllt, pro Person gemerkt)
+- [x] Spalten aus ClickUp: der Abgleich liest die Listenansicht jeder Liste und jedes Space (`GET /list|space/{id}/view`, einmal am Tag, 2 Min. pro Lauf) → `task_list.view_columns` / `project.view_columns`; gilt für alle, wer etwas ändert, bekommt eigene Spalten für diese Liste (`user_pref.list_layout.views`)
+- Titel mindestens 26rem breit, bei vielen Spalten scrollt die Tabelle seitlich; Parser der Schnelleingabe lädt beim ersten Fokus (JS-Budget)
+- Migration 0044 (`view_columns`, Default `list_layout`)
+
 ## Backlog (nach MVP)
 - Ticket-Vorlagen
 - Wiederkehrende Tickets

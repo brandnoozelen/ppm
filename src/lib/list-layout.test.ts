@@ -8,12 +8,14 @@ describe("cleanListLayout", () => {
         order: ["status", "due", "status", 5, "bad id!"],
         widths: { status: 120, due: 5, x: 9999, "bad id!": 100, prio: "wide" },
         fields: { p1: ["f1", "f1", 3], "bad id!": ["f2"] },
+        views: { l1: ["assignee", "f1", "assignee", 7], "bad id!": ["due"] },
+        calcs: ["f1", "f1", 2],
       }),
-    ).toEqual({ order: ["status", "due"], widths: { status: 120, due: COLUMN_MIN, x: COLUMN_MAX }, fields: { p1: ["f1"] } });
+    ).toEqual({ order: ["status", "due"], widths: { status: 120, due: COLUMN_MIN, x: COLUMN_MAX }, fields: { p1: ["f1"] }, views: { l1: ["assignee", "f1"] }, calcs: ["f1"] });
   });
 
   it.each([null, "x", [], 3])("turns %j into an empty layout", (v) => {
-    expect(cleanListLayout(v)).toEqual({ order: [], widths: {}, fields: {} });
+    expect(cleanListLayout(v)).toEqual({ order: [], widths: {}, fields: {}, views: {}, calcs: [] });
   });
 });
 

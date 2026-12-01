@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import type { ListLayout } from "@/lib/list-layout";
 import Link from "next/link";
+import { SpaceIcon } from "@/components/ui/space-icon";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { savePrefsAction } from "@/app/(app)/[workspace]/actions";
@@ -358,7 +359,7 @@ function CollapsedProjects({ explorer }: { explorer: ExplorerData }) {
                 aria-current={pathname.startsWith(href) ? "page" : undefined}
                 className={cn("flex size-10 items-center justify-center rounded-[var(--radius-badge)]", pathname.startsWith(href) ? "bg-content shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-hover")}
               >
-                {p.icon ? <span aria-hidden>{p.icon}</span> : <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />}
+                <SpaceIcon name={p.name} color={p.color} icon={p.icon} size="md" />
               </Link>
             </Tooltip>
           </li>

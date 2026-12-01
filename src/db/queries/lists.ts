@@ -52,6 +52,20 @@ export async function listStructure(workspaceId: string, projectId?: string, exe
   return { folders, lists };
 }
 
+/**
+ * Columns of the ClickUp list views of a space and its lists (feedback 2026-12-01): list or space id →
+ * columns and widths, only for views that show some. The caller has checked access to the space.
+ */
+export async function viewColumnsOf(workspaceId: string, projectId: string): Promise<Record<string, { columns: string[]; widths: Record<string, number> }>> {
+  const [lists, spaces] = await Promise.all([
+    db.select({ id: taskList.id, view: taskList.viewColumns }).from(taskList).where(and(eq(taskList.workspaceId, workspaceId), eq(taskList.projectId, projectId))),
+    db.select({ id: project.id, view: project.viewColumns }).from(project).where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId))),
+  ]);
+  const out: Record<string, { columns: string[]; widths: Record<string, number> }> = {};
+  for (const r of [...lists, ...spaces]) if (r.view?.columns.length) out[r.id] = { columns: r.view.columns, widths: r.view.widths };
+  return out;
+}
+
 async function activeSpace(exec: Exec, workspaceId: string, projectId: string) {
   const [p] = await exec
     .select({ id: project.id })
