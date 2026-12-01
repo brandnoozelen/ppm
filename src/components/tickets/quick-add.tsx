@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import { Plus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -22,6 +22,10 @@ export const QuickAdd = forwardRef<HTMLInputElement, { onCreate: (ticket: QuickA
   // The parser loads on the first focus (JS budget of the space page); until then the text is the title.
   const [parse, setParse] = useState<typeof parseQuickAdd | null>(null);
   const load = () => import("@/lib/quick-add").then((m) => (setParse(() => m.parseQuickAdd), m.parseQuickAdd));
+  // Also when text arrives without a focus event (typed before the page was hydrated).
+  useEffect(() => {
+    if (text && !parse) void load();
+  }, [text, parse]);
   const context = { members, today: todayInBerlin(), currentUserId, locale };
   const parsed: QuickAddResult = parse ? parse(text, context) : { title: text, tokens: [] };
   const near = text.length > MAX_TITLE * 0.8;
