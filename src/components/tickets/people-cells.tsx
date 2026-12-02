@@ -1,7 +1,7 @@
 "use client";
 
-// "Verantwortlich" and person groups in list rows (ADR 024). Loaded after the page (next/dynamic in
-// ticket-list) so the space page stays within the JS budget.
+// "Verantwortlich" and person groups in list rows (ADR 024). Kept small: they are part of the
+// space page bundle (JS budget); the editors live in people-parts.
 import { Avatar } from "@/components/ui/avatar";
 import { useT } from "@/lib/i18n/client";
 import { useProjectInfo } from "./context";

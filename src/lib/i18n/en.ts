@@ -2073,12 +2073,14 @@ export const en: Messages = {
   people: {
     responsible: "Responsible",
     creatorAlways: (name: string) => `${name} created the task and always stays responsible`,
+    groups: "Groups",
+    groupMembers: (name: string, n: number) => `Group ${name}, ${n === 1 ? "1 member" : `${n} members`}`,
+  },
+  peopleEdit: {
     creator: "Creator",
     addResponsibleTo: (ticket: string) => `Add a responsible person to ${ticket}`,
-    groups: "Groups",
     addGroup: "Assign group",
     addGroupTo: (ticket: string) => `Assign a group to ${ticket}`,
     removeGroup: (name: string) => `Remove group ${name}`,
-    groupMembers: (name: string, n: number) => `Group ${name}, ${n === 1 ? "1 member" : `${n} members`}`,
   },
 };

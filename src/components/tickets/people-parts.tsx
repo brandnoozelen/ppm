@@ -13,9 +13,10 @@ import { GroupDot } from "./people-cells";
 import { useProjectInfo } from "./context";
 import deMembers from "@/lib/i18n/de/members";
 import dePeople from "@/lib/i18n/de/people";
+import dePeopleEdit from "@/lib/i18n/de/peopleEdit";
 import deTicket from "@/lib/i18n/de/ticket";
 
-const MESSAGES = { members: deMembers, people: dePeople, ticket: deTicket };
+const MESSAGES = { members: deMembers, people: dePeople, peopleEdit: dePeopleEdit, ticket: deTicket };
 
 type Props = {
   value: string[];
@@ -85,7 +86,7 @@ export function Responsibles({ creator, value, ticketLabel, onChange }: { creato
         <li className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[var(--radius-badge)] px-1.5 text-sm text-secondary" title={t.people.creatorAlways(author.name)}>
           <Avatar user={author} size="sm" />
           <span className="truncate">{author.name}</span>
-          <span className="text-xs text-muted">({t.people.creator})</span>
+          <span className="text-xs text-muted">({t.peopleEdit.creator})</span>
           <span className="sr-only">{t.people.creatorAlways(author.name)}</span>
         </li>
       ) : null}
@@ -112,7 +113,7 @@ export function Responsibles({ creator, value, ticketLabel, onChange }: { creato
                 {people.length === 0 && !author ? t.ticket.addPerson : null}
               </span>
             }
-            triggerLabel={t.people.addResponsibleTo(ticketLabel)}
+            triggerLabel={t.peopleEdit.addResponsibleTo(ticketLabel)}
             triggerClassName="inline-flex h-7 items-center rounded-[var(--radius-badge)] px-1.5 text-sm hover:bg-hover aria-expanded:bg-hover"
             items={candidates.map((m) => ({
               label: m.id === currentUserId ? `${m.name} (${t.members.you})` : m.name,
@@ -140,7 +141,7 @@ export function GroupAssignees({ value, ticketLabel, onChange }: { value: string
           <span className="truncate" title={t.people.groupMembers(g.name, g.memberIds.length)}>{g.name}</span>
           <button
             type="button"
-            aria-label={t.people.removeGroup(g.name)}
+            aria-label={t.peopleEdit.removeGroup(g.name)}
             onClick={() => onChange(value.filter((id) => id !== g.id))}
             className="inline-flex size-6 items-center justify-center rounded-[var(--radius-badge)] text-muted hover:text-primary"
           >
@@ -154,10 +155,10 @@ export function GroupAssignees({ value, ticketLabel, onChange }: { value: string
             trigger={
               <span className="inline-flex items-center gap-1 text-muted">
                 <Plus size={14} />
-                {chosen.length === 0 ? t.people.addGroup : null}
+                {chosen.length === 0 ? t.peopleEdit.addGroup : null}
               </span>
             }
-            triggerLabel={t.people.addGroupTo(ticketLabel)}
+            triggerLabel={t.peopleEdit.addGroupTo(ticketLabel)}
             triggerClassName="inline-flex h-7 items-center rounded-[var(--radius-badge)] px-1.5 text-sm hover:bg-hover aria-expanded:bg-hover"
             items={candidates.map((g) => ({ label: g.name, icon: <GroupDot color={g.color} />, onSelect: () => onChange([...value, g.id]) }))}
           />

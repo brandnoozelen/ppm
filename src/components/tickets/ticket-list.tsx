@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { GroupStack, ResponsibleStack } from "./people-cells";
 import { Fragment, useState, type ReactNode } from "react";
 import type { TicketRow } from "@/db/queries/tickets";
 import { ChevronDown, ChevronRight, CommentIcon } from "@/components/ui/icons";
@@ -27,8 +28,6 @@ const MESSAGES = { list: deList, meta: deMeta, project: deProject };
 
 const AddTicketRow = dynamic(() => import("./list-extras").then((m) => m.AddTicketRow));
 const MobileMeta = dynamic(() => import("./list-row-parts").then((m) => m.MobileMeta));
-const GroupStack = dynamic(() => import("./people-cells").then((m) => m.GroupStack), { ssr: false });
-const ResponsibleStack = dynamic(() => import("./people-cells").then((m) => m.ResponsibleStack), { ssr: false });
 const RowActions = dynamic(() => import("./list-row-parts").then((m) => m.RowActions));
 const RowGrip = dynamic(() => import("./list-row-parts").then((m) => m.RowGrip));
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));
