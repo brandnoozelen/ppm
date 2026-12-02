@@ -1,5 +1,5 @@
 /**
- * Build "sha-<40 hex>" → "sha-<7 hex>" for /api/health: enough for scripts/deploy.sh to see the
+ * Build "sha-<40 hex>" → "sha-<7 hex>" for /api/health: enough for a deploy (update.sh) to see the
  * new version, less to fingerprint the exact build from outside.
  */
 export function shortVersion(raw: string | undefined): string {

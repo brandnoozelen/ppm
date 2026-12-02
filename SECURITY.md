@@ -18,8 +18,9 @@ Verboten: MD5/SHA-1 für Sicherheit, ECB/CBC ohne MAC, `createCipher`, feste IVs
 `crypto-js`, `===` auf Signaturen, deaktivierte Zertifikatsprüfung, eigene Krypto-Konstruktionen.
 
 ## Schlüssel & Secrets
-- Produktion: nur Umgebungsvariablen im mittwald-Stack (`BETTER_AUTH_SECRET`, `POSTGRES_PASSWORD`,
-  `SMTP_PASSWORD`, `MATOMO_TOKEN`); Deploy über `scripts/deploy.sh` (gibt nichts aus).
+- Produktion: nur in der `.env` auf dem Hetzner-Server (`/opt/inhouseticket`, nur root lesbar:
+  `BETTER_AUTH_SECRET`, `POSTGRES_PASSWORD`, `SMTP_PASSWORD`, `INTEGRATION_SECRET` …); Deploy per `./update.sh`
+  (lässt die `.env` unverändert, siehe `docs/betrieb.md`).
 - Nie im Repo; `.env*` ist gitignored und in `.dockerignore`, `.env.example` nur mit Platzhaltern.
 - Getrennt pro Umgebung (lokal/E2E/Produktion) und pro Projekt; nie zwischen inhouseticket, emuchat, wytboard teilen.
 - Sicherung: Passwortmanager, getrennt von den Datenbank-Backups; Zugriff nur Betreiber.
@@ -29,8 +30,8 @@ Verboten: MD5/SHA-1 für Sicherheit, ECB/CBC ohne MAC, `createCipher`, feste IVs
 ## Rotation von `BETTER_AUTH_SECRET`
 Better Auth kennt versionierte Secrets (`BETTER_AUTH_SECRETS`, erstes = aktiv). Ablauf:
 1. Neues Secret erzeugen (`openssl rand -base64 32`).
-2. `BETTER_AUTH_SECRETS="2:<neu>,1:<alt>"` im Stack setzen, `BETTER_AUTH_SECRET` bleibt vorerst auf dem alten Wert
-   (entschlüsselt Bestände ohne Versionskennung). `scripts/deploy.sh` und `infra/mittwald-stack.yml` müssen die
+2. `BETTER_AUTH_SECRETS="2:<neu>,1:<alt>"` in der `.env` auf dem Server setzen, `BETTER_AUTH_SECRET` bleibt vorerst
+   auf dem alten Wert (entschlüsselt Bestände ohne Versionskennung). `selfhost/docker-compose.yml` muss die
    Variable dafür durchreichen.
 3. Ausrollen. Sitzungen müssen sich ggf. neu anmelden; Hashes (Tokens, Passwörter) sind nicht betroffen.
 4. Alte Version entfernen, sobald keine verschlüsselte Zeile sie mehr nutzt.

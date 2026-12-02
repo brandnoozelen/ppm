@@ -30,7 +30,7 @@ pnpm db:up          # Postgres 16 (Port 5442) + Mailpit (8025) per docker compos
 pnpm db:generate    # Drizzle Migration erzeugen
 pnpm db:migrate     # Migration ausführen
 pnpm db:studio      # Drizzle Studio
-scripts/deploy.sh   # Ausrollen auf mittwald (Details: docs/betrieb.md)
+ssh ppm "cd /opt/inhouseticket && ./update.sh sha-<commit>"   # Ausrollen auf Hetzner, ppm.brandnooz.de (docs/betrieb.md)
 selfhost/           # Firmen-Instanz auf eigenem Server (SELF_HOSTED, src/lib/instance.ts; Anleitung: docs/selbst-hosten.md)
 ```
 

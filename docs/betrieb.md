@@ -2,6 +2,9 @@
 
 Fortgeschrieben nach jedem Deploy, der etwas an der Infrastruktur ändert.
 
+> Stand 2026-12-02: Live ist der Hetzner-Server (`ppm.brandnooz.de`, siehe „Ausrollen“). Die Abschnitte zu
+> mittwald unten beschreiben den früheren Betrieb und bleiben nur zur Nachvollziehbarkeit stehen.
+
 ## mittwald
 
 | | |
@@ -77,25 +80,18 @@ Absender-IPs). Solange der Webhook gesund ist, läuft das Polling nur noch alle 
 
 ## Ausrollen
 
+Live läuft die Instanz auf dem Hetzner-Server unter `ppm.brandnooz.de` (SSH-Host `ppm`), nicht mehr auf mittwald.
+`scripts/deploy.sh` und `scripts/set-smtp-password.sh` (mittwald) sind am 2026-12-02 entfernt worden.
+
 ```sh
-scripts/deploy.sh                                   # HEAD von main, CI muss grün sein
-BETA_ALLOWED_DOMAINS=studioluy.de,firma.de scripts/deploy.sh   # Beta-Liste ändern; " " leert sie (Registrierung offen)
-SUPERADMIN_EMAILS=a@x.de,b@y.de scripts/deploy.sh             # Betreiber-Zugang /admin ändern
-TESTER_EMAILS=a@gmail.com,b@web.de scripts/deploy.sh          # einzelne Tester trotz Freemail/Beta zulassen (ohne /admin); " " leert die Liste
-SITE_INDEXABLE=true scripts/deploy.sh                          # zum Launch: Suchmaschinen zulassen (Sitemap, robots)
-MATOMO_SITE_ID=4 MATOMO_TOKEN=… scripts/deploy.sh             # Matomo einschalten; MATOMO_TOKEN=" " schaltet aus
-scripts/set-smtp-password.sh                        # SMTP-Passwort setzen (fragt verdeckt, nur Len)
+# CI auf main grün (Job "image" hat ghcr.io/brandnoozelen/ppm:sha-<commit> gebaut), dann:
+ssh ppm "cd /opt/inhouseticket && ./update.sh sha-<40-stelliger Commit>"
+curl -s https://ppm.brandnooz.de/api/health        # meldet version sha-<7 Zeichen>
 ```
 
-Seit 2026-10-10 ist die Beta-Liste leer (Registrierung offen) und `SITE_INDEXABLE=true`.
-
-Migrationen laufen beim Start des App-Containers. Prüfung: `https://app.inhouseticket.com/api/health` meldet
-`status`, `database` und `version` (= `sha-<commit>`).
-
-Logs: `mw container logs -p p-flw0r0 app`
-
-⚠ Der vHost zeigt auf die Container-ID von `app`. Wird der Service umbenannt oder der Stack neu angelegt,
-muss der vHost neu verbunden werden (`mw domain virtualhost update f3f931a6-… --path-to-container "/:<id>:3000/tcp"`).
+`update.sh` sichert vorher Datenbank und Anhänge, startet neu (Migrationen beim Start) und wartet auf den
+Health-Check. Einstellungen (`.env`) liegen auf dem Server in `/opt/inhouseticket`. Details, Zurückgehen und
+Wiederherstellen: `docs/selbst-hosten.md`, Schritte 11 und 12.
 
 ## Backups
 
