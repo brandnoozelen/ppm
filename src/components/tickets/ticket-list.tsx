@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
-import { ExtraAssigneeStack, GroupStack, ResponsibleStack } from "./people-stack";
+import { ExtraAssigneeStack } from "./people-stack";
 import type { ListColumn } from "./list-columns";
 import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
@@ -27,6 +27,8 @@ const MESSAGES = { list: deList, meta: deMeta, project: deProject };
 
 const AddTicketRow = dynamic(() => import("./list-extras").then((m) => m.AddTicketRow));
 const MobileMeta = dynamic(() => import("./list-row-parts").then((m) => m.MobileMeta));
+const GroupStack = dynamic(() => import("./people-cells").then((m) => m.GroupStack));
+const ResponsibleStack = dynamic(() => import("./people-cells").then((m) => m.ResponsibleStack));
 const RowActions = dynamic(() => import("./list-row-parts").then((m) => m.RowActions));
 const RowGrip = dynamic(() => import("./list-row-parts").then((m) => m.RowGrip));
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));

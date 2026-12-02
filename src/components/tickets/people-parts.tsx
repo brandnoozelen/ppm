@@ -9,12 +9,13 @@ import { Dropdown } from "@/components/ui/dropdown";
 import { Close, Plus } from "@/components/ui/icons";
 import { useT } from "@/lib/i18n/client";
 import { MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_GROUPS_PER_TICKET } from "@/lib/limits";
-import { GroupDot } from "./people-stack";
+import { GroupDot } from "./people-cells";
 import { useProjectInfo } from "./context";
 import deMembers from "@/lib/i18n/de/members";
+import dePeople from "@/lib/i18n/de/people";
 import deTicket from "@/lib/i18n/de/ticket";
 
-const MESSAGES = { members: deMembers, ticket: deTicket };
+const MESSAGES = { members: deMembers, people: dePeople, ticket: deTicket };
 
 type Props = {
   value: string[];
@@ -79,13 +80,13 @@ export function Responsibles({ creator, value, ticketLabel, onChange }: { creato
   const people = value.map((id) => members.find((m) => m.id === id)).filter((m) => m !== undefined);
   const candidates = members.filter((m) => m.id !== creator && !value.includes(m.id));
   return (
-    <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t.ticket.responsible}>
+    <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t.people.responsible}>
       {author ? (
-        <li className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[var(--radius-badge)] px-1.5 text-sm text-secondary" title={t.ticket.creatorAlways(author.name)}>
+        <li className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[var(--radius-badge)] px-1.5 text-sm text-secondary" title={t.people.creatorAlways(author.name)}>
           <Avatar user={author} size="sm" />
           <span className="truncate">{author.name}</span>
-          <span className="text-xs text-muted">({t.ticket.creator})</span>
-          <span className="sr-only">{t.ticket.creatorAlways(author.name)}</span>
+          <span className="text-xs text-muted">({t.people.creator})</span>
+          <span className="sr-only">{t.people.creatorAlways(author.name)}</span>
         </li>
       ) : null}
       {people.map((m) => (
@@ -111,7 +112,7 @@ export function Responsibles({ creator, value, ticketLabel, onChange }: { creato
                 {people.length === 0 && !author ? t.ticket.addPerson : null}
               </span>
             }
-            triggerLabel={t.ticket.addResponsibleTo(ticketLabel)}
+            triggerLabel={t.people.addResponsibleTo(ticketLabel)}
             triggerClassName="inline-flex h-7 items-center rounded-[var(--radius-badge)] px-1.5 text-sm hover:bg-hover aria-expanded:bg-hover"
             items={candidates.map((m) => ({
               label: m.id === currentUserId ? `${m.name} (${t.members.you})` : m.name,
@@ -132,14 +133,14 @@ export function GroupAssignees({ value, ticketLabel, onChange }: { value: string
   const chosen = value.map((id) => groups.find((g) => g.id === id)).filter((g) => g !== undefined);
   const candidates = groups.filter((g) => !value.includes(g.id));
   return (
-    <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t.ticket.groups}>
+    <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t.people.groups}>
       {chosen.map((g) => (
         <li key={g.id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-[var(--radius-badge)] pl-1.5 text-sm text-secondary hover:bg-hover">
           <GroupDot color={g.color} />
-          <span className="truncate" title={t.ticket.groupMembers(g.name, g.memberIds.length)}>{g.name}</span>
+          <span className="truncate" title={t.people.groupMembers(g.name, g.memberIds.length)}>{g.name}</span>
           <button
             type="button"
-            aria-label={t.ticket.removeGroup(g.name)}
+            aria-label={t.people.removeGroup(g.name)}
             onClick={() => onChange(value.filter((id) => id !== g.id))}
             className="inline-flex size-6 items-center justify-center rounded-[var(--radius-badge)] text-muted hover:text-primary"
           >
@@ -153,10 +154,10 @@ export function GroupAssignees({ value, ticketLabel, onChange }: { value: string
             trigger={
               <span className="inline-flex items-center gap-1 text-muted">
                 <Plus size={14} />
-                {chosen.length === 0 ? t.ticket.addGroup : null}
+                {chosen.length === 0 ? t.people.addGroup : null}
               </span>
             }
-            triggerLabel={t.ticket.addGroupTo(ticketLabel)}
+            triggerLabel={t.people.addGroupTo(ticketLabel)}
             triggerClassName="inline-flex h-7 items-center rounded-[var(--radius-badge)] px-1.5 text-sm hover:bg-hover aria-expanded:bg-hover"
             items={candidates.map((g) => ({ label: g.name, icon: <GroupDot color={g.color} />, onSelect: () => onChange([...value, g.id]) }))}
           />

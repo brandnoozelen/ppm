@@ -36,11 +36,12 @@ import deDetail from "@/lib/i18n/de/detail";
 import deList from "@/lib/i18n/de/list";
 import dePriority from "@/lib/i18n/de/priority";
 import deProject from "@/lib/i18n/de/project";
+import dePeople from "@/lib/i18n/de/people";
 import deTicket from "@/lib/i18n/de/ticket";
 import deHierarchy from "@/lib/i18n/de/hierarchy";
 import type { TicketType } from "@/lib/ticket-hierarchy";
 
-const MESSAGES = { activity: deActivity, detail: deDetail, hierarchy: deHierarchy, list: deList, priority: dePriority, project: deProject, ticket: deTicket };
+const MESSAGES = { activity: deActivity, detail: deDetail, hierarchy: deHierarchy, list: deList, priority: dePriority, people: dePeople, project: deProject, ticket: deTicket };
 
 type Props = {
   ticket: TicketRow;
@@ -248,13 +249,13 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           </dd>
           {groups.length > 0 || ticket.groupIds.length > 0 ? (
             <>
-              <dt className="text-muted">{t.ticket.groups}</dt>
+              <dt className="text-muted">{t.people.groups}</dt>
               <dd className="min-w-0">
                 <GroupAssignees value={ticket.groupIds} ticketLabel={key} onChange={(groupIds) => onPatch({ groupIds })} />
               </dd>
             </>
           ) : null}
-          <dt className="text-muted">{t.ticket.responsible}</dt>
+          <dt className="text-muted">{t.people.responsible}</dt>
           <dd className="min-w-0">
             <Responsibles creator={ticket.createdBy} value={ticket.responsibleIds} ticketLabel={key} onChange={(responsibleIds) => onPatch({ responsibleIds })} />
           </dd>
