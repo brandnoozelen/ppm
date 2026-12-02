@@ -21,7 +21,7 @@ import { usePrefs } from "@/components/shell/prefs-context";
 import { useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
 import { ProjectInfoProvider, type ProjectInfo } from "./context";
-import { compareFieldValues } from "@/lib/custom-fields";
+import { compareFieldValues } from "@/lib/field-compare";
 import { DATA_COLUMNS, resolveColumns, toggleColumn } from "@/lib/view-columns";
 import type { ListColumn } from "./list-columns";
 import { groupTickets, todayInBerlin, type GroupBy, type SortBy, type StatusOption } from "./list-model";
