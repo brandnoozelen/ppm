@@ -184,7 +184,7 @@ export function ProjectView({ info, statuses, members, labels: initialLabels, in
   const newListId = currentList?.id ?? null;
   const categoryOf = useCallback((id: string) => statuses.find((s) => s.id === id)?.category, [statuses]);
   const update = useUpdateTicket(workspaceId, project.id, categoryOf);
-  const create = useCreateTicket(workspaceId, project.id);
+  const create = useCreateTicket(workspaceId, project.id, info.currentUserId);
 
   const today = todayInBerlin();
 

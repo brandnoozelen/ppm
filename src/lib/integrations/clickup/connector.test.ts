@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RateLimiter, type Clock } from "../rate-limiter";
 import { ConnectorError, type ExternalComment, type PullPage } from "../types";
 import { buildUrl } from "./client";
-import { clickUpDate, ClickUpConnector, pullQueries, toExternalTask } from "./connector";
+import { clickUpDate, ClickUpConnector, pullQueries, toExternalTask, toGroup } from "./connector";
 import { createFakeClickUp, sampleData, type FakeData } from "./fake";
 
 function setup(data: FakeData = sampleData(), rateLimitOn?: number[], token = data.token) {
@@ -129,5 +129,34 @@ describe("ClickUp connector", () => {
     const q = pullQueries({ accountId: "1", spaceIds: ["b", "a", "a"], listIds: Array.from({ length: 25 }, (_, i) => `l${i}`) });
     expect(q[0]).toEqual({ space_ids: ["a", "b"] });
     expect(q.slice(1).map((x) => x.list_ids!.length)).toEqual([20, 5]);
+  });
+});
+
+describe("ClickUp groups and creator (ADR 024)", () => {
+  it("reads the creator and the groups of a task", () => {
+    const t = toExternalTask({
+      id: "t9",
+      name: "Banner",
+      creator: { id: 7, username: "Lena", email: "Lena@Firma.de" },
+      group_assignees: [{ id: "g1", name: "Grafik", color: "#AA00FF", initials: "G" }, { id: "", name: "ohne id" }],
+    })!;
+    expect(t.creator).toEqual({ id: "7", name: "Lena", email: "lena@firma.de" });
+    expect(t.groupAssignees).toEqual([{ id: "g1", name: "Grafik", color: "#AA00FF", members: [] }]);
+  });
+
+  it("reads groups with members from GET /group", () => {
+    expect(toGroup({ id: "g2", handle: "texte", avatar: { color: "nope" }, members: [{ id: 1, username: "Ina", email: "ina@firma.de" }, {}] })).toEqual({
+      id: "g2",
+      name: "texte",
+      color: null,
+      members: [{ id: "1", name: "Ina", email: "ina@firma.de" }],
+    });
+    expect(toGroup({ name: "kein id" })).toBeNull();
+  });
+
+  it("has no creator or groups when ClickUp sends none", () => {
+    const t = toExternalTask({ id: "t10", name: "Leer" })!;
+    expect(t.creator).toBeNull();
+    expect(t.groupAssignees).toEqual([]);
   });
 });

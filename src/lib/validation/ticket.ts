@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_TITLE } from "@/lib/limits";
+import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_GROUP_NAME, MAX_GROUPS_PER_TICKET, MAX_LABEL_NAME, MAX_TITLE, MAX_USERS_PER_WORKSPACE } from "@/lib/limits";
 import { MAX_TIMING_RULE } from "@/lib/timing";
 import { TICKET_TYPES } from "@/lib/ticket-hierarchy";
 import { fieldValuesSchema } from "@/lib/validation/fields";
@@ -28,6 +28,18 @@ export const dueDateSchema = z
 export const extraAssigneesSchema = z
   .array(z.string().min(1).max(100))
   .max(MAX_EXTRA_ASSIGNEES, `Höchstens ${MAX_EXTRA_ASSIGNEES} weitere Personen.`)
+  .transform((ids) => [...new Set(ids)]);
+
+/** "Verantwortlich" (ADR 024): further people besides the creator (user ids, unique). */
+export const responsiblesSchema = z
+  .array(z.string().min(1).max(100))
+  .max(MAX_EXTRA_RESPONSIBLES, `Höchstens ${MAX_EXTRA_RESPONSIBLES} weitere Verantwortliche.`)
+  .transform((ids) => [...new Set(ids)]);
+
+/** Person groups on a task (ADR 024). */
+export const groupIdsSchema = z
+  .array(z.uuid())
+  .max(MAX_GROUPS_PER_TICKET, `Höchstens ${MAX_GROUPS_PER_TICKET} Gruppen.`)
   .transform((ids) => [...new Set(ids)]);
 
 export const prioritySchema = z.number().int().min(0).max(4);
@@ -60,6 +72,10 @@ export const ticketPatchSchema = z
     priority: prioritySchema,
     assigneeId: z.string().min(1).max(100).nullable(),
     extraAssigneeIds: extraAssigneesSchema,
+    /** "Verantwortlich" besides the creator (ADR 024). */
+    responsibleIds: responsiblesSchema,
+    /** Person groups (ADR 024). */
+    groupIds: groupIdsSchema,
     startDate: dueDateSchema,
     dueDate: dueDateSchema,
     /** Time of day on the due date, "HH:MM" (Berlin); null = all day. */
@@ -111,6 +127,13 @@ export const bulkPatchSchema = z
 export const labelSchema = z.object({
   name: z.string().trim().min(1, "Bitte einen Namen eingeben.").max(MAX_LABEL_NAME, `Höchstens ${MAX_LABEL_NAME} Zeichen.`),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+});
+
+/** Person group (ADR 024): name, color and members (user ids). */
+export const groupSchema = z.object({
+  name: z.string().trim().min(1, "Bitte einen Namen eingeben.").max(MAX_GROUP_NAME, `Höchstens ${MAX_GROUP_NAME} Zeichen.`),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Ungültige Farbe."),
+  memberIds: z.array(z.string().min(1).max(100)).max(MAX_USERS_PER_WORKSPACE),
 });
 
 /** Stored representation of a date-only due date. */

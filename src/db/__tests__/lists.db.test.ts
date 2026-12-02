@@ -11,7 +11,7 @@ const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, getTicket, mergeTickets, moveTicketToProject, updateTicket, TicketError } = await import("@/db/queries/tickets");
 const parts = await import("@/db/queries/ticket-parts");
 const lists = await import("@/db/queries/lists");
-const { MAX_LISTS_PER_SPACE } = await import("@/lib/limits");
+const { MAX_LISTS_PER_SPACE, MAX_SUBTASKS } = await import("@/lib/limits");
 
 const run = `l${Date.now().toString(36)}`;
 const cleanup = { users: [] as string[], workspaces: [] as string[] };
@@ -184,7 +184,7 @@ describe("folders and lists", () => {
     expect(await code(mergeTickets(b.actor, target.id, [elsewhere.id]))).toBe("not_found");
     // Too many checklist items together: refused, nothing moved.
     const full = await createTicket(a.actor, { projectId: a.p1, title: "Voll" });
-    for (let i = 0; i < 5; i++) await parts.createSubtask(a.actor, full.id, `P${i}`);
+    for (let i = 0; i < MAX_SUBTASKS; i++) await parts.createSubtask(a.actor, full.id, `P${i}`);
     expect(await code(mergeTickets(a.actor, full.id, [target.id]))).toBe("merge_too_much");
     expect(await getTicket(a.ws, target.id)).not.toBeNull();
   });

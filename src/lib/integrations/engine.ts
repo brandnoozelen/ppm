@@ -14,7 +14,7 @@ import {
   type RunCursor,
   type SyncIntegration,
 } from "@/db/queries/integration-sync";
-import { openIntegrationToken } from "@/db/queries/integrations";
+import { openIntegrationToken, updateIntegrationConfig } from "@/db/queries/integrations";
 import { fieldRefMap, pendingViews, saveViewColumns } from "@/db/queries/view-sync";
 import { fromClickUpColumns } from "@/lib/integrations/view-import";
 import { env } from "@/lib/env";
@@ -93,8 +93,16 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
     }
 
     const spaces = await connector.listContainers(cfg.accountId, { shallow: true });
-    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])));
+    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])), { refreshPeople: Boolean(cfg.refreshPeople) });
     await writer.load();
+    // Person groups with their members (ADR 024). Without them groups still arrive, just empty.
+    if (connector.listGroups) {
+      try {
+        writer.setGroupMembers(await connector.listGroups(cfg.accountId));
+      } catch (e) {
+        console.warn("integration sync: groups unavailable", { integrationId, code: e instanceof ConnectorError ? e.code : errorCode(e) });
+      }
+    }
 
     if (cursor.phase === "tasks") {
       const pages = connector.pull(
@@ -129,7 +137,10 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
 
     await writer.flushStatusMappings();
     await syncComments(integ, connector, writer, counts, options.commentBudgetMs ?? COMMENT_BUDGET_MS, () => saveRun(integ, run.id, counts, cursor));
-    await syncViews(integ, connector, counts, VIEW_BUDGET_MS, () => saveRun(integ, run.id, counts, cursor));
+    // "Verantwortlicher" columns of the ClickUp views become our "Verantwortlich" column (ADR 024).
+    const responsibleFieldIds = [...new Set([...(cfg.responsibleFieldIds ?? []), ...writer.responsibleFieldIds])];
+    if (responsibleFieldIds.length !== (cfg.responsibleFieldIds ?? []).length) await updateIntegrationConfig(integ.workspaceId, integ.id, { responsibleFieldIds });
+    await syncViews(integ, connector, counts, VIEW_BUDGET_MS, () => saveRun(integ, run.id, counts, cursor), new Set(responsibleFieldIds));
 
     await finishRun(integ, run.id, counts, cursor, null);
     await releaseIntegration(integ, { lastSyncAt: new Date(), status: "active", lastError: null, clearFullResync: Boolean(cfg.fullResync) });
@@ -149,7 +160,7 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
  * source, read again once a day. Time-boxed; a problem with the source ends this step quietly (the
  * tasks are in, the next run carries on), a list that is gone counts as "no list view".
  */
-export async function syncViews(integ: SyncIntegration, connector: Connector, counts: RunCounts, budgetMs: number, save: () => Promise<void>) {
+export async function syncViews(integ: SyncIntegration, connector: Connector, counts: RunCounts, budgetMs: number, save: () => Promise<void>, responsibleFieldIds: ReadonlySet<string> = new Set()) {
   if (!connector.listViewColumns) return;
   const fields = await fieldRefMap(integ);
   const until = Date.now() + budgetMs;
@@ -169,7 +180,7 @@ export async function syncViews(integ: SyncIntegration, connector: Connector, co
         }
         raw = null;
       }
-      await saveViewColumns(integ, view, raw ? fromClickUpColumns(raw as Parameters<typeof fromClickUpColumns>[0], (id) => fields.get(id)) : { columns: [], widths: {} });
+      await saveViewColumns(integ, view, raw ? fromClickUpColumns(raw as Parameters<typeof fromClickUpColumns>[0], (id) => (responsibleFieldIds.has(id) ? "responsible" : fields.get(id))) : { columns: [], widths: {} });
       counts.views = (counts.views ?? 0) + 1;
     }
     await save();

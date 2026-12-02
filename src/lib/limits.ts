@@ -12,8 +12,18 @@ export const MAX_FILE_NAME = 255;
 /** Label names (workspace-wide, ADR 010); varchar(50) in the label table. */
 export const MAX_LABEL_NAME = 50;
 
-/** Subtasks per ticket; only one level deep. */
-export const MAX_SUBTASKS = 5;
+/**
+ * Checklist items per ticket (table subtask). Raised from 5 to 100 on 2026-12-02 (Len): ClickUp
+ * checklists are longer, and the items beyond the limit no longer fit into the description.
+ */
+export const MAX_SUBTASKS = 100;
+
+/** "Verantwortlich" (ADR 024): further people besides the creator, who always counts. */
+export const MAX_EXTRA_RESPONSIBLES = 9;
+/** Person groups (ADR 024, like ClickUp's "Grafik"): per workspace, name length, groups per task. */
+export const MAX_GROUPS_PER_WORKSPACE = 100;
+export const MAX_GROUP_NAME = 50;
+export const MAX_GROUPS_PER_TICKET = 5;
 
 /**
  * Further people on a ticket besides the main assignee (table ticket_assignee, trigger in

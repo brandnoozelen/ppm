@@ -126,8 +126,10 @@ describe("readClickUpCsv", () => {
     expect(taskLabels(kampagne!.task)).toEqual(["mail", "social"]);
     expect(taskLabels(release!.task)).toEqual(["Meilenstein"]);
     const fields = ticketFields(kampagne!.task, "ClickUp")!;
-    expect(fields.checklist).toHaveLength(5);
-    expect(fields.description).toContain("**Weitere Checklisten-Punkte (aus ClickUp):**\n- [ ] Freigabe\n- [ ] Versand");
+    // All 7 items fit the checklist since the limit is 100 (2026-12-02); nothing is folded into the description.
+    expect(fields.checklist).toHaveLength(7);
+    expect(fields.checklist.slice(-2).map((i) => i.title)).toEqual(["Freigabe", "Versand"]);
+    expect(fields.description ?? "").not.toContain("Weitere Checklisten-Punkte");
   });
 
   it("rejects other tools and empty files", () => {
@@ -161,7 +163,7 @@ describe("previewClickUpCsv", () => {
       orphanSubtasks: 1,
       comments: 2,
       checklistItems: 7,
-      foldedChecklistItems: 2,
+      foldedChecklistItems: 0,
       attachments: 1,
       milestones: 1,
       lists: 2,

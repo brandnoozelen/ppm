@@ -138,12 +138,12 @@ describe("buildPlan", () => {
   });
 
   it("applies limits: long title and description are cut, extra subtasks become a checklist", () => {
-    const subtasks = Array.from({ length: MAX_SUBTASKS + 2 }, (_, i) => ({ title: `S${i + 1}`, done: i === 6 }));
+    const subtasks = Array.from({ length: MAX_SUBTASKS + 2 }, (_, i) => ({ title: `S${i + 1}`, done: i === MAX_SUBTASKS + 1 }));
     const big = { ...file.tickets[0]!, title: "T".repeat(MAX_TITLE + 10), description: "D".repeat(100), subtasks };
     const { tickets, preview } = buildPlan({ ...file, tickets: [big] }, members, "Jira");
     expect(tickets[0]!.title).toHaveLength(MAX_TITLE);
     expect(tickets[0]!.subtasks).toHaveLength(MAX_SUBTASKS);
-    expect(tickets[0]!.description).toContain("**Weitere Unteraufgaben (aus Jira):**\n- [ ] S6\n- [x] S7");
+    expect(tickets[0]!.description).toContain(`**Weitere Unteraufgaben (aus Jira):**\n- [ ] S${MAX_SUBTASKS + 1}\n- [x] S${MAX_SUBTASKS + 2}`);
     expect(preview).toMatchObject({ truncatedTitles: 1, foldedSubtasks: 2, truncatedDescriptions: 0 });
 
     const long = buildPlan({ ...file, tickets: [{ ...big, description: "D".repeat(MAX_DESCRIPTION) }] }, members, "Jira");

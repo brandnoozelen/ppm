@@ -21,7 +21,11 @@ export type ProjectInfo = {
   /** Columns of the ClickUp list views by list or space id (feedback 2026-12-01); only views that have some. */
   viewColumns?: Record<string, { columns: string[]; widths: Record<string, number> }>;
   currentUserId: string;
+  /** Person groups of the workspace (ADR 024); empty in a personal list. */
+  groups: GroupOption[];
 };
+
+export type GroupOption = { id: string; name: string; color: string; memberIds: string[] };
 
 const Ctx = createContext<ProjectInfo | null>(null);
 export const ProjectInfoProvider = Ctx.Provider;

@@ -541,6 +541,81 @@ export const ticketAssignee = pgTable(
   ],
 );
 
+/**
+ * "Verantwortlich" (ADR 024): the creator (ticket.created_by) always counts and cannot be removed;
+ * these are the further responsible people. Never the creator, at most MAX_EXTRA_RESPONSIBLES per
+ * ticket (trigger, 0045).
+ */
+export const ticketResponsible = pgTable(
+  "ticket_responsible",
+  {
+    ticketId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.userId] }),
+    foreignKey({ columns: [t.ticketId, t.workspaceId], foreignColumns: [ticket.id, ticket.workspaceId] }).onDelete("cascade"),
+    index().on(t.userId),
+  ],
+);
+
+/**
+ * Person groups (ADR 024), like ClickUp's user groups ("Grafik"): a name and members of the
+ * workspace. A task can be assigned to groups; every member sees it under "Meine Aufgaben".
+ * At most MAX_GROUPS_PER_WORKSPACE (trigger, 0045); names unique ignoring case.
+ */
+export const userGroup = pgTable(
+  "user_group",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: varchar({ length: 50 }).notNull(),
+    color: varchar({ length: 7 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("user_group_workspace_name_ci").on(t.workspaceId, sql`lower(${t.name})`), unique().on(t.id, t.workspaceId)],
+);
+
+export const userGroupMember = pgTable(
+  "user_group_member",
+  {
+    groupId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.userId] }),
+    foreignKey({ columns: [t.groupId, t.workspaceId], foreignColumns: [userGroup.id, userGroup.workspaceId] }).onDelete("cascade"),
+    index().on(t.userId),
+  ],
+);
+
+/** Groups a task is assigned to (ADR 024); at most MAX_GROUPS_PER_TICKET (trigger, 0045). */
+export const ticketGroupAssignee = pgTable(
+  "ticket_group_assignee",
+  {
+    ticketId: uuid().notNull(),
+    workspaceId: uuid().notNull(),
+    groupId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.groupId] }),
+    foreignKey({ columns: [t.ticketId, t.workspaceId], foreignColumns: [ticket.id, ticket.workspaceId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.groupId, t.workspaceId], foreignColumns: [userGroup.id, userGroup.workspaceId] }).onDelete("cascade"),
+    index().on(t.groupId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Custom fields (ADR 017) – "Benutzerdefinierte Felder" as in ClickUp
 // ---------------------------------------------------------------------------

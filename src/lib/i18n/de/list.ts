@@ -37,6 +37,7 @@ export default {
   noColumnMatch: "Kein Feld gefunden.",
   sortByField: (name: string) => `Feld: ${name}`,
   colComments: "Kommentare",
+  colResponsible: "Verantwortlich",
   all: "Alle Aufgaben",
   unassigned: "Nicht zugewiesen",
   quickAddLabel: "Neue Aufgabe – Titel eingeben und Enter drücken",

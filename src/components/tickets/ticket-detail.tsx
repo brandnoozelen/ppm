@@ -25,7 +25,7 @@ import { Attachments } from "./attachments";
 import { Comments, DescriptionField, Subtasks } from "./detail-parts";
 import { ChildTickets, HierarchyFields, ParentLink } from "./hierarchy-parts";
 import { TicketMenu } from "./ticket-menu";
-import { ExtraAssignees } from "./people-parts";
+import { ExtraAssignees, GroupAssignees, Responsibles } from "./people-parts";
 import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
 import { TimingField } from "./timing-field";
@@ -91,7 +91,7 @@ function useDraft(initial: string, save: (value: string) => void) {
 
 export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, onNavigate, onLabelCreated, onClose, onOpenKey, wide = false, scopedShortcuts = false }: Props) {
   const t = useT(MESSAGES);
-  const { project, workspaceId, statuses, lists, spaceFolders } = useProjectInfo();
+  const { project, workspaceId, statuses, lists, spaceFolders, groups } = useProjectInfo();
   const key = `${project.key}-${ticket.number}`;
   const folderId = ticket.listId ? (lists.find((l) => l.id === ticket.listId)?.folderId ?? null) : null;
   const inTemplateFolder = Boolean(folderId && spaceFolders.find((f) => f.id === folderId)?.isTemplate);
@@ -245,6 +245,18 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           <dt className="text-muted">{t.ticket.extraAssignees}</dt>
           <dd className="min-w-0">
             <ExtraAssignees value={ticket.extraAssigneeIds} mainAssignee={ticket.assigneeId} ticketLabel={key} onChange={(extraAssigneeIds) => onPatch({ extraAssigneeIds })} />
+          </dd>
+          {groups.length > 0 || ticket.groupIds.length > 0 ? (
+            <>
+              <dt className="text-muted">{t.ticket.groups}</dt>
+              <dd className="min-w-0">
+                <GroupAssignees value={ticket.groupIds} ticketLabel={key} onChange={(groupIds) => onPatch({ groupIds })} />
+              </dd>
+            </>
+          ) : null}
+          <dt className="text-muted">{t.ticket.responsible}</dt>
+          <dd className="min-w-0">
+            <Responsibles creator={ticket.createdBy} value={ticket.responsibleIds} ticketLabel={key} onChange={(responsibleIds) => onPatch({ responsibleIds })} />
           </dd>
           <dt className="text-muted">{t.project.colPriority}</dt>
           <dd className="min-w-0"><PriorityPicker value={ticket.priority} ticketLabel={key} onChange={(priority) => onPatch({ priority })} /></dd>

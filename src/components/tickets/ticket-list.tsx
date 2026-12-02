@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
-import { ExtraAssigneeStack } from "./people-stack";
+import { ExtraAssigneeStack, GroupStack, ResponsibleStack } from "./people-stack";
 import type { ListColumn } from "./list-columns";
 import type { FieldDef } from "@/lib/custom-fields";
 import { dueBucket, type Group, type GroupBy } from "./list-model";
@@ -94,7 +94,7 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
   // Everything after the checkbox: key, title and the view's columns in its order (feedback 2026-12-01).
   const cols = columns.map((id) => ({ id, field: fieldColumns.find((f) => f.id === id) })).filter((c) => c.field || (DATA_COLUMNS as readonly string[]).includes(c.id));
   const hasComments = cols.some((c) => c.id === "comments");
-  const colLabel = { status: t.project.colStatus, assignee: tl.colAssignee, due: tl.colDue, priority: t.project.colPriority, comments: tl.colComments };
+  const colLabel = { status: t.project.colStatus, assignee: tl.colAssignee, responsible: tl.colResponsible, due: tl.colDue, priority: t.project.colPriority, comments: tl.colComments };
   const span = 1 + (show("key") ? 1 : 0) + cols.length;
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "?";
   const head = "py-2 text-left text-xs font-medium text-muted";
@@ -295,7 +295,9 @@ export function TicketList({ groups, groupBy, selected, onToggleSelect, onOpen, 
                               case "status":
                                 return <td key={c.id} className={cell}><StatusPicker value={t.statusId} ticketLabel={key} onChange={(statusId) => onPatch(t.id, { statusId })} /></td>;
                               case "assignee":
-                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center"><AssigneePicker compact value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={2} onRemove={(id) => onPatch(t.id, { extraAssigneeIds: t.extraAssigneeIds.filter((x) => x !== id) })} /></span></td>;
+                                return <td key={c.id} className={cell}><span className="flex min-w-0 items-center"><AssigneePicker compact value={t.assigneeId} ticketLabel={key} onChange={(assigneeId) => onPatch(t.id, { assigneeId })} /><ExtraAssigneeStack ids={t.extraAssigneeIds} max={2} onRemove={(id) => onPatch(t.id, { extraAssigneeIds: t.extraAssigneeIds.filter((x) => x !== id) })} /><GroupStack ids={t.groupIds} /></span></td>;
+                              case "responsible":
+                                return <td key={c.id} className={cell}><ResponsibleStack creator={t.createdBy} ids={t.responsibleIds} onRemove={(id) => onPatch(t.id, { responsibleIds: t.responsibleIds.filter((x) => x !== id) })} /></td>;
                               case "due":
                                 return <td key={c.id} className={cell}><DueDateInput value={t.dueDate} time={t.dueTime} today={today} done={done} ticketLabel={key} overdue={overdue} onChange={(dueDate) => onPatch(t.id, { dueDate })} /></td>;
                               case "priority":

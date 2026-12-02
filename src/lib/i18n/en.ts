@@ -1,5 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
-import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_FILE_BYTES, MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_FILE_BYTES, MAX_GROUPS_PER_TICKET, MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -35,6 +35,8 @@ const VALIDATION_PATTERNS: Array<[RegExp, string]> = [
   [/^Höchstens ([\d.]+) Zeichen\.$/, "At most $1 characters."],
   [/^Mindestens ([\d.]+) Zeichen\.$/, "At least $1 characters."],
   [/^Höchstens ([\d.]+) Adressen auf einmal\.$/, "At most $1 addresses at once."],
+  [/^Höchstens ([\d.]+) weitere Verantwortliche\.$/, "At most $1 further responsible people."],
+  [/^Höchstens ([\d.]+) Gruppen\.$/, "At most $1 groups."],
   [/^Höchstens ([\d.]+)\.$/, "At most $1."],
   [/^Mindestens ([\d.]+)\.$/, "At least $1."],
   [/^Keine gültige Firmen-E-Mail: (.*)$/, "Not a valid company email: $1"],
@@ -746,6 +748,8 @@ export const en: Messages = {
     titleOf: (name: string) => `Tasks of ${name}`,
     empty: "Nothing open assigned to you. 🎉",
     emptyOther: "No open tasks assigned.",
+    selectTask: (key: string, title: string) => `Select ${key} ${title}`,
+    selectAllIn: (section: string, n: number) => `Select all ${n} in “${section}”`,
     count: (n: number) => (n === 1 ? "1 open task across all spaces" : `${n} open tasks across all spaces`),
   },
   views: {
@@ -846,6 +850,7 @@ export const en: Messages = {
     noColumnMatch: "No field found.",
     sortByField: (name: string) => `Field: ${name}`,
     colComments: "Comments",
+    colResponsible: "Responsible",
     all: "All tasks",
     unassigned: "Unassigned",
     quickAddLabel: "New task – type a title and press Enter",
@@ -888,6 +893,15 @@ export const en: Messages = {
     addPersonTo: (ticket: string) => `Add a further person to ${ticket}`,
     removePerson: (name: string) => `Remove ${name}`,
     morePeople: (n: number) => `${n} more`,
+    responsible: "Responsible",
+    creatorAlways: (name: string) => `${name} created the task and always stays responsible`,
+    creator: "Creator",
+    addResponsibleTo: (ticket: string) => `Add a responsible person to ${ticket}`,
+    groups: "Groups",
+    addGroup: "Assign group",
+    addGroupTo: (ticket: string) => `Assign a group to ${ticket}`,
+    removeGroup: (name: string) => `Remove group ${name}`,
+    groupMembers: (name: string, n: number) => `Group ${name}, ${n === 1 ? "1 member" : `${n} members`}`,
     panelWidth: "Width of the side panel",
     openAsPanel: "Show as side panel",
     openAsWindow: "Show as big window",
@@ -1021,6 +1035,10 @@ export const en: Messages = {
     startRemoved: "removed the start date",
     assignees: (added: string[], removed: string[]) =>
       [added.length ? `added further people: ${added.join(", ")}` : "", removed.length ? `removed: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+    responsibles: (added: string[], removed: string[]) =>
+      [added.length ? `added responsible people: ${added.join(", ")}` : "", removed.length ? `removed responsible people: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+    groups: (added: string[], removed: string[]) =>
+      [added.length ? `assigned groups: ${added.join(", ")}` : "", removed.length ? `removed groups: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
     subtask_added: (t: string) => `added “${t}” to the checklist`,
     subtask_done: (t: string) => `checked off “${t}”`,
     subtask_reopened: (t: string) => `reopened “${t}”`,
@@ -1068,6 +1086,10 @@ export const en: Messages = {
       checklist_needs_story_or_task: "Only stories and tasks can have subtasks.",
       start_after_due: "The start can't be after the due date.",
       too_many_assignees: `At most ${MAX_EXTRA_ASSIGNEES} further people per task.`,
+      too_many_responsibles: `At most ${MAX_EXTRA_RESPONSIBLES} further responsible people per task.`,
+      invalid_responsible: "This person is not an active member or already counts as the creator.",
+      too_many_groups: `At most ${MAX_GROUPS_PER_TICKET} groups per task.`,
+      invalid_group: "This group doesn't exist in this workspace.",
     },
   },
   hierarchy: {
@@ -1742,7 +1764,7 @@ export const en: Messages = {
     someone: "Unknown",
     viaClaude: "via Claude",
     viaApi: "via the API",
-    entities: { task: "Task", space: "Space", status: "Status", group: "Group", folder: "Folder", list: "List", field: "Field", tag: "Tag", member: "Member", integration: "Integration" },
+    entities: { task: "Task", space: "Space", status: "Status", group: "Group", folder: "Folder", list: "List", field: "Field", tag: "Tag", member: "Member", team: "Person group", integration: "Integration" },
     space: {
       created: "created the space",
       updated: "changed the space",
@@ -1771,7 +1793,7 @@ export const en: Messages = {
       integration_disconnected: "disconnected an integration",
       integration_sync_requested: "started a sync",
     },
-    attrs: { name: "Name", color: "Color", icon: "Icon", category: "Category", wipLimit: "WIP limit" },
+    attrs: { name: "Name", color: "Color", icon: "Icon", category: "Category", wipLimit: "WIP limit", members: "Members" },
     optionsAdded: (names: string) => `Options added: ${names}`,
     optionsRemoved: (names: string) => `Options removed: ${names}`,
     spacesChanged: "Spaces changed",
@@ -2030,5 +2052,31 @@ export const en: Messages = {
       invalid_person: "This person is not an active member.",
       needs_options: "Please enter at least one option.",
     },
+  },
+  groups: {
+    nav: "Groups",
+    title: "Groups",
+    intro: "Groups like in ClickUp (e.g. “Design”): assign a task to a group and every member sees it under “My tasks”. Groups from ClickUp come along with the sync.",
+    introMember: "Groups like in ClickUp (e.g. “Design”): a group's tasks show for every member under “My tasks”. Admins can create and change them.",
+    newTitle: "New group",
+    newName: "Name of the new group",
+    newColor: "Color of the new group",
+    add: "Create",
+    created: (name: string) => `“${name}” has been created.`,
+    empty: "No groups yet.",
+    name: (group: string) => `Name of ${group}`,
+    color: (group: string) => `Color of ${group}`,
+    members: (n: number) => (n === 1 ? "1 member" : `${n} members`),
+    membersOf: (group: string) => `Members of ${group}`,
+    noMembers: "Nobody yet",
+    tickets: (n: number) => (n === 1 ? "1 task" : `${n} tasks`),
+    save: "Save",
+    saved: "Saved.",
+    remove: (group: string) => `Delete ${group}`,
+    removeConfirm: (group: string, n: number) => `Delete “${group}”? ${n === 1 ? "1 task loses" : `${n} tasks lose`} the group; the tasks themselves stay.`,
+    nameTaken: "A group with this name already exists.",
+    notFound: "This group no longer exists.",
+    tooMany: "The maximum number of groups has been reached.",
+    invalidMember: "At least one person is no longer an active member.",
   },
 };

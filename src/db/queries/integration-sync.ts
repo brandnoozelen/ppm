@@ -5,7 +5,8 @@ import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
 import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketLabel, user } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketGroupAssignee, ticketLabel, ticketResponsible, user } from "@/db/schema";
+import { ensureGroups } from "@/db/queries/groups";
 import { cleanListName, createSpaceFolder, createTaskList, ListError, renameTaskList } from "@/db/queries/lists";
 import { createAttachment, PartError } from "@/db/queries/ticket-parts";
 import { ConnectorError } from "@/lib/integrations/types";
@@ -17,10 +18,10 @@ import { namesAnchor } from "@/lib/timing";
 import { keyBetween } from "@/lib/fractional";
 import type { Category } from "@/lib/import/source";
 import type { IntegrationConfig } from "@/db/queries/integrations";
-import { desiredParents, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields, isStatusTarget, type StatusSuggestion } from "@/lib/integrations/mapping";
+import { desiredParents, foldChecklist, isResponsibleField, mergeChecklist, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields, isStatusTarget, type StatusSuggestion } from "@/lib/integrations/mapping";
 import type { ProviderId, SyncTrigger } from "@/lib/integrations/providers";
-import type { ExternalAttachment, ExternalComment, ExternalPerson, ExternalStatus, ExternalTask } from "@/lib/integrations/types";
-import { MAX_COMMENT, MAX_FILE_BYTES } from "@/lib/limits";
+import type { ExternalAttachment, ExternalComment, ExternalGroup, ExternalPerson, ExternalStatus, ExternalTask } from "@/lib/integrations/types";
+import { MAX_COMMENT, MAX_EXTRA_RESPONSIBLES, MAX_FILE_BYTES, MAX_GROUPS_PER_TICKET, MAX_SUBTASKS } from "@/lib/limits";
 import { PALETTE } from "@/lib/palette";
 import { suggestProjectKey } from "@/lib/project-key";
 import { initialSortKey } from "@/lib/sort-key";
@@ -64,7 +65,7 @@ export async function releaseIntegration(
       ...(patch.lastSyncAt ? { lastSyncAt: patch.lastSyncAt } : {}),
       ...(patch.status ? { status: patch.status } : {}),
       ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
-      ...(patch.clearFullResync ? { config: sql`${integration.config} - 'fullResync'` } : {}),
+      ...(patch.clearFullResync ? { config: sql`${integration.config} - 'fullResync' - 'refreshPeople'` } : {}),
     })
     .where(and(eq(integration.id, integ.id), eq(integration.workspaceId, integ.workspaceId)));
 }
@@ -169,6 +170,8 @@ export type WriterOptions = {
   person?: (p: ExternalPerson) => string | null;
   /** Import, not sync: an existing ticket (from an earlier import or the API sync) is never touched. */
   createOnly?: boolean;
+  /** One-off after ADR 024: unchanged tasks still get creator, responsible people, groups and checklist (see refreshPeople). */
+  refreshPeople?: boolean;
 };
 
 /** External key of a folder/list from a source without ids (CSV): space + names, hashed to fit. */
@@ -208,6 +211,11 @@ export class SyncWriter {
   /** Custom fields by lower-case name (ADR 017/018), loaded on first use. */
   private fieldsByName: Map<string, FieldDef> | null = null;
   private readonly fieldRefs = new Set<string>();
+  /** ClickUp people fields that mean "Verantwortlich" (ADR 024); the view sync maps their columns. */
+  readonly responsibleFieldIds = new Set<string>();
+  /** Person groups (ADR 024): source group id → its members (from listGroups) and the local id. */
+  private readonly groupMembers = new Map<string, ExternalPerson[]>();
+  private readonly groupIds = new Map<string, string | null>();
 
   constructor(
     private readonly integ: SyncIntegration,
@@ -244,6 +252,42 @@ export class SyncWriter {
         this.userMap.set(m.externalValue, m.localValue && this.activeMembers.has(m.localValue) ? m.localValue : null);
       }
     }
+  }
+
+  /** Members of the source's groups (ADR 024), read once per run; groups then get their members here. */
+  setGroupMembers(groups: ExternalGroup[]) {
+    for (const g of groups) this.groupMembers.set(g.id, g.members);
+  }
+
+  /** Member for a person of the source, without the fallback (group members: a former colleague is no member). */
+  private exactMember(person: ExternalPerson): string | null {
+    const id = this.options.person ? this.options.person(person) : (this.userMap.get(person.id) ?? null);
+    return id && this.activeMembers.has(id) ? id : null;
+  }
+
+  /** Local groups of a task (ADR 024): created with their members on first sight, by name. */
+  private async groupsFor(task: ExternalTask): Promise<string[]> {
+    const out: string[] = [];
+    for (const g of task.groupAssignees.slice(0, MAX_GROUPS_PER_TICKET)) {
+      if (!this.groupIds.has(g.id)) {
+        const memberIds = (this.groupMembers.get(g.id) ?? g.members).map((p) => this.exactMember(p)).filter((id): id is string => Boolean(id));
+        const ids = await ensureGroups(this.ws, [{ name: g.name, color: g.color, memberIds }]);
+        this.groupIds.set(g.id, [...ids.values()][0] ?? null);
+      }
+      const id = this.groupIds.get(g.id);
+      if (id && !out.includes(id)) out.push(id);
+    }
+    return out;
+  }
+
+  /** "Verantwortlich" from the source's people field (ADR 024): members, unique, never the creator. */
+  private responsiblesFor(task: ExternalTask, creator: string | null): string[] {
+    const people = task.customFields.filter(isResponsibleField).flatMap((f) => {
+      const read = readField(f);
+      return read.kind === "people" ? read.people : [];
+    });
+    const ids = people.map((p) => this.member(p));
+    return [...new Set(ids.filter((id): id is string => Boolean(id) && id !== creator))].slice(0, MAX_EXTRA_RESPONSIBLES);
   }
 
   /** Member for a person of the source; people without an account here go to the fallback (ADR 021). */
@@ -496,6 +540,11 @@ export class SyncWriter {
     if (!task.customFields.length) return out;
     const fields = await this.fieldMap();
     for (const ext of task.customFields) {
+      // "Verantwortlicher" goes to the responsible people (ADR 024), not into a custom field.
+      if (isResponsibleField(ext)) {
+        this.responsibleFieldIds.add(ext.id);
+        continue;
+      }
       const def = fieldDefinition(ext);
       if (!def) continue;
       let local = fields.get(def.name.toLowerCase());
@@ -558,6 +607,9 @@ export class SyncWriter {
       .where(and(eq(externalRef.integrationId, this.integ.id), eq(externalRef.entityType, "task"), eq(externalRef.externalId, task.id)))
       .limit(1);
     const { assigneeId, extraAssigneeIds } = taskPeople(task.assignees.map((a) => this.member(a)));
+    // ADR 024: the creator is always "Verantwortlich"; the source's people field adds more, groups follow the source.
+    const creator = task.creator ? this.member(task.creator) : null;
+    const groupIds = await this.groupsFor(task);
     const labels = taskLabels(task);
     // Timing (ADR 022): the rule is written with the task, the key date is linked after the run (linkTimings).
     const timing = timingOf(task.customFields);
@@ -566,16 +618,19 @@ export class SyncWriter {
 
     if (ref) {
       if (this.options.createOnly) return "unchanged";
-      if (ref.externalUpdatedAt && task.updatedAt && ref.externalUpdatedAt.getTime() >= task.updatedAt.getTime()) return "unchanged";
+      const unchanged = Boolean(ref.externalUpdatedAt && task.updatedAt && ref.externalUpdatedAt.getTime() >= task.updatedAt.getTime());
+      if (unchanged && !this.options.refreshPeople) return "unchanged";
       const [cur] = await db
-        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, completedAt: ticket.completedAt })
+        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, completedAt: ticket.completedAt, createdBy: ticket.createdBy, description: ticket.description, owner: project.ownerUserId })
         .from(ticket)
+        .innerJoin(project, eq(project.id, ticket.projectId))
         .where(and(eq(ticket.id, ref.localId), eq(ticket.workspaceId, this.ws)))
         .limit(1);
       if (!cur) {
-        await db.update(externalRef).set({ ...refPatch, pendingDetail: false }).where(eq(externalRef.id, ref.id));
+        if (!unchanged) await db.update(externalRef).set({ ...refPatch, pendingDetail: false }).where(eq(externalRef.id, ref.id));
         return "unchanged";
       }
+      if (unchanged) return this.refreshPeople(cur, task, fields.items, creator, groupIds);
       // A task moved to another space stays in its project (moving tickets renumbers them).
       const st = await this.statusFor(cur.projectId, task.status);
       const wasDone = (await this.statusesOf(cur.projectId)).find((s) => s.id === cur.statusId)?.category === "done";
@@ -583,14 +638,24 @@ export class SyncWriter {
       // A task moved to another list follows; a list deleted here keeps the task where it is.
       const listId = await this.listFor(cur.projectId, task);
       const values = await this.fieldValuesFor(cur.projectId, task);
+      // Checklist: items missing here are added (older imports kept only 5), the rest stays in the description.
+      const localItems = await db
+        .select({ id: subtask.id, title: subtask.title, done: subtask.done, sort: subtask.sort })
+        .from(subtask)
+        .where(and(eq(subtask.ticketId, cur.id), eq(subtask.workspaceId, this.ws)))
+        .orderBy(asc(subtask.sort));
+      const checklist = mergeChecklist(localItems, fields.items, MAX_SUBTASKS);
+      // A private list (ADR 023) never gets groups or other people from the source.
+      const shared = !cur.owner;
       await db.transaction(async (tx) => {
         await tx
           .update(ticket)
           .set({
             ...(listId ? { listId } : {}),
             ...timingSet,
+            ...(creator && creator !== cur.createdBy && shared ? { createdBy: creator } : {}),
             title: fields.title,
-            description: fields.description,
+            description: foldChecklist(task.description, checklist.overflow, this.sourceName),
             statusId: st.id,
             priority: fields.priority,
             assigneeId,
@@ -605,6 +670,9 @@ export class SyncWriter {
         // Labels from the source are added; labels set by hand are never removed.
         if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: cur.id, labelId, workspaceId: this.ws }))).onConflictDoNothing();
         await writeFieldValues(tx, this.ws, cur.id, values);
+        if (shared) await this.writePeople(tx, cur.id, task, creator ?? cur.createdBy, groupIds);
+        for (const item of checklist.setDone) await tx.update(subtask).set({ done: item.done }).where(and(eq(subtask.id, item.id), eq(subtask.workspaceId, this.ws)));
+        await this.appendChecklist(tx, cur.id, localItems.at(-1)?.sort ?? null, checklist.add);
         await tx.update(externalRef).set(refPatch).where(eq(externalRef.id, ref.id));
       });
       return "updated";
@@ -634,7 +702,7 @@ export class SyncWriter {
           startAt: dueDateToTimestamp(fields.startDate),
           dueAt: dueDateToTimestamp(fields.dueDate),
           sort,
-          createdBy: this.actorId,
+          createdBy: creator ?? this.actorId,
           createdAt: task.createdAt ?? undefined,
           completedAt: st.category === "done" ? (task.doneAt ?? new Date()) : null,
         })
@@ -643,6 +711,9 @@ export class SyncWriter {
       if (labelIds.length) await tx.insert(ticketLabel).values(labelIds.map((labelId) => ({ ticketId: id, labelId, workspaceId: this.ws })));
       await writeFieldValues(tx, this.ws, id, values);
       if (extraAssigneeIds.length) await tx.insert(ticketAssignee).values(extraAssigneeIds.map((userId) => ({ ticketId: id, workspaceId: this.ws, userId })));
+      const responsibles = this.responsiblesFor(task, creator ?? this.actorId);
+      if (responsibles.length) await tx.insert(ticketResponsible).values(responsibles.map((userId) => ({ ticketId: id, workspaceId: this.ws, userId })));
+      if (groupIds.length) await tx.insert(ticketGroupAssignee).values(groupIds.map((groupId) => ({ ticketId: id, workspaceId: this.ws, groupId })));
       if (fields.checklist.length) {
         await tx.insert(subtask).values(fields.checklist.map((c, i) => ({ workspaceId: this.ws, ticketId: id, title: c.title, done: c.done, sort: initialSortKey(i) })));
       }
@@ -651,6 +722,58 @@ export class SyncWriter {
     });
     this.tops.set(projectId, sort);
     return "created";
+  }
+
+  /** Responsible people (only when the source has the field) and groups follow the source (ADR 024). */
+  private async writePeople(tx: Tx, ticketId: string, task: ExternalTask, author: string | null, groupIds: string[]) {
+    if (task.customFields.some(isResponsibleField)) {
+      await tx.delete(ticketResponsible).where(and(eq(ticketResponsible.ticketId, ticketId), eq(ticketResponsible.workspaceId, this.ws)));
+      const responsibles = this.responsiblesFor(task, author);
+      if (responsibles.length) await tx.insert(ticketResponsible).values(responsibles.map((userId) => ({ ticketId, workspaceId: this.ws, userId })));
+    }
+    await tx.delete(ticketGroupAssignee).where(and(eq(ticketGroupAssignee.ticketId, ticketId), eq(ticketGroupAssignee.workspaceId, this.ws)));
+    if (groupIds.length) await tx.insert(ticketGroupAssignee).values(groupIds.map((groupId) => ({ ticketId, workspaceId: this.ws, groupId })));
+  }
+
+  private async appendChecklist(tx: Tx, ticketId: string, lastSort: string | null, items: Array<{ title: string; done: boolean }>) {
+    let last = lastSort;
+    for (const item of items) {
+      last = keyBetween(last, null);
+      await tx.insert(subtask).values({ workspaceId: this.ws, ticketId, title: item.title, done: item.done, sort: last });
+    }
+  }
+
+  /**
+   * One-off after ADR 024 (config.refreshPeople): a task unchanged in the source keeps everything
+   * people edited here – only the creator, the responsible people, the groups and the checklist items
+   * that did not fit before (5-item limit) are brought in. The generated "Weitere Checklisten-Punkte"
+   * block of the description is rebuilt from what still does not fit; other descriptions stay.
+   */
+  private async refreshPeople(
+    cur: { id: string; createdBy: string | null; description: string | null; owner: string | null },
+    task: ExternalTask,
+    items: Array<{ title: string; done: boolean }>,
+    creator: string | null,
+    groupIds: string[],
+  ): Promise<UpsertResult> {
+    const localItems = await db
+      .select({ id: subtask.id, title: subtask.title, done: subtask.done, sort: subtask.sort })
+      .from(subtask)
+      .where(and(eq(subtask.ticketId, cur.id), eq(subtask.workspaceId, this.ws)))
+      .orderBy(asc(subtask.sort));
+    const checklist = mergeChecklist(localItems, items, MAX_SUBTASKS);
+    const folded = cur.description?.includes(`**Weitere Checklisten-Punkte (aus ${this.sourceName}):**`) ?? false;
+    const shared = !cur.owner;
+    await db.transaction(async (tx) => {
+      const set = {
+        ...(creator && creator !== cur.createdBy && shared ? { createdBy: creator } : {}),
+        ...(folded ? { description: foldChecklist(task.description, checklist.overflow, this.sourceName) } : {}),
+      };
+      if (Object.keys(set).length) await tx.update(ticket).set(set).where(and(eq(ticket.id, cur.id), eq(ticket.workspaceId, this.ws)));
+      if (shared) await this.writePeople(tx, cur.id, task, creator ?? cur.createdBy, groupIds);
+      await this.appendChecklist(tx, cur.id, localItems.at(-1)?.sort ?? null, checklist.add);
+    });
+    return "updated";
   }
 
   /**

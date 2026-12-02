@@ -1,4 +1,4 @@
-import { MAX_EXTRA_ASSIGNEES } from "@/lib/limits";
+import { MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_GROUPS_PER_TICKET } from "@/lib/limits";
 export default {
   errors: {
     not_found: "Diese Aufgabe oder diesen Space gibt es nicht (mehr).",
@@ -20,5 +20,9 @@ export default {
     checklist_needs_story_or_task: "Nur Stories und Aufgaben können Unteraufgaben haben.",
     start_after_due: "Der Start darf nicht nach der Fälligkeit liegen.",
     too_many_assignees: `Höchstens ${MAX_EXTRA_ASSIGNEES} weitere Personen pro Aufgabe.`,
+    too_many_responsibles: `Höchstens ${MAX_EXTRA_RESPONSIBLES} weitere Verantwortliche pro Aufgabe.`,
+    invalid_responsible: "Diese Person ist kein aktives Mitglied oder ist als Ersteller schon verantwortlich.",
+    too_many_groups: `Höchstens ${MAX_GROUPS_PER_TICKET} Gruppen pro Aufgabe.`,
+    invalid_group: "Diese Gruppe gibt es in diesem Workspace nicht.",
   },
 } as const;

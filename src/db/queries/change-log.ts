@@ -9,7 +9,7 @@ import { CHANGE_LOG_EXPORT_MAX, CHANGE_LOG_PAGE, CHANGE_LOG_RETENTION_DAYS } fro
 // around them (spaces, statuses, groups, folders, lists, fields, tags, members). One table with the
 // task activity; entries keep a readable subject and the person's name, so they outlive both.
 
-export type ChangeEntity = "space" | "status" | "group" | "folder" | "list" | "field" | "tag" | "member";
+export type ChangeEntity = "space" | "status" | "group" | "folder" | "list" | "field" | "tag" | "member" | "team";
 
 export type ChangeInput = {
   workspaceId: string;

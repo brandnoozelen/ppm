@@ -23,6 +23,9 @@ export type ContainerNode = {
 
 export type ExternalPerson = { id: string; name: string; email: string | null };
 
+/** A group of people (ClickUp user group, e.g. "Grafik"); `members` only from listGroups. */
+export type ExternalGroup = { id: string; name: string; color: string | null; members: ExternalPerson[] };
+
 /** Option of a dropdown/labels field. ClickUp dropdown values point at `orderindex`, labels at `id`. */
 export type ExternalFieldOption = { id: string; name: string; color: string | null; orderindex: number | null };
 
@@ -58,6 +61,10 @@ export type ExternalTask = {
   /** 0 = none … 4 = urgent (inhouseticket scale). */
   priority: number;
   assignees: ExternalPerson[];
+  /** Groups the task is assigned to (ClickUp `group_assignees`), without members; empty in CSV. */
+  groupAssignees: ExternalGroup[];
+  /** Who created the task (ClickUp `creator`); null when unknown (CSV). */
+  creator: ExternalPerson | null;
   tags: string[];
   parentId: string | null;
   spaceId: string;
@@ -105,6 +112,8 @@ export interface Connector {
   /** `shallow`: top level only (names and statuses, one request) – what every sync run needs. */
   listContainers(accountId: string, options?: { shallow?: boolean }): Promise<ContainerNode[]>;
   listPeople(accountId: string): Promise<ExternalPerson[]>;
+  /** Groups of people with their members (ADR 024); optional – without it groups come without members. */
+  listGroups?(accountId: string): Promise<ExternalGroup[]>;
   /** Pages of tasks, in a stable order so a crashed run can resume at a page. */
   pull(scope: PullScope, options?: PullOptions): AsyncIterable<PullPage>;
   /** Comments of one task (second, lower-priority phase). */

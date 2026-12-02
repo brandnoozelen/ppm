@@ -292,6 +292,9 @@ export function readClickUpCsv(input: string, maxRows = MAX_CLICKUP_CSV_ROWS): C
           priority: mapClickUpPriority(get("priority")),
           // The first person becomes the main assignee, the others further people (ADR 009).
           assignees: parseList(get("assignees")).map(personByName),
+          // The CSV export has neither groups nor the creator; the API sync brings them (ADR 024).
+          groupAssignees: [],
+          creator: null,
           tags: parseList(get("tags")),
           parentId: get("parent") || null,
           spaceId: csvSpaceId(spaceName),

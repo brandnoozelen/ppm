@@ -7,6 +7,7 @@
 //                                    include_closed, subtasks, date_updated_gt (Unix ms)
 //   GET /task/{id}/comment         → 25 newest comments, older ones via start + start_id
 //   GET /task/{id}                 → one task (webhook events), 404 when gone
+//   GET /group?team_id={id}        → user groups ("Grafik") with members (ADR 024)
 //   POST/GET /team/{id}/webhook, DELETE /webhook/{id} → real-time events (see ./webhook.ts)
 // Read-only towards tasks (webhooks are the only thing created). Responses are parsed defensively: unknown or missing fields never throw.
 
@@ -19,6 +20,7 @@ import type {
   ExternalAttachment,
   ExternalComment,
   ExternalField,
+  ExternalGroup,
   ExternalPerson,
   ExternalStatus,
   ExternalTask,
@@ -58,6 +60,19 @@ export function toPerson(v: unknown): ExternalPerson | null {
   if (!id) return null;
   const email = str(o.email).trim().toLowerCase();
   return { id, name: str(o.username).trim() || email || id, email: email || null };
+}
+
+/**
+ * A user group: on tasks (`group_assignees`) { id, name, color, initials }, from GET /group
+ * { id, name, handle, avatar: { color }, members: [user] }.
+ */
+export function toGroup(v: unknown): ExternalGroup | null {
+  const o = obj(v);
+  const id = str(o.id);
+  const name = (str(o.name) || str(o.handle)).replace(/\s+/g, " ").trim();
+  if (!id || !name) return null;
+  const color = str(o.color) || str(obj(o.avatar).color);
+  return { id, name, color: /^#[0-9a-f]{6}$/i.test(color) ? color : null, members: arr(o.members).map(toPerson).filter((p): p is ExternalPerson => p !== null) };
 }
 
 function toStatus(v: unknown): ExternalStatus {
@@ -124,6 +139,8 @@ export function toExternalTask(v: unknown): ExternalTask | null {
     status: toStatus(o.status),
     priority: priority.id === undefined && priority.priority === undefined ? 0 : mapClickUpPriority(str(priority.id) || str(priority.priority)),
     assignees: arr(o.assignees).map(toPerson).filter((p): p is ExternalPerson => p !== null),
+    groupAssignees: arr(o.group_assignees).map(toGroup).filter((g): g is ExternalGroup => g !== null),
+    creator: toPerson(o.creator),
     tags: arr(o.tags).map((t) => str(obj(t).name).trim()).filter(Boolean),
     parentId: str(o.parent) || null,
     spaceId: str(obj(o.space).id),
@@ -184,6 +201,12 @@ export class ClickUpConnector implements Connector {
     return arr(team?.members)
       .map((m) => toPerson(obj(m).user))
       .filter((p): p is ExternalPerson => p !== null);
+  }
+
+  /** GET /group?team_id= – user groups with their members (ADR 024). */
+  async listGroups(accountId: string): Promise<ExternalGroup[]> {
+    const res = await this.client.get<Obj>("/group", { team_id: accountId });
+    return arr(res.groups).map(toGroup).filter((g): g is ExternalGroup => g !== null);
   }
 
   async listContainers(accountId: string, options: { shallow?: boolean } = {}): Promise<ContainerNode[]> {

@@ -30,6 +30,10 @@ export type IntegrationConfig = {
    * "" = nobody, missing = the member whose address starts with "clickup@" (if there is one).
    */
   fallbackUserId?: string;
+  /** ClickUp people fields that mean "Verantwortlich" (ADR 024): their view columns map to ours. */
+  responsibleFieldIds?: string[];
+  /** One-off after ADR 024 (set by migration 0046, with fullResync): see SyncWriter.refreshPeople. */
+  refreshPeople?: boolean;
 };
 
 export type IntegrationView = {
