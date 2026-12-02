@@ -7,7 +7,7 @@ import { anonymizeIp, trackingParams } from "@/lib/matomo-params";
 import { measurementRefused } from "@/lib/optout";
 import { clientIp } from "@/lib/registration";
 
-// Self-hosted Matomo (analytics.klatxt.de, same operator, mittwald) behind our own domain: the
+// Self-hosted Matomo (analytics.klatxt.de, same operator) behind our own domain: the
 // browser only talks to /stat and /stat.js, we forward server-side. /stat.js is the tracker,
 // vendored and pinned in public/stat.js (official Matomo release, see docs/betrieb.md) – no code is
 // loaded from the Matomo server at runtime. Cookieless; the IP is truncated

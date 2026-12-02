@@ -1393,7 +1393,7 @@ export const en: Messages = {
     statsReferrersOther: "Others (over 200 a day)",
     statsTotal: (n: number) => `${n.toLocaleString("en-GB")} views in total`,
     ipTitle: "Detected IP address",
-    ipText: "This is how the app sees your request behind the reverse proxy (mittwald or Caddy). Per-IP limits (e.g. sign-in links) count against this address. It should match your real IP (e.g. according to wieistmeineip.de), not the proxy's address.",
+    ipText: "This is how the app sees your request behind the reverse proxy (Caddy). Per-IP limits (e.g. sign-in links) count against this address. It should match your real IP (e.g. according to wieistmeineip.de), not the proxy's address.",
     ipNone: "none (X-Forwarded-For missing)",
     search: "Search",
     searchLabel: "Search workspaces",

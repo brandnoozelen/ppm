@@ -1,47 +1,36 @@
-# Betrieb – inhouseticket.com
+# Betrieb – ppm.brandnooz.de
 
-Fortgeschrieben nach jedem Deploy, der etwas an der Infrastruktur ändert.
+Fortgeschrieben nach jedem Deploy, der etwas an der Infrastruktur ändert. Einrichtung von Grund auf:
+`docs/selbst-hosten.md`.
 
-> Stand 2026-12-02: Live ist der Hetzner-Server (`ppm.brandnooz.de`, siehe „Ausrollen“). Die Abschnitte zu
-> mittwald unten beschreiben den früheren Betrieb und bleiben nur zur Nachvollziehbarkeit stehen.
-
-## mittwald
+## Server
 
 | | |
 |---|---|
-| Projekt | `p-flw0r0` „Ticket“, Host `schmalge` (Space-Server, wie luibui) |
-| Stack | `inhouseticket` (`1099f46e-5c61-446a-83bc-60e17ccdf626`), Definition `infra/mittwald-stack.yml` |
-| Container | `app` (`928394b5-…`, c-zgfdbf, Next.js, Port 3000, 512m) · `postgres` (`7eb23623-…`, c-ktw3ya, Postgres 16, 512m, Volume `inhouseticket-pgdata`) |
+| Server | Hetzner Cloud, Deutschland, SSH-Host `ppm` (`~/.ssh/config`, Schlüssel `ppm_hetzner`, Benutzer root) |
+| Adresse | `https://ppm.brandnooz.de` (`APP_URL`), TLS per Caddy (Let's Encrypt, automatisch) |
+| Ordner | `/opt/inhouseticket` – `docker-compose.yml`, `Caddyfile`, `.env`, Skripte aus `selfhost/` |
+| Container | `app` (Next.js, Port 3000), `postgres` (Postgres 16), `caddy` (Reverse-Proxy, 80/443) |
 | Image | `ghcr.io/brandnoozelen/ppm:sha-<commit>`, gebaut vom CI-Job `image` für grüne `main`-Commits |
-| Registry | GitHub (ghcr.io), Benutzer `herrlen`, Token der GitHub-CLI (Lens Wahl, voller Repo-Zugriff; wird ungültig bei gh-Neuanmeldung → dann neu eintragen) |
-| Mail | SMTP `mail.agenturserver.de:465`, Absender `no-reply@inhouseticket.com`, Reply-To `hello@inhouseticket.com` |
+| Anmeldung | nur `ALLOWED_EMAIL_DOMAINS` (`brandnooz.de`, `niceria.de`), ADR 019 |
+| Mail | SMTP laut `.env` (`SMTP_HOST`, Port 587) |
 
-| Host | Ziel |
-|---|---|
-| `app.inhouseticket.com` | Container `app`, `3000/tcp` – die App (`APP_URL`) |
-| `inhouseticket.com` | Container `app`, `3000/tcp` – Landingpage und Rechtstexte (`SITE_URL`) |
-| `www.inhouseticket.com` | 301 → `https://inhouseticket.com/` |
-
-**Zwei Hosts, ein Container (2026-10-24, `src/lib/hosts.ts`):** Auf `inhouseticket.com` beantwortet die App
-nur `/`, `/umziehen`, die Rechtstexte, robots/sitemap, Icons, `/landing/*`, `/opengraph-image`, `/stat` und
-`/.well-known/*`; alle anderen Seiten und `GET /api/auth/*` leiten per 301 (andere Methoden 308) auf
-`app.inhouseticket.com` weiter. `/mcp` und API-Aufrufe ohne GET bleiben auf beiden Hosts erreichbar, damit
-Connectors mit der alten Adresse weiterlaufen (Tokens für `https://inhouseticket.com/mcp` gelten weiter).
-Sitzungs-, Sprach- und Opt-out-Cookie tragen `Domain=inhouseticket.com` (gilt für beide Hosts).
-| `p-flw0r0.project.space` | Standardseite |
-
-TLS: Let's Encrypt über mittwald, automatisch.
+Die frühere Instanz auf mittwald (`app.inhouseticket.com`) ist abgeschaltet; die Adresse leitet nur noch weiter.
+Skripte und Stack-Definition dafür sind am 2026-12-02 aus dem Repo entfernt worden.
+Die Rechtstexte im Repo (`/agb`, `/avv`, `/datenschutz`) gehören zum öffentlichen Angebot inhouseticket.com und
+nennen noch mittwald als Hoster. Im Firmenmodus (`SELF_HOSTED=true`) liefert ppm.brandnooz.de sie nicht aus, sondern
+verlinkt die Texte der Firma. Anpassen erst, wenn das öffentliche Angebot wieder betrieben wird.
 
 ## Geheimnisse
 
-Nur in der Stack-Konfiguration bei mittwald, keine lokale Kopie: `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`
-(beim ersten Deploy erzeugt), `SMTP_PASSWORD` (setzt Len mit `scripts/set-smtp-password.sh`), `MATOMO_TOKEN`,
-`INTEGRATION_SECRET` (Schlüssel für die gespeicherten Integrations-Tokens, ADR 008).
-`scripts/deploy.sh` liest sie aus dem laufenden Stack und gibt sie nie aus.
+Nur in `/opt/inhouseticket/.env` auf dem Server (nur für root lesbar), keine Kopie im Repo: `POSTGRES_PASSWORD`,
+`BETTER_AUTH_SECRET`, `SMTP_PASSWORD`, `INTEGRATION_SECRET` (Schlüssel für die gespeicherten Integrations-Tokens,
+ADR 008), ggf. `MATOMO_TOKEN`. `update.sh` lässt die `.env` unverändert. Ändern: Datei auf dem Server bearbeiten,
+dann `docker compose up -d` im Ordner.
 
-`INTEGRATION_SECRET` erzeugt `scripts/deploy.sh` einmalig, wenn der Stack noch keinen hat, und übernimmt ihn danach
-immer. **Nie ändern:** Mit einem neuen Wert sind alle gespeicherten ClickUp-Tokens unlesbar – jede Verbindung zeigt
-dann einen Fehler und braucht einen neuen Token. Ohne den Wert zeigt „Integrationen“ nur „nicht eingerichtet“.
+**`INTEGRATION_SECRET` nie ändern:** Mit einem neuen Wert sind alle gespeicherten ClickUp-Tokens unlesbar – jede
+Verbindung zeigt dann einen Fehler und braucht einen neuen Token. Ohne den Wert zeigt „Integrationen“ nur
+„nicht eingerichtet“.
 
 ## Integrationen (ClickUp)
 
@@ -51,19 +40,19 @@ Verbindung alle 5 Minuten bzw. sofort nach „Jetzt abgleichen“. Ein Lease (`i
 pro Verbindung nur ein Lauf gleichzeitig läuft – auch bei mehreren Containern. Ein abgebrochener Lauf (Neustart) wird
 beim nächsten Mal an seiner Seite fortgesetzt (`sync_run.cursor`). Kommentare holt jeder Lauf höchstens 4 Minuten lang
 (ein Aufruf pro Aufgabe), der Rest folgt in den nächsten Läufen. Logs enthalten nur IDs und Fehlercodes:
-`mw container logs -p p-flw0r0 app | grep "integration sync"`.
+`ssh ppm "cd /opt/inhouseticket && docker compose logs --since 1h app" | grep "integration sync"`.
 
 ### Echtzeit (ClickUp-Webhooks, ADR 008 Nachtrag)
 
 Nur in Produktion mit `APP_URL` auf https (keine neue Variable, kein neuer Schlüssel – das Webhook-Geheimnis liegt
 mit `INTEGRATION_SECRET` versiegelt in `integration.webhook`). Nach der Einrichtung, nach „Auswahl ändern“ und
 „Token ersetzen“ registriert die App einen Webhook je Verbindung bei ClickUp; „Trennen“ entfernt ihn dort. Endpunkt:
-`POST https://app.inhouseticket.com/api/integrations/clickup/webhook/<integration-id>` (ohne Sitzung, nur mit
+`POST https://ppm.brandnooz.de/api/integrations/clickup/webhook/<integration-id>` (ohne Sitzung, nur mit
 gültiger Signatur `X-Signature`; muss von außen erreichbar sein – keine IP-Sperre davor, ClickUp hat keine festen
 Absender-IPs). Solange der Webhook gesund ist, läuft das Polling nur noch alle 30 Minuten als Sicherheitsnetz.
 
 - **Zustand ansehen:** Einstellungen → Integrationen → ClickUp zeigt „Echtzeit: aktiv“ bzw. „… – Polling alle 5 Min.“
-  und „Letztes Ereignis“. In der Datenbank:
+  und „Letztes Ereignis“. In der Datenbank (`ssh ppm`, dann `cd /opt/inhouseticket && docker compose exec postgres psql -U inhouseticket`):
   `select id, webhook_status, webhook_event_at, webhook_checked_at, last_sync_at from integration;` und die
   Warteschlange `select integration_id, count(*) from integration_event group by 1;` (sollte fast immer leer sein).
 - **Gesundheit:** Nach jedem geplanten Lauf fragt die App `GET /team/{id}/webhook` ab. ClickUp meldet `failing`
@@ -75,13 +64,10 @@ Absender-IPs). Solange der Webhook gesund ist, läuft das Polling nur noch alle 
 - **Ereignisse:** werden in `integration_event` eingereiht (eine Zeile je Aufgabe und Art) und unter dem Lease der
   Verbindung abgearbeitet – nie parallel zu einem Abgleich; was wartet, holt der Poller jede Minute nach. Mehr als
   600 Ereignisse pro Minute oder 5 000 offene Zeilen werden zu einem Delta-Abgleich zusammengefasst.
-- **Logs:** `mw container logs -p p-flw0r0 app | grep "integration webhook"`.
+- **Logs:** `ssh ppm "cd /opt/inhouseticket && docker compose logs --since 1h app" | grep "integration webhook"`.
 - **Adresse geändert** (`APP_URL`): der nächste geplante Lauf registriert den Webhook mit der neuen Adresse.
 
 ## Ausrollen
-
-Live läuft die Instanz auf dem Hetzner-Server unter `ppm.brandnooz.de` (SSH-Host `ppm`), nicht mehr auf mittwald.
-`scripts/deploy.sh` und `scripts/set-smtp-password.sh` (mittwald) sind am 2026-12-02 entfernt worden.
 
 ```sh
 # CI auf main grün (Job "image" hat ghcr.io/brandnoozelen/ppm:sha-<commit> gebaut), dann:
@@ -95,44 +81,24 @@ Wiederherstellen: `docs/selbst-hosten.md`, Schritte 11 und 12.
 
 ## Backups
 
-Zwei Ebenen:
+- **Nächtlicher Dump:** systemd-Timer `inhouseticket-backup.timer`, täglich 03:30 – `backup.sh` schreibt
+  `pg_dump -Fc` nach `/var/backups/inhouseticket` (14 Tage) und spiegelt die Anhänge nach `…/files`.
+  Prüfen: `ssh ppm "systemctl list-timers inhouseticket-backup.timer; ls -lt /var/backups/inhouseticket | head"`.
+- **Vor jedem Update** sichert `update.sh` zusätzlich.
+- **Hetzner-Backups** (Abbild des ganzen Servers, falls in der Hetzner-Konsole eingeschaltet).
 
-1. **Projekt-Backup von mittwald** – täglich 04:25, 30 Tage aufbewahrt (`mw backup list -p p-flw0r0`). Enthält alle
-   Volumes, also auch die Datenbank-Dateien. Eine Dateikopie einer laufenden Datenbank ist aber nicht garantiert
-   konsistent – deshalb zusätzlich:
-2. **Nächtlicher `pg_dump`** – mittwald-Cronjob im Postgres-Container, täglich 03:30 (Berlin), Format `-Fc`, nach
-   `/backups` im Volume `inhouseticket-pgbackup`; 14 Tage dort, über das Projekt-Backup 30 Tage. Angelegt mit
-   `scripts/setup-db-backup.sh` (idempotent). Fehler gehen per Mail an hello@inhouseticket.com.
-   Cronjob-ID `257ad452-1d55-4df4-b830-f0646b82bbd4`. Läufe prüfen:
-   `pnpm dlx @mittwald/cli@1.25.0 cronjob execution list --cronjob-id 257ad452-… -o txt`, Ausgabe eines Laufs:
-   `… cronjob execution logs <cronjob-id> <execution-id> --no-pager`.
-   ⚠ Cronjob-Läufe bekommen die Umgebung des Containers nicht – Benutzer und Datenbank stehen deshalb im Befehl.
+Wiederherstellen: `docs/selbst-hosten.md`, Schritt 12 (`./restore.sh`).
 
-### Wiederherstellen
+## Monitoring
 
-```bash
-# Im Postgres-Container (mStudio → Container → postgres → Terminal, oder mw container ssh):
-ls -lt /backups | head                       # neuesten Dump wählen
-pg_restore -U inhouseticket -d inhouseticket --clean --if-exists --no-owner /backups/inhouseticket_<datum>.dump
-```
-
-Liegt der benötigte Dump nicht mehr im Volume: in mStudio das Projekt-Backup des Tages wiederherstellen
-(nur das Volume `inhouseticket-pgbackup` auswählen), danach wie oben. Vor einem Restore die App stoppen
-(`mw container stop` für `app`), damit niemand während der Wiederherstellung schreibt.
-
-## Monitoring und E-Mail
-
-- **Health-Check:** mittwald-Cronjob im App-Container alle 5 Minuten (`scripts/setup-monitoring.sh`, ID
-  `883c622f-…`). Ruft die öffentliche URL `/api/health` ab (Proxy, TLS, App, Datenbank); bei Fehler Mail an
-  hello@. Erkennt **keinen** Komplettausfall von mittwald – dafür zusätzlich einen externen Dienst nutzen
-  (z. B. UptimeRobot oder Better Stack, Check auf `https://app.inhouseticket.com/api/health`, Schlüsselwort `"ok"`).
-- **E-Mail-Authentifizierung:** SPF (`include:agenturserver.de`), DKIM von mittwald (Selektoren `agenturserver`,
-  `agenturserver2048`), DMARC seit 2026-10-07 `p=none` mit Berichten an hello@ (Zone `_dmarc` per API angelegt).
-  Nach einigen Wochen ohne Auffälligkeiten auf `p=quarantine` anheben.
-- **Restore-Probe** 2026-10-07: Dump von 03:30 in eine temporäre Datenbank im Postgres-Container zurückgespielt,
-  30 Tabellen, Zeilenzahlen wie live (bis auf ein später angelegtes Ticket); Probe-Datenbank danach gelöscht.
+- **Health-Check:** `https://ppm.brandnooz.de/api/health` meldet `status`, `database` und `version`
+  (`sha-<7 Zeichen>`). Ein externer Uptime-Dienst sollte diese Adresse prüfen (Schlüsselwort `"ok"`).
+- **Logs:** `ssh ppm "cd /opt/inhouseticket && docker compose logs --tail=200 app"`.
 
 ## Matomo
+
+Auf ppm.brandnooz.de ist Matomo **aus** (kein `MATOMO_TOKEN` in der `.env`). Der Rest des Abschnitts beschreibt,
+wie es bei Bedarf eingeschaltet wird.
 
 Reichweite und Funnel – öffentliche Seiten, Anmeldung/Registrierung und App (seit 2026-10-18) – zusätzlich
 zur eigenen Zählung in `/admin`. Matomo läuft unter `analytics.klatxt.de` (Projekt `p-mdg6ae`, wie bei
@@ -206,11 +172,15 @@ Einrichten in Matomo (Superuser):
 1. Website anlegen: `inhouseticket.com` (Alias-URL `app.inhouseticket.com`), Zeitzone Europe/Berlin, eigene IP ausschließen.
 2. Eigenen Benutzer für den Proxy anlegen (z. B. `iht-proxy`), **kein** Superuser, Recht **Schreiben** nur auf
    diese Site; für ihn ein Token erzeugen (nur HTTPS-POST erlauben).
-3. `MATOMO_SITE_ID=<id> MATOMO_TOKEN=<token> scripts/deploy.sh`.
+3. `MATOMO_SITE_ID=<id>` und `MATOMO_TOKEN=<token>` in die `.env` auf dem Server, dann `docker compose up -d`.
 4. Löschung nach 12 Monaten (Zusage in der Datenschutzerklärung) nur für diese Site, wie `cron-wsa-bereinigen.sh`
    (`core:delete-logs-data --idsite=<id>`), nicht über die globale Einstellung.
 
 ## Suchmaschinen
+
+Gilt für eine öffentliche Instanz mit Landingpage (`SITE_INDEXABLE=true`). Die Firmen-Instanz ppm.brandnooz.de
+wird nicht indexiert.
+
 
 - `X-Robots-Tag: noindex, nofollow` auf allem außer `/`, `/umziehen`, `/impressum`, `/datenschutz`, `/agb`, `/avv`
   und statischen Dateien: Seiten über `src/proxy.ts` (`needsNoindex()` in `src/lib/indexing.ts`), `/api/*` und
@@ -219,7 +189,7 @@ Einrichten in Matomo (Superuser):
 - `robots.txt` sperrt nach dem Launch (`SITE_INDEXABLE=true`) nichts mehr – Google muss die Seiten abrufen dürfen,
   um das `noindex` zu sehen. Nur der `Sitemap:`-Verweis bleibt; die Sitemap enthält nur die öffentlichen Seiten.
 - Canonicals (`https://inhouseticket.com/…` über `APP_URL`) auf allen öffentlichen Seiten.
-- `www.inhouseticket.com` → `inhouseticket.com` (301) macht der mittwald-vHost, nicht die App.
+- `www` → Hauptdomain (301) ist Sache des Reverse-Proxys, nicht der App.
 
 Prüfen nach einem Deploy:
 
@@ -235,6 +205,15 @@ dig +short TXT inhouseticket.com                                       # Search-
 ```
 
 ## Deploys
+
+### 2026-12-02 — `1595a5e` auf ppm.brandnooz.de (Verantwortlich, Gruppen, Checkliste bis 100)
+
+- `ssh ppm "cd /opt/inhouseticket && ./update.sh sha-1595a5e…"` von `sha-d5a7972`; Sicherung vorher (8,6 MB,
+  5508 Anhänge), Migrationen 0045/0046 beim Start (47 insgesamt).
+- ClickUp-Abgleich danach von Hand angefordert (`sync_requested_at`), damit `refreshPeople` (ADR 024) läuft.
+
+Die Einträge unten stammen aus der Zeit auf mittwald (`app.inhouseticket.com`).
+
 
 ### 2026-11-14 — Weiterleitung auf emuchat entfernt, `3ab9519` (Export v2 #5, Ticket-Hierarchie #7)
 
