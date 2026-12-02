@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createWorkspace, linkFromMail, RESET_LINK, uniqueDomain } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
+import { MAX_SUBTASKS } from "../src/lib/limits";
 
 // The MCP endpoint end to end: token from the settings page, JSON-RPC over Streamable HTTP.
 
@@ -99,7 +100,7 @@ test("connect Claude: token, tools, writes show up 'via Claude', revoke", async 
   const missing = await call(api, token, "inhouseticket_update_ticket", { key: "MKT-6", status: "Gibt es nicht" });
   expect(missing.isError).toBe(true);
   expect(missing.content[0]?.text).toMatch(/Offen.*In Arbeit.*Review.*Erledigt/);
-  const tooMany = await call(api, token, "inhouseticket_create_ticket", { project_key: "MKT", title: "x", subtasks: ["1", "2", "3", "4", "5", "6"] });
+  const tooMany = await call(api, token, "inhouseticket_create_ticket", { project_key: "MKT", title: "x", subtasks: Array.from({ length: MAX_SUBTASKS + 1 }, (_, i) => String(i + 1)) });
   expect(tooMany.isError).toBe(true);
 
   // The web app shows the change "via Claude".

@@ -27,8 +27,8 @@ const MESSAGES = { list: deList, meta: deMeta, project: deProject };
 
 const AddTicketRow = dynamic(() => import("./list-extras").then((m) => m.AddTicketRow));
 const MobileMeta = dynamic(() => import("./list-row-parts").then((m) => m.MobileMeta));
-const GroupStack = dynamic(() => import("./people-cells").then((m) => m.GroupStack));
-const ResponsibleStack = dynamic(() => import("./people-cells").then((m) => m.ResponsibleStack));
+const GroupStack = dynamic(() => import("./people-cells").then((m) => m.GroupStack), { ssr: false });
+const ResponsibleStack = dynamic(() => import("./people-cells").then((m) => m.ResponsibleStack), { ssr: false });
 const RowActions = dynamic(() => import("./list-row-parts").then((m) => m.RowActions));
 const RowGrip = dynamic(() => import("./list-row-parts").then((m) => m.RowGrip));
 const SubtaskRows = dynamic(() => import("./list-lazy").then((m) => m.SubtaskRows));
