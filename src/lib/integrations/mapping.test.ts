@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS, MAX_TITLE } from "../limits";
-import { berlinDay, desiredParents, matchByName, nameResolver, matchPeople, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields } from "./mapping";
+import { berlinDay, desiredParents, foldChecklist, isResponsibleField, matchByName, mergeChecklist, nameResolver, matchPeople, suggestStatus, targetCategory, taskLabels, taskPeople, ticketFields } from "./mapping";
 import type { ExternalTask } from "./types";
 
 function task(over: Partial<ExternalTask> = {}): ExternalTask {
@@ -13,6 +13,8 @@ function task(over: Partial<ExternalTask> = {}): ExternalTask {
     status: { name: "to do", type: "open", color: null },
     priority: 0,
     assignees: [],
+    groupAssignees: [],
+    creator: null,
     tags: [],
     parentId: null,
     spaceId: "s1",
@@ -174,5 +176,47 @@ describe("desiredParents", () => {
     expect(map.get("L-a")).toBeNull();
     expect(map.get("L-b")).toBeNull();
     expect(map.get("L-c")).toBeNull();
+  });
+});
+
+describe("checklist merge (limit raised to 100, 2026-12-02)", () => {
+  const local = [
+    { id: "a", title: "Entwurf", done: false },
+    { id: "b", title: "Korrektur", done: true },
+  ];
+
+  it("appends missing items, takes the source's done state and keeps items added by hand", () => {
+    const plan = mergeChecklist([...local, { id: "c", title: "Eigener Punkt", done: false }], [{ title: "entwurf ", done: true }, { title: "Korrektur", done: true }, { title: "Druck", done: false }], MAX_SUBTASKS);
+    expect(plan).toEqual({ add: [{ title: "Druck", done: false }], setDone: [{ id: "a", done: true }], overflow: [] });
+  });
+
+  it("returns what does not fit as overflow, without duplicates", () => {
+    const plan = mergeChecklist(local, [{ title: "X", done: false }, { title: "Y", done: true }, { title: "X", done: false }], 3);
+    expect(plan.add).toEqual([{ title: "X", done: false }]);
+    expect(plan.overflow).toEqual([{ title: "Y", done: true }]);
+  });
+
+  it("folds the overflow below the description and cuts to the limit", () => {
+    expect(foldChecklist("Text", [{ title: "Y", done: true }], "ClickUp")).toBe("Text\n\n**Weitere Checklisten-Punkte (aus ClickUp):**\n- [x] Y");
+    expect(foldChecklist("  ", [], "ClickUp")).toBeNull();
+    expect(foldChecklist("d".repeat(MAX_DESCRIPTION), [{ title: "Y", done: false }], "ClickUp")).toHaveLength(MAX_DESCRIPTION);
+  });
+
+  it("keeps up to MAX_SUBTASKS items in the checklist of a new ticket", () => {
+    const items = Array.from({ length: MAX_SUBTASKS + 1 }, (_, i) => ({ name: `P${i}`, done: false }));
+    const f = ticketFields(task({ checklists: [{ name: "C", items }] }), "ClickUp")!;
+    expect(f.checklist).toHaveLength(MAX_SUBTASKS);
+    expect(f.items).toHaveLength(MAX_SUBTASKS + 1);
+    expect(f.description).toContain(`- [ ] P${MAX_SUBTASKS}`);
+  });
+});
+
+describe("isResponsibleField (ADR 024)", () => {
+  it("matches the people field „Verantwortlicher“ and nothing else", () => {
+    expect(isResponsibleField({ name: "Verantwortlicher", type: "users" })).toBe(true);
+    expect(isResponsibleField({ name: " verantwortlich Grafik", type: "users" })).toBe(true);
+    expect(isResponsibleField({ name: "Responsible", type: "users" })).toBe(true);
+    expect(isResponsibleField({ name: "Verantwortlicher", type: "short_text" })).toBe(false);
+    expect(isResponsibleField({ name: "Kunde", type: "users" })).toBe(false);
   });
 });

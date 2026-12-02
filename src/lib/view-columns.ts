@@ -7,7 +7,7 @@
 import { orderColumns, type ListLayout } from "@/lib/list-layout";
 
 /** Built-in data columns after the title (the task ID column stays a separate switch). */
-export const DATA_COLUMNS = ["status", "assignee", "due", "priority", "comments"] as const;
+export const DATA_COLUMNS = ["status", "assignee", "responsible", "due", "priority", "comments"] as const;
 export type DataColumn = (typeof DATA_COLUMNS)[number];
 
 /** Stored on task_list / project (`view_columns`): what the ClickUp list view shows, and when it was read. */

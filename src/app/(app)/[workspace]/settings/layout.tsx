@@ -23,6 +23,7 @@ export default async function SettingsLayout({ children, params }: Props) {
   const workspace: SettingsLink[] = [
     ...(admin ? [{ href: `${base}/members`, label: t.shell.pages.members }] : []),
     { href: `${base}/tags`, label: t.shell.pages.labels },
+    { href: `${base}/groups`, label: t.groups.nav },
     { href: `${base}/fields`, label: t.fields.nav },
     ...(admin
       ? [

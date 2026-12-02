@@ -20,9 +20,9 @@ test("list columns: move and resize, remembered per person and view; field colum
   await page.goto(`${path}/p/MKT`);
   await waitForHydration(page.getByRole("textbox", { name: /Neue Aufgabe/ }));
   // The status is the icon before the title (feedback 2026-12-01), no column of its own.
-  await expect.poll(() => headers(page)).toEqual(["Person", "Fällig", "Priorität", "Kommentare"]);
+  await expect.poll(() => headers(page)).toEqual(["Person", "Verantwortlich", "Fällig", "Priorität", "Kommentare"]);
 
-  // Keyboard: ← on the grip of "Fällig" moves it in front of "Person".
+  // Keyboard: ← on the grip of "Fällig" twice moves it in front of "Verantwortlich", then "Person".
   const dueGrip = table(page).getByRole("button", { name: "Spalte Fällig verschieben (Pfeil links/rechts)" });
   await waitForHydration(dueGrip);
   // The header islands hydrate late on a slow machine: press again until the column has moved.
@@ -32,7 +32,7 @@ test("list columns: move and resize, remembered per person and view; field colum
       await dueGrip.focus();
       await page.keyboard.press("ArrowLeft");
     }
-    expect(await headers(page)).toEqual(["Fällig", "Person", "Priorität", "Kommentare"]);
+    expect(await headers(page)).toEqual(["Fällig", "Person", "Verantwortlich", "Priorität", "Kommentare"]);
   }).toPass({ timeout: 20_000 });
   await firstSave;
 
@@ -42,7 +42,7 @@ test("list columns: move and resize, remembered per person and view; field colum
     saved(page, "listLayout"),
     table(page).getByRole("button", { name: "Spalte Priorität verschieben (Pfeil links/rechts)" }).dragTo(status, { targetPosition: { x: 4, y: 10 } }),
   ]);
-  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Kommentare"]);
+  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Verantwortlich", "Kommentare"]);
 
   // Width: → on the edge widens "Fällig" by 16 px.
   const edge = table(page).getByRole("separator", { name: "Breite der Spalte Fällig" });
@@ -53,7 +53,7 @@ test("list columns: move and resize, remembered per person and view; field colum
   await shot(page, "layout-columns");
 
   await page.reload();
-  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Kommentare"]);
+  await expect.poll(() => headers(page)).toEqual(["Priorität", "Fällig", "Person", "Verantwortlich", "Kommentare"]);
   await waitForHydration(table(page).getByRole("separator", { name: "Breite der Spalte Fällig" }));
   await expect(table(page).getByRole("separator", { name: "Breite der Spalte Fällig" })).toHaveAttribute("aria-valuenow", String(before + 16));
 

@@ -9,6 +9,8 @@ const CLICKUP_BUILT_IN: Record<string, DataColumn> = {
   status: "status",
   assignee: "assignee",
   assignees: "assignee",
+  creator: "responsible",
+  createdBy: "responsible",
   dueDate: "due",
   due_date: "due",
   priority: "priority",

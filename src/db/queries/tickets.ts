@@ -1,12 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { activity, attachment, comment, label, membership, notification, project, status, subtask, taskList, ticket, ticketAssignee, ticketLabel, ticketListLink, user } from "@/db/schema";
+import { activity, attachment, comment, label, membership, notification, project, status, subtask, taskList, ticket, ticketAssignee, ticketGroupAssignee, ticketLabel, ticketListLink, ticketResponsible, user, userGroup } from "@/db/schema";
 import { listInSpace } from "@/db/queries/lists";
 import type { Tx } from "@/db/queries/workspaces";
 import { nextTicketNumber } from "@/db/queries/projects";
 import { keyBetween } from "@/lib/fractional";
-import { MAX_ATTACHMENTS_PER_TICKET, MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_SUBTASKS } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_GROUPS_PER_TICKET, MAX_SUBTASKS } from "@/lib/limits";
 import type { FieldValues } from "@/lib/custom-fields";
 import { setTicketFieldValues } from "@/db/queries/custom-fields";
 import { DEFAULT_TICKET_TYPE, hierarchyProblem, type HierarchyProblem, type TicketType } from "@/lib/ticket-hierarchy";
@@ -32,6 +32,12 @@ export type TicketRow = {
   assigneeId: string | null;
   /** Further people besides the main assignee, in the order they were added. */
   extraAssigneeIds: string[];
+  /** Creator; always "Verantwortlich" (ADR 024). Null when the account is gone. */
+  createdBy: string | null;
+  /** Further responsible people besides the creator, in the order they were added (ADR 024). */
+  responsibleIds: string[];
+  /** Person groups the task is assigned to (ADR 024). */
+  groupIds: string[];
   startDate: string | null;
   dueDate: string | null;
   /** "HH:MM" on the due date (Berlin time); null = all day. */
@@ -66,6 +72,10 @@ export type TicketErrorCode =
   | "checklist_needs_story_or_task"
   | "start_after_due"
   | "too_many_assignees"
+  | "too_many_responsibles"
+  | "invalid_responsible"
+  | "too_many_groups"
+  | "invalid_group"
   | "invalid_list"
   | "invalid_timing"
   | "same_space"
@@ -93,6 +103,9 @@ function asRuleError(e: unknown): TicketError | null {
   if (message.includes("max_extra_assignees")) return new TicketError("too_many_assignees");
   if (message.includes("ticket_start_not_after_due")) return new TicketError("start_after_due");
   if (message.includes("ticket_assignee:is_main_assignee")) return new TicketError("invalid_assignee");
+  if (message.includes("max_extra_responsibles")) return new TicketError("too_many_responsibles");
+  if (message.includes("ticket_responsible:is_creator")) return new TicketError("invalid_responsible");
+  if (message.includes("max_groups_per_ticket")) return new TicketError("too_many_groups");
   return null;
 }
 
@@ -121,6 +134,9 @@ function selectTickets(executor: Tx | typeof db) {
       priority: ticket.priority,
       assigneeId: ticket.assigneeId,
       extraAssigneeIds: sql<string[]>`coalesce((select array_agg(ta."user_id" order by ta."created_at", ta."user_id") from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id"), '{}')`,
+      createdBy: ticket.createdBy,
+      responsibleIds: sql<string[]>`coalesce((select array_agg(tr."user_id" order by tr."created_at", tr."user_id") from "ticket_responsible" tr where tr."ticket_id" = "ticket"."id"), '{}')`,
+      groupIds: sql<string[]>`coalesce((select array_agg(tg."group_id" order by tg."created_at", tg."group_id") from "ticket_group_assignee" tg where tg."ticket_id" = "ticket"."id"), '{}')`,
       extraListIds: sql<string[]>`coalesce((select array_agg(tl."list_id" order by tl."created_at", tl."list_id") from "ticket_list_link" tl where tl."ticket_id" = "ticket"."id"), '{}')`,
       startAt: ticket.startAt,
       dueAt: ticket.dueAt,
@@ -160,6 +176,9 @@ function toRow(r: Awaited<ReturnType<ReturnType<typeof selectTickets>["execute"]
     priority: r.priority,
     assigneeId: r.assigneeId,
     extraAssigneeIds: r.extraAssigneeIds,
+    createdBy: r.createdBy,
+    responsibleIds: r.responsibleIds,
+    groupIds: r.groupIds,
     extraListIds: r.extraListIds,
     startDate: timestampToDueDate(r.startAt),
     dueDate: timestampToDueDate(r.dueAt),
@@ -413,6 +432,35 @@ async function assertExtraAssignees(tx: Tx, workspaceId: string, ids: string[], 
     .where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, "active"), inArray(membership.userId, wanted)));
   if (active.length !== wanted.length) throw new TicketError("invalid_assignee");
   return wanted;
+}
+
+/** Further responsible people (ADR 024): active members, unique, never the creator. */
+async function assertResponsibles(tx: Tx, workspaceId: string, ids: string[], creator: string | null): Promise<string[]> {
+  const wanted = [...new Set(ids)].filter((id) => id !== creator);
+  if (wanted.length > MAX_EXTRA_RESPONSIBLES) throw new TicketError("too_many_responsibles");
+  if (wanted.length === 0) return [];
+  const active = await tx
+    .select({ id: membership.userId })
+    .from(membership)
+    .where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, "active"), inArray(membership.userId, wanted)));
+  if (active.length !== wanted.length) throw new TicketError("invalid_responsible");
+  return wanted;
+}
+
+/** Person groups of this workspace (ADR 024), unique. */
+async function assertGroups(tx: Tx, workspaceId: string, ids: string[]): Promise<string[]> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length > MAX_GROUPS_PER_TICKET) throw new TicketError("too_many_groups");
+  if (wanted.length === 0) return [];
+  const found = await tx.select({ id: userGroup.id }).from(userGroup).where(and(eq(userGroup.workspaceId, workspaceId), inArray(userGroup.id, wanted)));
+  if (found.length !== wanted.length) throw new TicketError("invalid_group");
+  return wanted;
+}
+
+async function groupNames(tx: Tx, workspaceId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx.select({ id: userGroup.id, name: userGroup.name }).from(userGroup).where(and(eq(userGroup.workspaceId, workspaceId), inArray(userGroup.id, ids)));
+  return ids.map((id) => rows.find((r) => r.id === id)?.name ?? "?");
 }
 
 async function userNames(tx: Tx, ids: string[]): Promise<string[]> {
@@ -735,7 +783,9 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
     if (!current) throw new TicketError("not_found");
     const owner = (await projectOwner(tx, actor.workspaceId, current.projectId)) ?? null;
     if (!ownerAllows(owner, actor.userId)) throw new TicketError("not_found");
-    assertPersonalPeople(owner, [patch.assigneeId, ...(patch.extraAssigneeIds ?? [])]);
+    assertPersonalPeople(owner, [patch.assigneeId, ...(patch.extraAssigneeIds ?? []), ...(patch.responsibleIds ?? [])]);
+    // A group would show a private task to its members.
+    if (owner && patch.groupIds?.length) throw new TicketError("invalid_group");
 
     const set: Partial<typeof ticket.$inferInsert> = {};
 
@@ -883,6 +933,34 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
       await notify(tx, actor, ticketId, added, "assigned");
     }
 
+    // "Verantwortlich" (ADR 024): the creator always counts; only the further people change.
+    if (patch.responsibleIds !== undefined) {
+      const existing = (await tx.select({ id: ticketResponsible.userId }).from(ticketResponsible).where(eq(ticketResponsible.ticketId, ticketId))).map((r) => r.id);
+      const wanted = await assertResponsibles(tx, actor.workspaceId, patch.responsibleIds, current.createdBy);
+      const added = wanted.filter((id) => !existing.includes(id));
+      const removed = existing.filter((id) => !wanted.includes(id));
+      if (removed.length > 0) await tx.delete(ticketResponsible).where(and(eq(ticketResponsible.ticketId, ticketId), inArray(ticketResponsible.userId, removed)));
+      if (added.length > 0) await tx.insert(ticketResponsible).values(added.map((userId) => ({ ticketId, workspaceId: actor.workspaceId, userId })));
+      if (added.length > 0 || removed.length > 0) {
+        await log(tx, actor, ticketId, "responsibles", { added: await userNames(tx, added), removed: await userNames(tx, removed) });
+        if (Object.keys(set).length === 0) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, ticketId));
+      }
+    }
+
+    // Person groups (ADR 024).
+    if (patch.groupIds !== undefined) {
+      const existing = (await tx.select({ id: ticketGroupAssignee.groupId }).from(ticketGroupAssignee).where(eq(ticketGroupAssignee.ticketId, ticketId))).map((r) => r.id);
+      const wanted = await assertGroups(tx, actor.workspaceId, patch.groupIds);
+      const added = wanted.filter((id) => !existing.includes(id));
+      const removed = existing.filter((id) => !wanted.includes(id));
+      if (removed.length > 0) await tx.delete(ticketGroupAssignee).where(and(eq(ticketGroupAssignee.ticketId, ticketId), inArray(ticketGroupAssignee.groupId, removed)));
+      if (added.length > 0) await tx.insert(ticketGroupAssignee).values(added.map((groupId) => ({ ticketId, workspaceId: actor.workspaceId, groupId })));
+      if (added.length > 0 || removed.length > 0) {
+        await log(tx, actor, ticketId, "groups", { added: await groupNames(tx, actor.workspaceId, added), removed: await groupNames(tx, actor.workspaceId, removed) });
+        if (Object.keys(set).length === 0) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, ticketId));
+      }
+    }
+
     if (patch.labelIds !== undefined) {
       const wanted = [...new Set(patch.labelIds)];
       if (wanted.length > 0) {
@@ -978,7 +1056,12 @@ export async function listMyTasks(workspaceId: string, userId: string, viewerId:
     .where(
       and(
         eq(ticket.workspaceId, workspaceId),
-        or(eq(ticket.assigneeId, userId), sql`exists (select 1 from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id" and ta."user_id" = ${userId})`),
+        or(
+          eq(ticket.assigneeId, userId),
+          sql`exists (select 1 from "ticket_assignee" ta where ta."ticket_id" = "ticket"."id" and ta."user_id" = ${userId})`,
+          // Tasks of the person's groups (ADR 024, e.g. everything assigned to "Grafik").
+          sql`exists (select 1 from "ticket_group_assignee" tg join "user_group_member" gm on gm."group_id" = tg."group_id" where tg."ticket_id" = "ticket"."id" and gm."user_id" = ${userId})`,
+        ),
         sql`${status.category} <> 'done'`,
         isNull(project.archivedAt),
         ticketVisibleTo(workspaceId, viewerId),

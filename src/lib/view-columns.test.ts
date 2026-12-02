@@ -50,7 +50,7 @@ describe("resolveColumns", () => {
 
   it("without both: the older settings (hidden built-ins, fields per space, saved order), status as the icon only", () => {
     const layout = { ...EMPTY_LIST_LAYOUT, order: ["F-B", "due"] };
-    expect(resolveColumns({ ...base, viewDefault: null, layout }).columns).toEqual(["F-B", "due", "assignee", "priority"]);
+    expect(resolveColumns({ ...base, viewDefault: null, layout }).columns).toEqual(["F-B", "due", "assignee", "responsible", "priority"]);
   });
 });
 

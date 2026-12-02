@@ -34,6 +34,7 @@ export default {
     field: "Feld",
     tag: "Tag",
     member: "Mitglied",
+    team: "Personen-Gruppe",
     integration: "Integration",
   },
   space: {
@@ -64,7 +65,7 @@ export default {
     integration_disconnected: "hat eine Integration getrennt",
     integration_sync_requested: "hat einen Abgleich gestartet",
   },
-  attrs: { name: "Name", color: "Farbe", icon: "Icon", category: "Kategorie", wipLimit: "WIP-Limit" },
+  attrs: { name: "Name", color: "Farbe", icon: "Icon", category: "Kategorie", wipLimit: "WIP-Limit", members: "Mitglieder" },
   optionsAdded: (names: string) => `Optionen hinzugefügt: ${names}`,
   optionsRemoved: (names: string) => `Optionen entfernt: ${names}`,
   spacesChanged: "Spaces geändert",

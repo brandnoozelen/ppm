@@ -76,6 +76,8 @@ function mergeFields(current: TicketRow["fields"], patch: Record<string, unknown
 export function applyPatch(t: TicketRow, patch: TicketPatch): TicketRow {
   const { labelIds, fields, ...rest } = patch;
   const next = { ...t, ...rest, ...(labelIds ? { labelIds } : {}), ...(fields ? { fields: mergeFields(t.fields, fields) } : {}), updatedAt: new Date().toISOString() } as TicketRow;
+  // The creator is always responsible and never also a further responsible person (same rule as the server).
+  if (next.createdBy && next.responsibleIds.includes(next.createdBy)) next.responsibleIds = next.responsibleIds.filter((id) => id !== next.createdBy);
   // The main assignee is never also a further person (same rule as the server).
   return next.assigneeId && next.extraAssigneeIds.includes(next.assigneeId) ? { ...next, extraAssigneeIds: next.extraAssigneeIds.filter((id) => id !== next.assigneeId) } : next;
 }
@@ -130,7 +132,7 @@ export function useUpdateTicket(workspaceId: string, projectId: string, category
 
 export type NewTicketInput = { title: string; statusId?: string; priority?: number; assigneeId?: string | null; extraAssigneeIds?: string[]; startDate?: string | null; dueDate?: string | null; type?: TicketType; parentId?: string | null; listId?: string | null };
 
-export function useCreateTicket(workspaceId: string, projectId: string) {
+export function useCreateTicket(workspaceId: string, projectId: string, currentUserId: string | null = null) {
   const t = useT(MESSAGES);
   const qc = useQueryClient();
   const toast = useToast();
@@ -157,6 +159,9 @@ export function useCreateTicket(workspaceId: string, projectId: string) {
         priority: input.priority ?? 0,
         assigneeId: input.assigneeId ?? null,
         extraAssigneeIds: input.extraAssigneeIds ?? [],
+        createdBy: currentUserId,
+        responsibleIds: [],
+        groupIds: [],
         extraListIds: [],
         startDate: input.startDate ?? null,
         dueDate: input.dueDate ?? null,

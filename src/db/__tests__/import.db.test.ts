@@ -71,10 +71,11 @@ describe("runImport", () => {
     expect(tickets[0]!.assigneeId).toBe(a.userId);
     expect(tickets[0]!.createdAt.toISOString()).toBe("2026-09-05T09:00:00.000Z");
     expect(tickets[1]!.completedAt).not.toBeNull();
-    expect(tickets[0]!.description).toContain("- [x] Teil 6\n- [x] Teil 7");
+    // All 7 subtasks fit the checklist since the limit is 100 (2026-12-02): nothing folded.
+    expect(tickets[0]!.description ?? "").not.toContain("Teil 6");
 
     const subs = await db.select().from(schema.subtask).where(eq(schema.subtask.ticketId, tickets[0]!.id));
-    expect(subs).toHaveLength(5);
+    expect(subs).toHaveLength(7);
     const labels = await db.select({ name: schema.label.name }).from(schema.label).where(eq(schema.label.workspaceId, p!.workspaceId));
     expect(labels.map((l) => l.name)).toEqual(["ux"]);
     const links = await db.select().from(schema.ticketLabel).innerJoin(schema.ticket, eq(schema.ticket.id, schema.ticketLabel.ticketId)).where(eq(schema.ticket.projectId, p!.id));

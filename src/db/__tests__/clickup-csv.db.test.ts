@@ -110,7 +110,8 @@ describe("ClickUp CSV import", () => {
     expect(await placeOf(top.id)).toEqual({ folder: "Kampagnen", list: "Herbst 2026" });
     expect(await placeOf(by.get("Texte schreiben")!.id)).toEqual({ folder: "Kampagnen", list: "Herbst 2026" });
     const checklist = await db.select({ title: schema.subtask.title }).from(schema.subtask).where(eq(schema.subtask.ticketId, top.id));
-    expect(checklist).toHaveLength(5);
+    // All 7 items fit since the limit is 100 (2026-12-02).
+    expect(checklist).toHaveLength(7);
     const comments = await db.select({ body: schema.comment.body, authorId: schema.comment.authorId, createdAt: schema.comment.createdAt }).from(schema.comment).where(eq(schema.comment.ticketId, top.id)).orderBy(asc(schema.comment.createdAt));
     expect(comments).toEqual([
       { body: "_Aus ClickUp übernommen_\n\nBitte bis Freitag fertig machen", authorId: a.userId, createdAt: new Date("2026-09-02T08:00:00Z") },
@@ -147,7 +148,7 @@ describe("ClickUp CSV import", () => {
     // Same task id: updated, not created again.
     const task = {
       id: "86fx0011", ref: "86fx0011", url: "https://app.clickup.com/t/86fx0011", title: "Login reparieren (API)", description: "", status: { name: "to do", type: "open", color: null },
-      priority: 2, assignees: [], tags: [], parentId: null, spaceId: "90016", listId: "l1", listName: "Backlog", folderName: null, folderId: null, customFields: [], milestone: false, checklists: [],
+      priority: 2, assignees: [], groupAssignees: [], creator: null, tags: [], parentId: null, spaceId: "90016", listId: "l1", listName: "Backlog", folderName: null, folderId: null, customFields: [], milestone: false, checklists: [],
       createdAt: null, updatedAt: new Date("2026-10-01T00:00:00Z"), doneAt: null, startAt: null, dueAt: null,
     };
     expect(await writer.upsertTask(task)).toBe("updated");

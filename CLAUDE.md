@@ -66,9 +66,10 @@ Im Space: **Ordner** (`space_folder`) → **Liste** (`task_list`, `ticket.list_i
 2. **Limits nur aus `src/lib/limits.ts`:**
    - `MAX_USERS_PER_WORKSPACE = 100`
    - `MAX_TITLE = 500`, `MAX_DESCRIPTION = 5000`
-   - `MAX_SUBTASKS = 5` (Checkliste, Tabelle `subtask`; Unteraufgaben als Tickets: Typ `subtask`, ADR 007)
+   - `MAX_SUBTASKS = 100` (Checkliste, Tabelle `subtask`, seit 02.12.2026; Unteraufgaben als Tickets: Typ `subtask`, ADR 007)
    - `MAX_LABEL_NAME = 50` (Labels gelten für den ganzen Workspace, Name eindeutig ohne Groß-/Kleinschreibung, ADR 010)
    - `MAX_EXTRA_ASSIGNEES = 9` (weitere Personen neben der Hauptperson, Tabelle `ticket_assignee`, ADR 009)
+   - Verantwortlich und Personen-Gruppen (ADR 024): Ersteller (`ticket.created_by`) zählt immer, dazu `MAX_EXTRA_RESPONSIBLES = 9` (`ticket_responsible`); Gruppen `user_group` mit Mitgliedern, `MAX_GROUPS_PER_WORKSPACE = 100`, `MAX_GROUPS_PER_TICKET = 5`, `MAX_GROUP_NAME = 50`; „Meine Aufgaben“ zeigt auch Aufgaben der eigenen Gruppen
    - Benutzerdefinierte Felder (ADR 017): `MAX_CUSTOM_FIELDS = 300` pro Workspace, `MAX_CUSTOM_FIELD_OPTIONS = 300` pro Feld, `MAX_CUSTOM_FIELD_NAME = 100`, `MAX_CUSTOM_FIELD_TEXT = 5000`; Werte geprüft mit `normalizeFieldValue` (`src/lib/custom-fields.ts`)
    - Ordner und Listen im Space (ADR 018): `MAX_FOLDERS_PER_SPACE = 200`, `MAX_LISTS_PER_SPACE = 500`, `MAX_LIST_NAME = 100`
    - Änderungsprotokoll (ADR 019): `CHANGE_LOG_RETENTION_DAYS = 730`, Seite 100 Einträge, CSV höchstens 50 000; Strukturänderungen per `logChange()` (`src/db/queries/change-log.ts`), Aufgaben-Aktivität füllt der Trigger `activity_fill`

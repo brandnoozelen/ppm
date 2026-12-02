@@ -17,6 +17,10 @@ export default {
   startRemoved: "hat den Start entfernt",
   assignees: (added: string[], removed: string[]) =>
     [added.length ? `weitere Personen hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+  responsibles: (added: string[], removed: string[]) =>
+    [added.length ? `Verantwortliche hinzugefügt: ${added.join(", ")}` : "", removed.length ? `Verantwortliche entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
+  groups: (added: string[], removed: string[]) =>
+    [added.length ? `Gruppen zugewiesen: ${added.join(", ")}` : "", removed.length ? `Gruppen entfernt: ${removed.join(", ")}` : ""].filter(Boolean).join("; "),
   subtask_added: (t: string) => `hat „${t}“ zur Checkliste hinzugefügt`,
   subtask_done: (t: string) => `hat „${t}“ abgehakt`,
   subtask_reopened: (t: string) => `hat „${t}“ wieder geöffnet`,

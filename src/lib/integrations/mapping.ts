@@ -5,7 +5,7 @@
 import { MAX_DESCRIPTION, MAX_EXTRA_ASSIGNEES, MAX_LABEL_NAME, MAX_SUBTASKS, MAX_TITLE } from "../limits";
 import { guessCategory, mapCategoryWord, type Category } from "../import/source";
 import { targetStatus, type DefaultStatusName } from "../import/plan";
-import type { ExternalPerson, ExternalStatus, ExternalTask } from "./types";
+import type { ExternalField, ExternalPerson, ExternalStatus, ExternalTask } from "./types";
 
 /** Local side of a status mapping: one of the default statuses, or "own" (own status per project). */
 export const STATUS_TARGETS = ["Offen", "In Arbeit", "Review", "Erledigt", "own"] as const;
@@ -107,17 +107,35 @@ function cut(text: string, max: number): string {
   return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text;
 }
 
+export type ChecklistItem = { title: string; done: boolean };
+
 export type TicketFields = {
   title: string;
+  /** Description with the checklist items beyond MAX_SUBTASKS folded in (new tickets). */
   description: string | null;
   priority: number;
   /** YYYY-MM-DD in Europe/Berlin (tickets store a due day, not an instant). */
   dueDate: string | null;
   /** Start day like dueDate; dropped when it lies after the due day (not allowed locally). */
   startDate: string | null;
-  /** First checklist items (≤ MAX_SUBTASKS) for the checklist table, only used when creating. */
-  checklist: Array<{ title: string; done: boolean }>;
+  /** First checklist items (≤ MAX_SUBTASKS) for the checklist table of a new ticket. */
+  checklist: ChecklistItem[];
+  /** All checklist items of the source, in order (updates merge them with the local ones). */
+  items: ChecklistItem[];
 };
+
+/**
+ * The description of a task with checklist items that do not fit the checklist as a Markdown list
+ * below it, so nothing is lost; cut to MAX_DESCRIPTION.
+ */
+export function foldChecklist(description: string, overflow: ChecklistItem[], sourceName: string): string | null {
+  let text = description.trim();
+  if (overflow.length) {
+    const list = overflow.map((s) => `- [${s.done ? "x" : " "}] ${s.title}`).join("\n");
+    text = `${text}${text ? "\n\n" : ""}**Weitere Checklisten-Punkte (aus ${sourceName}):**\n${list}`;
+  }
+  return text ? cut(text, MAX_DESCRIPTION) : null;
+}
 
 /**
  * Title, description, priority and due date of a task within the limits. Checklist items beyond
@@ -127,23 +145,52 @@ export function ticketFields(task: ExternalTask, sourceName: string): TicketFiel
   const title = cut(task.title.replace(/\s+/g, " ").trim(), MAX_TITLE);
   if (!title) return null;
   const items = task.checklists.flatMap((c) => c.items).map((i) => ({ title: cut(i.name.replace(/\s+/g, " ").trim(), MAX_TITLE), done: i.done })).filter((i) => i.title);
-  const checklist = items.slice(0, MAX_SUBTASKS);
-  const folded = items.slice(MAX_SUBTASKS);
-  let description = task.description.trim();
-  if (folded.length) {
-    const list = folded.map((s) => `- [${s.done ? "x" : " "}] ${s.title}`).join("\n");
-    description = `${description}${description ? "\n\n" : ""}**Weitere Checklisten-Punkte (aus ${sourceName}):**\n${list}`;
-  }
   const dueDate = task.dueAt ? berlinDay(task.dueAt) : null;
   const startDate = task.startAt ? berlinDay(task.startAt) : null;
   return {
     title,
-    description: description ? cut(description, MAX_DESCRIPTION) : null,
+    description: foldChecklist(task.description, items.slice(MAX_SUBTASKS), sourceName),
     priority: task.priority,
     dueDate,
     startDate: startDate && (!dueDate || startDate <= dueDate) ? startDate : null,
-    checklist,
+    checklist: items.slice(0, MAX_SUBTASKS),
+    items,
   };
+}
+
+const itemKey = (title: string) => title.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Checklist of an updated task: source items missing here are appended while there is room, items
+ * with the same text take the source's done state, items added by hand stay. What does not fit
+ * comes back as `overflow` (for foldChecklist). Before 2026-12-02 only 5 items fit; the rest of
+ * older imports arrives this way.
+ */
+export function mergeChecklist(local: Array<{ id: string; title: string; done: boolean }>, source: ChecklistItem[], max: number): { add: ChecklistItem[]; setDone: Array<{ id: string; done: boolean }>; overflow: ChecklistItem[] } {
+  const byKey = new Map(local.map((l) => [itemKey(l.title), l]));
+  const add: ChecklistItem[] = [];
+  const setDone: Array<{ id: string; done: boolean }> = [];
+  const overflow: ChecklistItem[] = [];
+  const seen = new Set<string>();
+  let room = Math.max(0, max - local.length);
+  for (const item of source) {
+    const key = itemKey(item.title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const mine = byKey.get(key);
+    if (mine) {
+      if (mine.done !== item.done) setDone.push({ id: mine.id, done: item.done });
+    } else if (room > 0) {
+      add.push(item);
+      room--;
+    } else overflow.push(item);
+  }
+  return { add, setDone, overflow };
+}
+
+/** ClickUp people field that means "Verantwortlich" (ADR 024): goes to the responsible people, not into a custom field. */
+export function isResponsibleField(field: Pick<ExternalField, "name" | "type">): boolean {
+  return field.type === "users" && /^(verantwortlich|responsible)/i.test(field.name.trim());
 }
 
 const BERLIN_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" });

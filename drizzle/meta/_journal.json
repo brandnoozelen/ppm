@@ -316,6 +316,20 @@
       "when": 1796116201024,
       "tag": "0044_view_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796211354176,
+      "tag": "0045_responsible_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796211355518,
+      "tag": "0046_responsible_groups_rules",
+      "breakpoints": true
     }
   ]
 }

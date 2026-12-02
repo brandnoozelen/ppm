@@ -10,7 +10,7 @@ const { createProjectWithDefaults } = await import("@/db/queries/projects");
 const { createTicket, listTickets } = await import("@/db/queries/tickets");
 const parts = await import("@/db/queries/ticket-parts");
 const { openFile, sweepOrphans } = await import("@/lib/file-store");
-const { MAX_FILE_BYTES } = await import("@/lib/limits");
+const { MAX_FILE_BYTES, MAX_SUBTASKS } = await import("@/lib/limits");
 
 const run = `p${Date.now().toString(36)}`;
 const cleanup = { users: [] as string[], workspaces: [] as string[] };
@@ -45,14 +45,14 @@ afterAll(async () => {
 });
 
 describe("subtasks", () => {
-  it("allows 5 per ticket, counts progress, rejects the 6th with a typed error", async () => {
+  it("allows MAX_SUBTASKS per ticket, counts progress, rejects one more with a typed error", async () => {
     const created = [];
-    for (let i = 0; i < 5; i++) created.push(await parts.createSubtask(a.actor, a.ticketId, `Schritt ${i + 1}`));
+    for (let i = 0; i < MAX_SUBTASKS; i++) created.push(await parts.createSubtask(a.actor, a.ticketId, `Schritt ${i + 1}`));
     await parts.updateSubtask(a.actor, created[0]!.id, { done: true });
     await parts.updateSubtask(a.actor, created[1]!.id, { done: true });
     await expect(parts.createSubtask(a.actor, a.ticketId, "zu viel")).rejects.toMatchObject({ code: "max_subtasks" });
     const row = (await listTickets(a.actor.workspaceId, a.projectId, a.actor.userId)).find((t) => t.id === a.ticketId)!;
-    expect([row.subtaskDone, row.subtaskTotal]).toEqual([2, 5]);
+    expect([row.subtaskDone, row.subtaskTotal]).toEqual([2, MAX_SUBTASKS]);
   });
 
   it("is invisible to other workspaces", async () => {

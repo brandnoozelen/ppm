@@ -20,6 +20,10 @@ export type FakeTask = {
   description?: string;
   milestone?: boolean;
   checklist?: Array<{ name: string; resolved: boolean }>;
+  /** Member id of the creator (ClickUp `creator`). */
+  creator?: number;
+  /** Ids of user groups the task is assigned to (`group_assignees`). */
+  groups?: string[];
   /** Files on the task – only GET /task/{id} carries them, like the real API. */
   attachments?: Array<{ id: string; title: string; base64: string; deleted?: boolean; userId?: number }>;
   /** Custom fields as ClickUp sends them on the task (`custom_fields`). */
@@ -41,6 +45,8 @@ export type FakeData = {
   }>;
   tasks: FakeTask[];
   comments: Record<string, FakeComment[]>;
+  /** User groups (GET /group), members by id. */
+  groups?: Array<{ id: string; name: string; color: string; members: number[] }>;
   /** Answers of GET /list/{id}/view and /space/{id}/view by "list:<id>" / "space:<id>"; default: no views. */
   views?: Record<string, unknown>;
 };
@@ -151,6 +157,8 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
       status: { status: t.status, type: t.statusType ?? info.space.statuses.find((s) => s.status === t.status)?.type ?? "custom", color: "#87909e" },
       priority: t.priority ? { id: String(t.priority), priority: words[t.priority] } : null,
       assignees: (t.assignees ?? []).map(member).map((m) => ({ id: m.id, username: m.username, email: m.email })),
+      creator: t.creator ? { id: member(t.creator).id, username: member(t.creator).username, email: member(t.creator).email } : null,
+      group_assignees: (t.groups ?? []).map((id) => data.groups?.find((g) => g.id === id)).filter((g) => g !== undefined).map((g) => ({ id: g.id, name: g.name, color: g.color, initials: g.name.slice(0, 2).toUpperCase() })),
       tags: (t.tags ?? []).map((name) => ({ name })),
       parent: t.parent ?? null,
       date_created: String(t.created ?? t.updated - 1000),
@@ -188,6 +196,10 @@ export function createFakeClickUp(data: FakeData, options: FakeOptions = {}) {
 
     if (path === "/team") {
       return json(200, { teams: [{ id: data.team.id, name: data.team.name, color: "#000", avatar: null, members: data.members.map((u) => ({ user: u })) }] });
+    }
+    if (path === "/group" && url.searchParams.get("team_id") === data.team.id) {
+      const member = (id: number) => data.members.find((u) => u.id === id);
+      return json(200, { groups: (data.groups ?? []).map((g) => ({ id: g.id, team_id: data.team.id, name: g.name, handle: g.name.toLowerCase(), avatar: { color: g.color }, members: g.members.map(member).filter((u) => u !== undefined) })) });
     }
     if ((m = /^\/team\/([^/]+)\/space$/.exec(path)) && m[1] === data.team.id) {
       return json(200, { spaces: data.spaces.map((s) => ({ id: s.id, name: s.name, private: false, statuses: s.statuses, multiple_assignees: true, features: {} })) });

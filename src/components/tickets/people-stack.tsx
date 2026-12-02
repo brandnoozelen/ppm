@@ -39,3 +39,4 @@ export function ExtraAssigneeStack({ ids, max = 2, onRemove }: { ids: string[]; 
     </span>
   );
 }
+

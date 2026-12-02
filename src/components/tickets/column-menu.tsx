@@ -12,7 +12,7 @@ import deProject from "@/lib/i18n/de/project";
 const MESSAGES = { list: deList, project: deProject };
 
 const COLUMN_LABEL = (t: Pick<Messages, "list" | "project">, c: ListColumn) =>
-  ({ key: t.project.colKey, status: t.project.colStatus, priority: t.project.colPriority, assignee: t.list.colAssignee, due: t.list.colDue, comments: t.list.colComments })[c];
+  ({ key: t.project.colKey, status: t.project.colStatus, priority: t.project.colPriority, assignee: t.list.colAssignee, responsible: t.list.colResponsible, due: t.list.colDue, comments: t.list.colComments })[c];
 
 /** Content of the list's "Spalten" menu: search, built-in columns, custom field columns (loaded on first open). */
 export type ColumnMenuProps = {
