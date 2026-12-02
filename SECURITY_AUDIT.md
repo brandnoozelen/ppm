@@ -4,6 +4,13 @@ Stand: 06.11.2026 · Basis `origin/main` @ `dddcbbd` · Modus: `fix` (Freigabe L
 Grundlage: OWASP ASVS 4/5, OWASP Cryptographic/Password Storage Cheat Sheets, BSI TR-02102, DSGVO Art. 32.
 Hinweis: inhouseticket zieht nach emuchat um, läuft aber noch produktiv. Die Fixes sind trotzdem vollständig.
 
+> **Nachtrag 2026-12-02:** Der Betrieb auf mittwald ist beendet; live läuft die Instanz auf einem Hetzner-Server
+> (`ppm.brandnooz.de`, `docs/betrieb.md`). `infra/mittwald-stack.yml`, `scripts/deploy.sh`,
+> `scripts/setup-db-backup.sh` und `scripts/setup-monitoring.sh` sind entfernt. Alles unten, was mittwald, mStudio
+> oder diese Dateien nennt, beschreibt den Stand vom 06.11.2026. Für den Hetzner-Server gelten: Secrets nur in
+> `/opt/inhouseticket/.env`, Postgres ohne veröffentlichten Port (nur im Compose-Netz), Backups per
+> `backup.sh`-Timer (Dumps nur für root lesbar). F-08 und F-16 sind dort neu zu bewerten.
+
 ## Kurzfazit
 
 Die eigene Krypto ist schlank und sauber: nur `node:crypto`, kein eigenes Verschlüsseln. Alle Tokens (Einladung,

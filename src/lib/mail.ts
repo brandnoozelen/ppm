@@ -2,7 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { env } from "@/lib/env";
 
-// SMTP: Mailpit locally, mittwald mailbox in production (see .env.example).
+// SMTP: Mailpit locally, the mailbox from .env in production (see .env.example).
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
   port: env.SMTP_PORT,

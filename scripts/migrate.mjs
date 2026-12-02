@@ -11,7 +11,7 @@ if (!url) {
 }
 
 const client = postgres(url, { max: 1, onnotice: () => {} });
-// Postgres may still be starting (mittwald has no depends_on) – retry for up to ~60 s.
+// Postgres may still be starting (a plain restart has no depends_on wait) – retry for up to ~60 s.
 for (let attempt = 1; ; attempt++) {
   try {
     await client`select 1`;

@@ -14,7 +14,7 @@ const OWN_HOSTS = new Set([new URL(HOSTS.appUrl).hostname, siteHost(HOSTS)].filt
 export function proxy(request: NextRequest) {
   // inhouseticket.com keeps landing and legal pages; sign-in, workspaces and /api/auth move to
   // app.inhouseticket.com (src/lib/hosts.ts). The Host header, not nextUrl: that is the
-  // container's own address behind the mittwald proxy.
+  // container's own address behind the reverse proxy.
   const host = request.headers.get("host");
   const moved = siteRedirect({ host, pathname: request.nextUrl.pathname, search: request.nextUrl.search, method: request.method }, HOSTS);
   if (moved) return NextResponse.redirect(moved.url, moved.status);
