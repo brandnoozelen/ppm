@@ -30,10 +30,17 @@ describe("relativeTime", () => {
 
 describe("digest lines", () => {
   it("describe each notification type in German", async () => {
-    const { describeNotification } = await import("./notification-text");
+    const { describeNotification, dueWhen } = await import("./notification-text");
     const base = { actor: "Lea", key: "MKT-3", title: "Banner", payload: {} };
     expect(describeNotification({ ...base, type: "assigned" })).toBe("Lea hat dir MKT-3 „Banner“ zugewiesen");
     expect(describeNotification({ ...base, type: "status", payload: { to: "Review" } })).toBe("Lea hat MKT-3 „Banner“ auf „Review“ gesetzt");
     expect(describeNotification({ ...base, actor: null, type: "due_tomorrow" })).toBe("MKT-3 „Banner“ ist morgen fällig");
+    // Read later, the reminder says what is true then (feedback 2026-12-03).
+    const due = { ...base, actor: null, type: "due_tomorrow", payload: { due: "2026-12-03" } };
+    expect(describeNotification({ ...due, today: "2026-12-02" })).toBe("MKT-3 „Banner“ ist morgen fällig");
+    expect(describeNotification({ ...due, today: "2026-12-03" })).toBe("MKT-3 „Banner“ ist heute fällig");
+    expect(describeNotification({ ...due, today: "2026-12-05" })).toBe("MKT-3 „Banner“ war am 03.12. fällig");
+    expect(dueWhen({ due: "2026-12-03" }, "2026-11-30")?.when).toBe("later");
+    expect(dueWhen({ due: "kaputt" }, "2026-12-03")).toBeNull();
   });
 });

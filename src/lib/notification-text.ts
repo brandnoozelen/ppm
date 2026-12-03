@@ -5,7 +5,28 @@ import deNotifications from "@/lib/i18n/de/notifications";
 
 // One wording for inbox and e-mail digest.
 export type NotificationMessages = Pick<Messages, "activity" | "common" | "notifications">;
-export type NotificationLine = { type: string; actor: string | null; key: string | null; title: string | null; payload: Record<string, unknown> };
+export type NotificationLine = {
+  type: string;
+  actor: string | null;
+  key: string | null;
+  title: string | null;
+  payload: Record<string, unknown>;
+  /** Today (YYYY-MM-DD, the person's time zone) when shown later, e.g. in the inbox. */
+  today?: string;
+};
+
+export type DueWhen = { when: "today" | "tomorrow" | "past" | "later"; due: string };
+
+/**
+ * A "due tomorrow" reminder is written the day before; read later it must say what is true now
+ * (feedback 2026-12-03): due today, tomorrow, or already past. Plain dates, so no time zone math.
+ */
+export function dueWhen(payload: Record<string, unknown>, today: string | undefined): DueWhen | null {
+  const due = typeof payload.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.due) ? payload.due : null;
+  if (!due || !today) return null;
+  const days = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return { due, when: days < 0 ? "past" : days === 0 ? "today" : days === 1 ? "tomorrow" : "later" };
+}
 
 export function describeNotification(l: NotificationLine, t: NotificationMessages = { activity: deActivity, common: deCommon, notifications: deNotifications }): string {
   const who = l.actor ?? t.activity.someone;
@@ -19,8 +40,12 @@ export function describeNotification(l: NotificationLine, t: NotificationMessage
       return t.notifications.reply(who, what);
     case "status":
       return t.notifications.status(who, what, String(l.payload.to ?? ""));
-    case "due_tomorrow":
+    case "due_tomorrow": {
+      const d = dueWhen(l.payload, l.today);
+      if (d?.when === "today") return t.notifications.dueToday(what);
+      if (d?.when === "past") return t.notifications.duePast(what, d.due);
       return t.notifications.dueTomorrow(what);
+    }
     default:
       return what;
   }

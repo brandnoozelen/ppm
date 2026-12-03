@@ -44,5 +44,7 @@ export default {
     reply: (who: string) => `${who} hat auf deinen Kommentar geantwortet`,
     status: (who: string, to: string) => `${who} hat den Status auf „${to}“ gesetzt`,
     dueTomorrow: "Die Aufgabe ist morgen fällig",
+    dueToday: "Die Aufgabe ist heute fällig",
+    duePast: (due: string) => `Die Aufgabe war am ${due.slice(8, 10)}.${due.slice(5, 7)}. fällig`,
   },
 } as const;
