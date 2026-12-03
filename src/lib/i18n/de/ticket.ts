@@ -12,6 +12,7 @@ export default {
   removePerson: (name: string) => `${name} entfernen`,
   morePeople: (n: number) => `${n} weitere`,
   panelWidth: "Breite der Seitenleiste",
+  sideWidth: "Breite von Kommentaren, Aktivität und Dateien",
   openAsPanel: "Als Seitenleiste anzeigen",
   openAsWindow: "Als großes Fenster anzeigen",
 } as const;

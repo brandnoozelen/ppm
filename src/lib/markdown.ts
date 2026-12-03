@@ -1,6 +1,8 @@
 // Light Markdown (KONZEPT §2.3): **bold**, *italic*/_italic_, ++underline++, ~~strike~~, `code`,
 // ```code blocks```, # headings (1–3), - / * lists, 1. lists, [links](https://…), bare URLs and
 // @[Name](userId) mentions. The toolbar (src/lib/format-text.ts) writes the same syntax.
+// Images ![name](url) only for files of this app (/api/w/<workspace>/attachments/<key>, feedback
+// 2026-12-03: dropped into the description) – a foreign image URL stays plain text.
 // Produces a small AST – rendering never uses raw HTML, so user text cannot inject markup.
 
 export type Inline =
@@ -11,6 +13,7 @@ export type Inline =
   | { t: "del"; c: Inline[] }
   | { t: "code"; v: string }
   | { t: "link"; href: string; c: Inline[] }
+  | { t: "img"; src: string; alt: string }
   | { t: "mention"; userId: string; name: string };
 
 export type Block =
@@ -21,9 +24,21 @@ export type Block =
   | { t: "pre"; v: string };
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
+/** A file of this app, served to members only (the route checks membership). */
+const ATTACHMENT_URL = /^\/api\/w\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}(\?download=1)?$/i;
+
+export function isAttachmentUrl(url: string): boolean {
+  return ATTACHMENT_URL.test(url.trim());
+}
 
 export function isSafeUrl(url: string): boolean {
-  return SAFE_URL.test(url.trim());
+  return SAFE_URL.test(url.trim()) || isAttachmentUrl(url);
+}
+
+/** Markdown for a file dropped into a text: images inline, other files as a download link. */
+export function attachmentMarkdown(file: { fileName: string; url: string; image: boolean }): string {
+  const name = file.fileName.replace(/[[\]\n]/g, " ").trim() || "Datei";
+  return file.image ? `![${name}](${file.url})` : `[${name}](${file.url}?download=1)`;
 }
 
 /** Inline tokens, left to right; first matching pattern wins. */
@@ -44,6 +59,9 @@ export function parseInline(src: string): Inline[] {
     } else if ((m = rest.match(/^@\[([^\]\n]{1,100})\]\(([A-Za-z0-9_-]{1,100})\)/))) {
       flush();
       out.push({ t: "mention", name: m[1]!, userId: m[2]! });
+    } else if ((m = rest.match(/^!\[([^\]\n]*)\]\(([^)\s]+)\)/)) && isAttachmentUrl(m[2]!) && !m[2]!.includes("?")) {
+      flush();
+      out.push({ t: "img", src: m[2]!, alt: m[1]! });
     } else if ((m = rest.match(/^\[([^\]\n]+)\]\(([^)\s]+)\)/)) && isSafeUrl(m[2]!)) {
       flush();
       out.push({ t: "link", href: m[2]!, c: parseInline(m[1]!) });

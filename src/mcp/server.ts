@@ -30,7 +30,7 @@ async function run(fn: () => Promise<Result>): Promise<Result> {
       e instanceof ToolInputError ? e.message
       : e instanceof FieldError ? `${deFields.errors[e.code]}${e.field ? ` (${e.field})` : ""}`
       : e instanceof TicketError ? (({ not_found: "Nicht gefunden.", invalid_status: "Ungültiger Status.", invalid_assignee: "Diese Person ist kein aktives Mitglied.", invalid_label: "Ungültiges Tag.", project_archived: "Der Space ist archiviert." } as Partial<Record<string, string>>)[e.code] ?? deTickets.errors[e.code])
-      : e instanceof PartError ? ({ not_found: "Nicht gefunden.", max_subtasks: `Höchstens ${MAX_SUBTASKS} Punkte pro Checkliste.`, max_attachments: "Zu viele Anhänge.", too_large: "Zu groß.", invalid_image: "Kein gültiges Bild.", type_not_allowed: "Dateityp nicht erlaubt.", disk_full: "Speicher voll.", forbidden: "Keine Berechtigung." } as const)[e.code]
+      : e instanceof PartError ? ({ not_found: "Nicht gefunden.", max_subtasks: `Höchstens ${MAX_SUBTASKS} Punkte pro Checkliste.`, max_attachments: "Zu viele Anhänge.", too_large: "Zu groß.", invalid_image: "Kein gültiges Bild.", type_not_allowed: "Dateityp nicht erlaubt.", disk_full: "Speicher voll.", forbidden: "Keine Berechtigung.", empty_comment: "Kommentar ist leer." } as const)[e.code]
       : null;
     if (message) return { content: [{ type: "text", text: `Fehler: ${message}` }], isError: true };
     console.error("mcp: tool failed", e instanceof Error ? e.message : e);

@@ -13,7 +13,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Dropdown } from "@/components/ui/dropdown";
 
 import { Chart, CheckSquare, Home, InboxIcon, Lock, Menu, Search, Sidebar as SidebarIcon } from "@/components/ui/icons";
-import { clampPanelWidth, type TicketView } from "@/lib/ticket-view";
+import { clampPanelWidth, clampSideWidth, type TicketView } from "@/lib/ticket-view";
 import { clampSidebarWidth, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_STEP } from "@/lib/sidebar-width";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -45,6 +45,7 @@ type Props = {
   initialHiddenColumns: ListColumn[];
   initialTicketView: TicketView;
   initialTicketPanelWidth: number;
+  initialTicketSideWidth: number;
   initialSidebarWidth: number;
   initialListLayout: ListLayout;
   unread: number;
@@ -70,7 +71,7 @@ function useShortcutLabel() {
   );
 }
 
-export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialSidebarWidth, initialListLayout, unread, desktopNotifications, children }: Props) {
+export function AppShell({ shell, user, explorer, initialCollapsed, initialConfetti, initialHiddenColumns, initialTicketView, initialTicketPanelWidth, initialTicketSideWidth, initialSidebarWidth, initialListLayout, unread, desktopNotifications, children }: Props) {
   const t = useT(MESSAGES);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [, startTransition] = useTransition();
@@ -112,6 +113,15 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
       const width = clampPanelWidth(px);
       setTicketPanelWidthState(width);
       startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, ticketPanelWidth: width }));
+    },
+    [shell.workspaceId],
+  );
+  const [ticketSideWidth, setTicketSideWidthState] = useState(initialTicketSideWidth);
+  const setTicketSideWidth = useCallback(
+    (px: number) => {
+      const width = clampSideWidth(px);
+      setTicketSideWidthState(width);
+      startTransition(() => void savePrefsAction({ workspaceId: shell.workspaceId, ticketSideWidth: width }));
     },
     [shell.workspaceId],
   );
@@ -183,7 +193,7 @@ export function AppShell({ shell, user, explorer, initialCollapsed, initialConfe
   return (
     <ShellProvider value={shell}>
       <QueryProvider>
-      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns, listLayout, setListLayout, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth }}>
+      <PrefsProvider value={{ confetti, setConfetti, hiddenColumns, setHiddenColumns, listLayout, setListLayout, ticketView, setTicketView, ticketPanelWidth, setTicketPanelWidth, ticketSideWidth, setTicketSideWidth }}>
       <ToastProvider>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-2">
           {t.common.skipToContent}

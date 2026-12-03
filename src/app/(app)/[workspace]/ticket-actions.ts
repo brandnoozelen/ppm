@@ -127,7 +127,11 @@ export async function deleteAttachmentAction(input: { workspaceId: string; attac
 const commentBody = z.string().trim().min(1, "Bitte einen Kommentar eingeben.").max(MAX_COMMENT, `Höchstens ${MAX_COMMENT} Zeichen.`);
 
 export async function createCommentAction(input: { workspaceId: string; ticketId: string; body: string; parentId?: string | null; attachmentIds?: string[] }): Promise<ActionResult<CommentRow>> {
-  const parsed = z.object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: commentBody, parentId: z.uuid().nullish(), attachmentIds: z.array(z.uuid()).max(10).optional() }).safeParse(input);
+  // Text may be empty when files come along (they are the comment then, feedback 2026-12-03).
+  const parsed = z
+    .object({ workspaceId: z.uuid(), ticketId: z.uuid(), body: z.string().trim().max(MAX_COMMENT, `Höchstens ${MAX_COMMENT} Zeichen.`), parentId: z.uuid().nullish(), attachmentIds: z.array(z.uuid()).max(10).optional() })
+    .refine((v) => v.body.length > 0 || (v.attachmentIds?.length ?? 0) > 0, { message: "Bitte einen Kommentar eingeben.", path: ["body"] })
+    .safeParse(input);
   if (!parsed.success) return issue(parsed.error);
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   try {

@@ -1,0 +1,2 @@
+ALTER TABLE "user_pref" ADD COLUMN "ticket_side_width" smallint;--> statement-breakpoint
+ALTER TABLE "user_pref" ADD CONSTRAINT "user_pref_ticket_side_width" CHECK ("user_pref"."ticket_side_width" is null or "user_pref"."ticket_side_width" between 300 and 900);

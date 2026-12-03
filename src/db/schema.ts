@@ -23,7 +23,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "../lib/ticket-view";
+import { DEFAULT_TICKET_VIEW, PANEL_MAX, PANEL_MIN, SIDE_MAX, SIDE_MIN, TICKET_VIEWS } from "../lib/ticket-view";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../lib/sidebar-width";
 import { MAX_TIMING_RULE } from "../lib/timing";
 import type { ThemeColors } from "../lib/theme";
@@ -904,6 +904,8 @@ export const userPref = pgTable(
     ticketView: text().notNull().default(DEFAULT_TICKET_VIEW),
     /** Width of the docked panel in px; null = default. */
     ticketPanelWidth: smallint(),
+    /** Width of the right column (comments …) in the big task window in px; null = default. */
+    ticketSideWidth: smallint(),
     /** Width of the sidebar in px (src/lib/sidebar-width.ts); null = default. */
     sidebarWidth: smallint(),
     /** Own colors (ADR 014); null = the workspace default. Light/dark mode is per device (cookie). */
@@ -919,6 +921,7 @@ export const userPref = pgTable(
     check("user_pref_email_notifications", sql`${t.emailNotifications} in (${oneOf(EMAIL_MODES)})`),
     check("user_pref_quiet_time", sql`(${t.quietStart} IS NULL) = (${t.quietEnd} IS NULL) AND (${t.quietStart} IS NULL OR (${t.quietStart} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' AND ${t.quietEnd} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'))`),
     check("user_pref_ticket_panel_width", sql`${t.ticketPanelWidth} is null or ${t.ticketPanelWidth} between ${sql.raw(String(PANEL_MIN))} and ${sql.raw(String(PANEL_MAX))}`),
+    check("user_pref_ticket_side_width", sql`${t.ticketSideWidth} is null or ${t.ticketSideWidth} between ${sql.raw(String(SIDE_MIN))} and ${sql.raw(String(SIDE_MAX))}`),
     check("user_pref_sidebar_width", sql`${t.sidebarWidth} is null or ${t.sidebarWidth} between ${sql.raw(String(SIDEBAR_MIN))} and ${sql.raw(String(SIDEBAR_MAX))}`),
     check("user_pref_default_view", sql`${t.defaultView} in (${oneOf(VIEWS)})`),
     check("user_pref_onboarding_step", sql`${t.onboardingStep} is null or ${t.onboardingStep} between 1 and 6`),

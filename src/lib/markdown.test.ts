@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionedUserIds, parseInline, parseMarkdown } from "./markdown";
+import { attachmentMarkdown, mentionedUserIds, parseInline, parseMarkdown } from "./markdown";
 
 describe("parseInline", () => {
   it("handles bold, italic and code", () => {
@@ -73,5 +73,30 @@ describe("toolbar formats (Sprint 11d)", () => {
       { t: "p", c: [{ t: "text", v: "Text\n#### kein Titel" }] },
     ]);
     expect(parseInline("a ++ b ++ c")).toEqual([{ t: "text", v: "a ++ b ++ c" }]);
+  });
+});
+
+describe("files of this app in Markdown (feedback 2026-12-03)", () => {
+  const ws = "11111111-2222-3333-4444-555555555555";
+  const key = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const url = `/api/w/${ws}/attachments/${key}`;
+
+  it("shows an image only for an attachment of this app", () => {
+    expect(parseInline(`![Skizze](${url})`)).toEqual([{ t: "img", src: url, alt: "Skizze" }]);
+    // A foreign image is never loaded – it stays text (and the inner link is not followed).
+    expect(parseInline("![x](https://example.com/a.png)").some((n) => n.t === "img")).toBe(false);
+    expect(parseInline(`![x](${url}?download=1)`).some((n) => n.t === "img")).toBe(false);
+    expect(parseInline("![x](/api/w/../attachments/x)").some((n) => n.t === "img")).toBe(false);
+  });
+
+  it("allows download links to attachments, nothing else relative", () => {
+    expect(parseInline(`[Briefing.pdf](${url}?download=1)`)).toEqual([{ t: "link", href: `${url}?download=1`, c: [{ t: "text", v: "Briefing.pdf" }] }]);
+    expect(parseInline("[x](/settings)").some((n) => n.t === "link")).toBe(false);
+    expect(parseInline("[x](javascript:alert(1))").some((n) => n.t === "link")).toBe(false);
+  });
+
+  it("writes the Markdown for a dropped file", () => {
+    expect(attachmentMarkdown({ fileName: "Foto [neu].png", url, image: true })).toBe(`![Foto  neu .png](${url})`);
+    expect(attachmentMarkdown({ fileName: "Briefing.pdf", url, image: false })).toBe(`[Briefing.pdf](${url}?download=1)`);
   });
 });

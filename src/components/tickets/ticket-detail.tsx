@@ -17,6 +17,9 @@ import { PALETTE } from "@/lib/palette";
 import type { TicketPatch } from "@/lib/validation/ticket";
 import { useProjectInfo } from "./context";
 import { useShell } from "@/components/shell/shell-context";
+import { usePrefs } from "@/components/shell/prefs-context";
+import { ResizeHandle } from "@/components/ui/resize-handle";
+import { clampSideWidth, PANEL_STEP, SIDE_MAX, SIDE_MIN } from "@/lib/ticket-view";
 import { dueBucket, todayInBerlin } from "./list-model";
 import { AssigneePicker, PriorityPicker, StatusPicker } from "./pickers";
 import { relativeDue } from "./ticket-ui";
@@ -30,6 +33,7 @@ import { CustomFieldRows } from "./custom-fields";
 import { ListField } from "./list-field";
 import { TimingField } from "./timing-field";
 import { usePartActions, useParts } from "./use-parts";
+import { dragsFiles, filesOf, useTicketUpload } from "./use-upload";
 import { useActivity } from "./use-tickets";
 import deActivity from "@/lib/i18n/de/activity";
 import deDetail from "@/lib/i18n/de/detail";
@@ -106,6 +110,10 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
   const parts = useParts(workspaceId, ticket.id);
   const actions = usePartActions(workspaceId, project.id, ticket.id);
   const [tab, setTab] = useState<"comments" | "activity" | "files">("comments");
+  // Files dropped anywhere on the task (outside description and comment field, which take them
+  // themselves) become files of the task; the "Dateien" tab opens to show them (feedback 2026-12-03).
+  const uploader = useTicketUpload(ticket.id);
+  const [dragOver, setDragOver] = useState(false);
   const locale = useLocale();
   const overdue = dueBucket(ticket.dueDate, today, done) === "overdue";
   const dueUrgent = Boolean(ticket.dueDate) && (overdue || (ticket.dueDate === today && !done));
@@ -198,8 +206,41 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
   );
 
   return (
-    <div ref={panel} className={cn(wide ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:items-start" : "flex flex-col gap-6")}>
-      <div className="flex min-w-0 flex-col gap-6">
+    // Wide window from lg on: both columns scroll on their own; the line between them can be dragged
+    // (width per person, user_pref.ticket_side_width). Below lg everything stacks and the window scrolls.
+    <div
+      ref={panel}
+      className={cn("relative", wide ? "flex flex-col gap-6 lg:h-full lg:flex-row lg:gap-0" : "flex flex-col gap-6")}
+      onDragOver={(e) => {
+        if (!dragsFiles(e.dataTransfer)) return;
+        // Description, comment field and the files tab take files themselves (data-drop-zone).
+        if (e.target instanceof Element && e.target.closest("[data-drop-zone]")) {
+          setDragOver(false);
+          return;
+        }
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        setDragOver(false);
+        if (!dragsFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        const files = filesOf(e.dataTransfer);
+        if (files.length === 0) return;
+        setTab("files");
+        void uploader.upload(files);
+      }}
+    >
+      {dragOver ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[var(--radius-card)] border-2 border-dashed border-accent bg-accent-soft/40">
+          <span className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-surface px-3 py-1 text-sm font-medium text-accent-strong shadow-float">{t.detail.dropOnTask}</span>
+        </div>
+      ) : null}
+      {uploader.busy ? <span className="sr-only" aria-live="polite">{t.detail.uploadingShort}</span> : null}
+      <div className={cn("flex min-w-0 flex-col gap-6", wide && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-6")}>
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono text-sm text-muted">{key}</span>
@@ -234,7 +275,7 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
           </div>
         </div>
 
-        <DescriptionField value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
+        <DescriptionField ticketId={ticket.id} value={ticket.description ?? ""} onSave={(v) => onPatch({ description: v })} />
 
         <dl className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">{t.project.colStatus}</dt>
@@ -339,7 +380,34 @@ export function TicketDetail({ ticket, tickets, onOpen, onCreateChild, onPatch, 
         {/* Keyboard hints are pointless on touch screens. */}
         <p className="hidden text-xs text-muted [@media(hover:hover)]:block">{t.detail.navHint}</p>
       </div>
-      {wide ? <div className="min-w-0 lg:border-l lg:border-border-subtle lg:pl-6">{tabs}</div> : null}
+      {wide ? <SideColumn container={panel}>{tabs}</SideColumn> : null}
+    </div>
+  );
+}
+
+/** Right column of the wide window: own scrolling, width adjustable at its left edge (lg and up). */
+function SideColumn({ container, children }: { container: React.RefObject<HTMLDivElement | null>; children: React.ReactNode }) {
+  const t = useT(MESSAGES);
+  const { ticketSideWidth, setTicketSideWidth } = usePrefs();
+  const [drag, setDrag] = useState<number | null>(null);
+  const total = () => container.current?.getBoundingClientRect().width ?? Number.POSITIVE_INFINITY;
+  const width = drag ?? ticketSideWidth;
+  return (
+    <div style={{ "--side": `${width}px` } as React.CSSProperties} className="relative min-w-0 lg:min-h-0 lg:w-[var(--side)] lg:shrink-0 lg:border-l lg:border-border-subtle">
+      <div className="max-lg:hidden">
+        <ResizeHandle
+          label={t.ticket.sideWidth}
+          value={width}
+          min={SIDE_MIN}
+          max={SIDE_MAX}
+          step={PANEL_STEP}
+          edge="left"
+          widthAt={(x) => clampSideWidth((container.current?.getBoundingClientRect().right ?? x) - x, total())}
+          onDrag={setDrag}
+          onCommit={(px) => setTicketSideWidth(clampSideWidth(px, total()))}
+        />
+      </div>
+      <div className="lg:h-full lg:overflow-y-auto lg:pl-6">{children}</div>
     </div>
   );
 }

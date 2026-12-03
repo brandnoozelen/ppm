@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 
 import type { ListColumn } from "@/components/tickets/list-columns";
 import { EMPTY_LIST_LAYOUT, type ListLayout } from "@/lib/list-layout";
-import { DEFAULT_TICKET_VIEW, PANEL_DEFAULT, type TicketView } from "@/lib/ticket-view";
+import { DEFAULT_TICKET_VIEW, PANEL_DEFAULT, SIDE_DEFAULT, type TicketView } from "@/lib/ticket-view";
 
 export type LivePrefs = {
   confetti: boolean;
@@ -20,6 +20,9 @@ export type LivePrefs = {
   setTicketView: (view: TicketView) => void;
   ticketPanelWidth: number;
   setTicketPanelWidth: (px: number) => void;
+  /** Right column of the big task window (saved in user_pref). */
+  ticketSideWidth: number;
+  setTicketSideWidth: (px: number) => void;
 };
 
 const PrefsContext = createContext<LivePrefs>({
@@ -33,6 +36,8 @@ const PrefsContext = createContext<LivePrefs>({
   setTicketView: () => {},
   ticketPanelWidth: PANEL_DEFAULT,
   setTicketPanelWidth: () => {},
+  ticketSideWidth: SIDE_DEFAULT,
+  setTicketSideWidth: () => {},
 });
 export const PrefsProvider = PrefsContext.Provider;
 export const usePrefs = () => useContext(PrefsContext);

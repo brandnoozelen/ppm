@@ -1,5 +1,5 @@
 // English UI strings. Same shape as de.ts (type Messages); German stays the default locale.
-import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_FILE_BYTES, MAX_GROUPS_PER_TICKET, MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE } from "@/lib/limits";
+import { MAX_ATTACHMENTS_PER_TICKET, MAX_AVATAR_BYTES, MAX_CUSTOM_FIELD_OPTIONS, MAX_CUSTOM_FIELD_TEXT, MAX_CUSTOM_FIELDS, MAX_EXTRA_ASSIGNEES, MAX_EXTRA_RESPONSIBLES, MAX_FILE_BYTES, MAX_GROUPS_PER_TICKET, MAX_FOLDERS_PER_SPACE, MAX_LISTS_PER_SPACE, MAX_SUBTASKS } from "@/lib/limits";
 import type { Messages } from "./de";
 
 // The Zod schemas carry German messages (src/lib/validation); translated at the server boundary.
@@ -894,6 +894,7 @@ export const en: Messages = {
     removePerson: (name: string) => `Remove ${name}`,
     morePeople: (n: number) => `${n} more`,
     panelWidth: "Width of the side panel",
+    sideWidth: "Width of comments, activity and files",
     openAsPanel: "Show as side panel",
     openAsWindow: "Show as big window",
   },
@@ -975,6 +976,10 @@ export const en: Messages = {
     mergedInto: (n: number, key: string) => (n === 1 ? `1 task merged into ${key}.` : `${n} tasks merged into ${key}.`),
     attachToComment: "Attach a file",
     uploadingShort: "Uploading …",
+    dropFiles: "Drop files here",
+    dropOnTask: "Release to attach the files to the task",
+    dropIntoDescription: "Drop images and files into the description",
+    descriptionFull: "The description is full – the file is under “Files”.",
     commentFiles: "Attached files",
     reply: "Reply",
     replyTo: (name: string) => `Reply to ${name}`,
@@ -1119,13 +1124,14 @@ export const en: Messages = {
   parts: {
     errors: {
       not_found: "That doesn't exist (anymore).",
-      max_subtasks: "At most 5 items per checklist.",
+      max_subtasks: `At most ${MAX_SUBTASKS} items per checklist.`,
       max_attachments: `At most ${MAX_ATTACHMENTS_PER_TICKET} attachments per task.`,
       too_large: `The file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB.`,
       invalid_image: "The file is named like an image but isn't one.",
       type_not_allowed: "This file type isn't allowed (e.g. programs and scripts).",
       disk_full: "The server's storage is almost full. Please tell the operator.",
       forbidden: "Only you or an admin may do that.",
+      empty_comment: "Please write a comment or attach a file.",
     },
   },
   password: {
