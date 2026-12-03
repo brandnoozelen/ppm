@@ -206,15 +206,15 @@ export async function setTicketFieldValues(
   actor: { userId: string; workspaceId: string; via?: "web" | "mcp" | "api" },
   target: { id: string; projectId: string },
   values: Record<string, unknown>,
-): Promise<boolean> {
+): Promise<Array<{ field: string; to: string | null }>> {
   const ids = Object.keys(values);
-  if (ids.length === 0) return false;
+  if (ids.length === 0) return [];
   const fields = (await listFields(actor.workspaceId, tx)).filter((f) => ids.includes(f.id));
   const current = await tx
     .select({ fieldId: ticketFieldValue.fieldId, value: ticketFieldValue.value })
     .from(ticketFieldValue)
     .where(and(eq(ticketFieldValue.ticketId, target.id), inArray(ticketFieldValue.fieldId, ids)));
-  let changed = false;
+  const changed: Array<{ field: string; to: string | null }> = [];
   for (const id of ids) {
     const field = fields.find((f) => f.id === id);
     if (!field) throw new FieldError("not_found", id);
@@ -237,17 +237,18 @@ export async function setTicketFieldValues(
         .values({ ticketId: target.id, fieldId: id, workspaceId: actor.workspaceId, value: next })
         .onConflictDoUpdate({ target: [ticketFieldValue.ticketId, ticketFieldValue.fieldId], set: { value: next, updatedAt: new Date() } });
     }
+    const to = next === null ? null : fieldValueText(field, next, (u) => names.get(u) ?? "?");
     await tx.insert(activity).values({
       workspaceId: actor.workspaceId,
       ticketId: target.id,
       actorId: actor.userId,
       type: "field",
-      payload: { field: field.name, type: field.type, to: next === null ? null : fieldValueText(field, next, (u) => names.get(u) ?? "?") },
+      payload: { field: field.name, type: field.type, to },
       via: actor.via ?? "web",
     });
-    changed = true;
+    changed.push({ field: field.name, to });
   }
-  if (changed) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, target.id));
+  if (changed.length) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, target.id));
   return changed;
 }
 

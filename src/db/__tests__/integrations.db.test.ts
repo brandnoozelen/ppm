@@ -166,6 +166,7 @@ describe("ClickUp sync", () => {
     const t3 = data.tasks.find((t) => t.id === "t-3")!;
     t3.parent = null;
     t3.assignees = [101];
+    t3.due = 1_767_268_800_000; // 2026-01-01 12:00 UTC
     t3.updated = 1_760_001_000_001;
     data.comments["t-2"] = [{ id: "c-9", text: "Fertig", userId: 101, date: 1_760_001_000_000 }];
 
@@ -186,6 +187,7 @@ describe("ClickUp sync", () => {
     const t2Id = by.get("Texte schreiben (v2)")!.id;
     expect(notes.sort((x, y) => x.type.localeCompare(y.type))).toEqual([
       { userId: a.userId, type: "assigned", actorId: null, payload: { source: "ClickUp" }, ticketId: by.get("Korrektur lesen")!.id },
+      { userId: a.userId, type: "due_changed", actorId: null, payload: { due: "2026-01-01", source: "ClickUp" }, ticketId: by.get("Korrektur lesen")!.id },
       { userId: a.userId, type: "status", actorId: null, payload: { to: "Erledigt", source: "ClickUp" }, ticketId: t2Id },
     ]);
   });

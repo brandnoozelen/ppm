@@ -41,6 +41,16 @@ export function describeNotification(l: NotificationLine, t: NotificationMessage
       return t.notifications.reply(who, what);
     case "status":
       return t.notifications.status(who, what, String(l.payload.to ?? ""));
+    case "start_today": {
+      const start = typeof l.payload.start === "string" ? l.payload.start : "";
+      return !l.today || start === l.today ? t.notifications.startToday(what) : t.notifications.startOn(what, start);
+    }
+    case "overdue":
+      return t.notifications.duePast(what, typeof l.payload.due === "string" ? l.payload.due : "");
+    case "due_changed":
+      return t.notifications.dueChanged(who, what, typeof l.payload.due === "string" ? l.payload.due : null);
+    case "field":
+      return t.notifications.field(who, what, String(l.payload.field ?? ""), typeof l.payload.to === "string" && l.payload.to ? l.payload.to : null);
     case "due_tomorrow": {
       const d = dueWhen(l.payload, l.today);
       if (d?.when === "today") return t.notifications.dueToday(what);

@@ -7,5 +7,9 @@ export default {
   dueTomorrow: (what: string) => `${what} ist morgen fällig`,
   dueToday: (what: string) => `${what} ist heute fällig`,
   duePast: (what: string, due: string) => `${what} war am ${due.slice(8, 10)}.${due.slice(5, 7)}. fällig`,
+  startToday: (what: string) => `${what} startet heute`,
+  startOn: (what: string, start: string) => `${what} startete am ${start.slice(8, 10)}.${start.slice(5, 7)}.`,
+  dueChanged: (who: string, what: string, due: string | null) => (due ? `${who} hat das Fälligkeitsdatum von ${what} auf ${due.slice(8, 10)}.${due.slice(5, 7)}. festgelegt` : `${who} hat das Fälligkeitsdatum von ${what} entfernt`),
+  field: (who: string, what: string, field: string, to: string | null) => (to ? `${who} hat ${field} von ${what} auf „${to}“ gesetzt` : `${who} hat ${field} von ${what} geleert`),
   unreadSr: "ungelesen",
 } as const;

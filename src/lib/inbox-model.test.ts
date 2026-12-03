@@ -8,6 +8,8 @@ describe("tabOf", () => {
   it("sorts into Primär, Andere, Später, Gelöscht", () => {
     expect(tabOf(n(), now)).toBe("primary");
     expect(tabOf(n({ type: "due_tomorrow" }), now)).toBe("primary");
+    expect(tabOf(n({ type: "field" }), now)).toBe("other");
+    expect(tabOf(n({ type: "overdue" }), now)).toBe("primary");
     expect(tabOf(n({ type: "status" }), now)).toBe("other");
     expect(tabOf(n({ snoozedUntil: new Date(2026, 11, 1, 9).toISOString() }), now)).toBe("later");
     // A reminder whose time has come is back in its tab.
