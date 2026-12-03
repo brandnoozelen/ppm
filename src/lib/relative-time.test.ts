@@ -42,5 +42,7 @@ describe("digest lines", () => {
     expect(describeNotification({ ...due, today: "2026-12-05" })).toBe("MKT-3 „Banner“ war am 03.12. fällig");
     expect(dueWhen({ due: "2026-12-03" }, "2026-11-30")?.when).toBe("later");
     expect(dueWhen({ due: "kaputt" }, "2026-12-03")).toBeNull();
+    // From a sync: no person, the tool is named (feedback 2026-12-03).
+    expect(describeNotification({ ...base, actor: null, type: "status", payload: { to: "Erledigt", source: "ClickUp" } })).toBe("ClickUp hat MKT-3 „Banner“ auf „Erledigt“ gesetzt");
   });
 });

@@ -93,7 +93,11 @@ export async function runSync(integrationId: string, trigger: SyncTrigger, optio
     }
 
     const spaces = await connector.listContainers(cfg.accountId, { shallow: true });
-    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])), { refreshPeople: Boolean(cfg.refreshPeople) });
+    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])), {
+      refreshPeople: Boolean(cfg.refreshPeople),
+      // Only a delta notifies (feedback 2026-12-03); a first or full import stays silent.
+      notify: Boolean(cursor.since),
+    });
     await writer.load();
     // Person groups with their members (ADR 024). Without them groups still arrive, just empty.
     if (connector.listGroups) {

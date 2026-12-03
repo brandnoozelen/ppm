@@ -165,6 +165,7 @@ describe("ClickUp sync", () => {
     t2.updated = 1_760_001_000_000;
     const t3 = data.tasks.find((t) => t.id === "t-3")!;
     t3.parent = null;
+    t3.assignees = [101];
     t3.updated = 1_760_001_000_001;
     data.comments["t-2"] = [{ id: "c-9", text: "Fertig", userId: 101, date: 1_760_001_000_000 }];
 
@@ -174,6 +175,19 @@ describe("ClickUp sync", () => {
     expect(by.size).toBe(5);
     expect(by.get("Texte schreiben (v2)")).toMatchObject({ type: "subtask", status: "Erledigt" });
     expect(by.get("Korrektur lesen")).toMatchObject({ type: "task", parentId: null });
+
+    // Feedback 2026-12-03: a change made in ClickUp lands in the inbox like one made here – status
+    // and assignment, without a person (the task does not say who), named after the source. The
+    // first and the full run before stayed silent.
+    const notes = await db
+      .select({ userId: schema.notification.userId, type: schema.notification.type, actorId: schema.notification.actorId, payload: schema.notification.payload, ticketId: schema.notification.ticketId })
+      .from(schema.notification)
+      .where(eq(schema.notification.workspaceId, a.wsId));
+    const t2Id = by.get("Texte schreiben (v2)")!.id;
+    expect(notes.sort((x, y) => x.type.localeCompare(y.type))).toEqual([
+      { userId: a.userId, type: "assigned", actorId: null, payload: { source: "ClickUp" }, ticketId: by.get("Korrektur lesen")!.id },
+      { userId: a.userId, type: "status", actorId: null, payload: { to: "Erledigt", source: "ClickUp" }, ticketId: t2Id },
+    ]);
   });
 
   it("runs one at a time (lease) and records every run", async () => {
