@@ -163,7 +163,7 @@ export async function processWebhookEvents(integrationId: string, options: Optio
     const actorId = await syncActor(integ);
     if (!actorId) throw new Error("no_active_member");
     const spaces = await connector.listContainers(cfg.accountId, { shallow: true });
-    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])));
+    const writer = new SyncWriter(integ, actorId, PROVIDER_NAMES[integ.provider], new Map(spaces.map((s) => [s.id, s.name])), { notify: true });
     await writer.load();
 
     for (;;) {

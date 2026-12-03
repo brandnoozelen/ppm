@@ -38,7 +38,7 @@ const sentence = (n: InboxRow, t: NotificationMessages, today: string) =>
 
 /** What happened, without the task (the title stands left of it): the comment itself where there is one. */
 function what(n: InboxRow, t: T, today: string): string {
-  const who = n.actorName ?? t.activity.someone;
+  const who = n.actorName ?? (typeof n.payload.source === "string" ? n.payload.source : t.activity.someone);
   if ((n.type === "mention" || n.type === "reply") && n.excerpt) return plainExcerpt(n.excerpt);
   switch (n.type) {
     case "assigned":

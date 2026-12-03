@@ -29,7 +29,8 @@ export function dueWhen(payload: Record<string, unknown>, today: string | undefi
 }
 
 export function describeNotification(l: NotificationLine, t: NotificationMessages = { activity: deActivity, common: deCommon, notifications: deNotifications }): string {
-  const who = l.actor ?? t.activity.someone;
+  // Changes from a sync (feedback 2026-12-03) have no person, only the tool: "ClickUp hat …".
+  const who = l.actor ?? (typeof l.payload.source === "string" ? l.payload.source : t.activity.someone);
   const what = l.key ? `${l.key} ${t.common.quote(l.title ?? "")}` : t.notifications.aTicket;
   switch (l.type) {
     case "assigned":

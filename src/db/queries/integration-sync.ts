@@ -5,7 +5,7 @@ import { db } from "@/db/client";
 import { lastProjectSort } from "@/db/queries/explorer";
 import { ensureLabels } from "@/db/queries/labels";
 import { createProjectWithDefaults, nextTicketNumber, projectKeyTaken } from "@/db/queries/projects";
-import { activity, comment, externalRef, fieldMapping, integration, membership, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketGroupAssignee, ticketLabel, ticketResponsible, user } from "@/db/schema";
+import { activity, comment, externalRef, fieldMapping, integration, membership, notification, project, spaceFolder, status, subtask, syncRun, taskList, ticket, ticketAssignee, ticketFieldValue, ticketGroupAssignee, ticketLabel, ticketResponsible, user } from "@/db/schema";
 import { ensureGroups } from "@/db/queries/groups";
 import { cleanListName, createSpaceFolder, createTaskList, ListError, renameTaskList } from "@/db/queries/lists";
 import { createAttachment, PartError } from "@/db/queries/ticket-parts";
@@ -172,6 +172,11 @@ export type WriterOptions = {
   createOnly?: boolean;
   /** One-off after ADR 024: unchanged tasks still get creator, responsible people, groups and checklist (see refreshPeople). */
   refreshPeople?: boolean;
+  /**
+   * Delta sync (feedback 2026-12-03): changes made in the source notify people like a change made
+   * here – assignment and status. Never on a first or full import (thousands at once).
+   */
+  notify?: boolean;
 };
 
 /** External key of a folder/list from a source without ids (CSV): space + names, hashed to fit. */
@@ -621,7 +626,7 @@ export class SyncWriter {
       const unchanged = Boolean(ref.externalUpdatedAt && task.updatedAt && ref.externalUpdatedAt.getTime() >= task.updatedAt.getTime());
       if (unchanged && !this.options.refreshPeople) return "unchanged";
       const [cur] = await db
-        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, completedAt: ticket.completedAt, createdBy: ticket.createdBy, description: ticket.description, owner: project.ownerUserId })
+        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, assigneeId: ticket.assigneeId, completedAt: ticket.completedAt, createdBy: ticket.createdBy, description: ticket.description, owner: project.ownerUserId })
         .from(ticket)
         .innerJoin(project, eq(project.id, ticket.projectId))
         .where(and(eq(ticket.id, ref.localId), eq(ticket.workspaceId, this.ws)))
@@ -647,6 +652,7 @@ export class SyncWriter {
       const checklist = mergeChecklist(localItems, fields.items, MAX_SUBTASKS);
       // A private list (ADR 023) never gets groups or other people from the source.
       const shared = !cur.owner;
+      const before = this.options.notify && shared ? await this.peopleOf(cur.id, cur.assigneeId) : null;
       await db.transaction(async (tx) => {
         await tx
           .update(ticket)
@@ -674,6 +680,11 @@ export class SyncWriter {
         for (const item of checklist.setDone) await tx.update(subtask).set({ done: item.done }).where(and(eq(subtask.id, item.id), eq(subtask.workspaceId, this.ws)));
         await this.appendChecklist(tx, cur.id, localItems.at(-1)?.sort ?? null, checklist.add);
         await tx.update(externalRef).set(refPatch).where(eq(externalRef.id, ref.id));
+        if (before) {
+          const people = [assigneeId, ...extraAssigneeIds];
+          await this.notifyPeople(tx, cur.id, people.filter((u) => u && !before.has(u ?? "")), "assigned", {});
+          if (st.id !== cur.statusId) await this.notifyPeople(tx, cur.id, [...people, creator ?? cur.createdBy], "status", { to: st.name });
+        }
       });
       return "updated";
     }
@@ -722,6 +733,23 @@ export class SyncWriter {
     });
     this.tops.set(projectId, sort);
     return "created";
+  }
+
+  /** Main and further assignees of a ticket before the sync changes them. */
+  private async peopleOf(ticketId: string, assigneeId: string | null): Promise<Set<string>> {
+    const rows = await db.select({ userId: ticketAssignee.userId }).from(ticketAssignee).where(and(eq(ticketAssignee.ticketId, ticketId), eq(ticketAssignee.workspaceId, this.ws)));
+    return new Set([assigneeId, ...rows.map((r) => r.userId)].filter((u): u is string => Boolean(u)));
+  }
+
+  /**
+   * Inbox entries for a change made in the source. Who made it the task does not tell, so there is
+   * no actor; `source` names the tool instead ("ClickUp hat den Status … gesetzt"). Active members
+   * only, never the stand-in for people without an account (ADR 021).
+   */
+  private async notifyPeople(tx: Tx, ticketId: string, userIds: Array<string | null | undefined>, type: "assigned" | "status", payload: Record<string, unknown>) {
+    const targets = [...new Set(userIds.filter((u): u is string => typeof u === "string" && u !== this.fallback && this.activeMembers.has(u)))];
+    if (targets.length === 0) return;
+    await tx.insert(notification).values(targets.map((userId) => ({ userId, workspaceId: this.ws, ticketId, actorId: null, type, payload: { ...payload, source: this.sourceName } })));
   }
 
   /** Responsible people (only when the source has the field) and groups follow the source (ADR 024). */
