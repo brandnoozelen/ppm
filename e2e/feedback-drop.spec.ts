@@ -4,6 +4,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createWorkspace, uniqueDomain } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
+import { ticketSaved } from "./helpers/saved";
 
 // 3×2 px PNG (invented test image).
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP4z8AAQQxwFgBB0gX7h/C5SAAAAABJRU5ErkJggg==";
@@ -51,7 +52,10 @@ test("comment field: a dropped file is attached and can be sent without text", a
 
 test("description: a dropped image shows inline; elsewhere on the task it goes to Dateien", async ({ page }) => {
   const task = await openTask(page, "dropdesc");
+  // Upload, then the description is saved with the image in it.
+  const saved = ticketSaved(page);
   await dropPng(page, task.getByRole("button", { name: "Beschreibung hinzufügen …" }), "moodboard.png");
+  await saved;
   const img = task.getByRole("img", { name: "moodboard.png" });
   await expect(img).toBeVisible();
   expect(await img.getAttribute("src")).toMatch(/^\/api\/w\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}$/);
