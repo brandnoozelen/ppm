@@ -17,18 +17,35 @@ const rpc = (api: APIRequestContext, accessToken: string, name: string) =>
     data: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: {} } },
   });
 
-/** Clicks "Erlauben" and returns the code from the redirect to `origin` (intercepted). */
-async function allow(page: Page, origin: string) {
-  const redirected = new Promise<URL>((resolve) => {
-    void page.route(`${origin}/**`, async (route) => {
-      resolve(new URL(route.request().url()));
-      await route.fulfill({ status: 200, body: "ok" });
-    });
+/** Intercepts redirects to the platform (never the real one); `next()` is the URL of the next. */
+async function catchRedirects(page: Page, origin: string) {
+  const seen: URL[] = [];
+  const waiters: Array<(u: URL) => void> = [];
+  await page.route(`${origin}/**`, async (route) => {
+    const u = new URL(route.request().url());
+    const w = waiters.shift();
+    if (w) w(u);
+    else seen.push(u);
+    await route.fulfill({ status: 200, body: "ok" });
   });
+  return { next: () => new Promise<URL>((resolve) => (seen.length ? resolve(seen.shift()!) : waiters.push(resolve))) };
+}
+
+/** Clicks "Erlauben" and returns the code from the (intercepted) redirect. */
+async function allow(page: Page, redirects: { next: () => Promise<URL> }) {
+  const redirected = redirects.next();
   await page.getByRole("button", { name: "Erlauben" }).click();
   const url = await redirected;
+  expect(url.searchParams.get("error"), url.searchParams.get("error_description") ?? "").toBeNull();
   expect(url.searchParams.get("state")).toBe("st4te");
   return url.searchParams.get("code")!;
+}
+
+/** The audience /mcp announces (RFC 9728), as connectors read it. */
+async function mcpResource(api: APIRequestContext) {
+  const probe = await api.post("/mcp", { headers: { "Content-Type": "application/json" }, data: {} });
+  const metaUrl = /resource_metadata="([^"]+)"/.exec(probe.headers()["www-authenticate"] ?? "")?.[1];
+  return (await (await api.get(new URL(metaUrl!).pathname)).json()).resource as string;
 }
 
 test("ChatGPT: registers itself, its callback is shown as a known address", async ({ page, browser }) => {
@@ -39,15 +56,17 @@ test("ChatGPT: registers itself, its callback is shown as a known address", asyn
   });
   expect(reg.status(), await reg.text()).toBe(201);
   const clientId = (await reg.json()).client_id as string;
+  const resource = await mcpResource(api);
+  const redirects = await catchRedirects(page, "https://chatgpt.com");
   const verifier = randomBytes(32).toString("base64url");
   const url = new URL("/api/auth/oauth2/authorize", "http://x");
-  const q = { response_type: "code", client_id: clientId, redirect_uri: CHATGPT, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", state: "st4te", scope: SCOPES };
+  const q = { response_type: "code", client_id: clientId, redirect_uri: CHATGPT, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", state: "st4te", scope: SCOPES, resource };
   for (const [k, v] of Object.entries(q)) url.searchParams.set(k, v);
   await page.goto(url.pathname + url.search);
   await expect(page.getByText("Bekannte Adresse von ChatGPT (OpenAI).")).toBeVisible();
   await expect(page.getByText("Nicht verifizierte Anwendung")).toHaveCount(0);
-  const code = await allow(page, "https://chatgpt.com");
-  const res = await api.post("/api/auth/oauth2/token", { form: { grant_type: "authorization_code", code, redirect_uri: CHATGPT, client_id: clientId, code_verifier: verifier } });
+  const code = await allow(page, redirects);
+  const res = await api.post("/api/auth/oauth2/token", { form: { grant_type: "authorization_code", code, redirect_uri: CHATGPT, client_id: clientId, code_verifier: verifier, resource } });
   expect(res.status(), await res.text()).toBe(200);
   expect((await rpc(api, (await res.json()).access_token, "inhouseticket_list_projects")).status()).toBe(200);
 });
@@ -68,12 +87,14 @@ test("Gemini Enterprise: admin creates a client, the flow without PKCE and resou
   await page.reload();
   await expect(page.getByRole("region", { name: "Gemini Enterprise (Google)" })).toContainText(clientId);
 
-  // Authorization as Gemini Enterprise does it: confidential client, no code_challenge, no resource.
+  // Authorization as Gemini Enterprise does it: confidential OIDC client with a nonce, no
+  // code_challenge, no resource.
+  const redirects = await catchRedirects(page, "https://vertexaisearch.cloud.google.com");
   const url = new URL("/api/auth/oauth2/authorize", "http://x");
-  for (const [k, v] of Object.entries({ response_type: "code", client_id: clientId, redirect_uri: GEMINI, state: "st4te", scope: SCOPES })) url.searchParams.set(k, v);
+  for (const [k, v] of Object.entries({ response_type: "code", client_id: clientId, redirect_uri: GEMINI, state: "st4te", scope: SCOPES, nonce: randomBytes(12).toString("base64url") })) url.searchParams.set(k, v);
   await page.goto(url.pathname + url.search);
   await expect(page.getByText("Bekannte Adresse von Gemini Enterprise (Google).")).toBeVisible();
-  const code = await allow(page, "https://vertexaisearch.cloud.google.com");
+  const code = await allow(page, redirects);
 
   const api = (await browser.newContext()).request;
   const res = await api.post("/api/auth/oauth2/token", { form: { grant_type: "authorization_code", code, redirect_uri: GEMINI, client_id: clientId, client_secret: secret } });
