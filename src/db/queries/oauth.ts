@@ -5,6 +5,9 @@ import { membership, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshTo
 import { hashToken } from "@/lib/tokens";
 import type { TokenActor } from "./api-tokens";
 
+/** Marks OAuth clients a workspace admin created in the settings (Gemini Enterprise). */
+export const MANAGED_CLIENT_SOFTWARE_ID = "inhouseticket:managed-mcp";
+
 // OAuth connections (claude.ai connectors). Tokens are bound to a person; the workspace comes from
 // the choice on the consent page. Membership and workspace lock are checked on every call.
 
@@ -12,7 +15,7 @@ export async function authenticateOAuthAccessToken(raw: string, resources: reado
   if (raw.length > 200) return null;
   const now = new Date();
   const [row] = await db
-    .select({ id: oauthAccessToken.id, userId: oauthAccessToken.userId, clientId: oauthAccessToken.clientId, resources: oauthAccessToken.resources, workspaceId: oauthWorkspace.workspaceId })
+    .select({ id: oauthAccessToken.id, userId: oauthAccessToken.userId, clientId: oauthAccessToken.clientId, resources: oauthAccessToken.resources, workspaceId: oauthWorkspace.workspaceId, softwareId: oauthClient.softwareId })
     .from(oauthAccessToken)
     .innerJoin(oauthWorkspace, and(eq(oauthWorkspace.userId, oauthAccessToken.userId), eq(oauthWorkspace.clientId, oauthAccessToken.clientId)))
     .innerJoin(membership, and(eq(membership.userId, oauthWorkspace.userId), eq(membership.workspaceId, oauthWorkspace.workspaceId), eq(membership.status, "active")))
@@ -23,7 +26,10 @@ export async function authenticateOAuthAccessToken(raw: string, resources: reado
   if (!row?.userId) return null;
   // Audience: only tokens issued for one of these resources. A token without one (no RFC 8707
   // `resource` in the request) is not valid here either; older rows were backfilled (migration 0010).
-  if (!resources.some((r) => row.resources?.includes(r))) return null;
+  // Exception: clients an admin created for one platform (Gemini Enterprise) exist only for /mcp, and
+  // that platform sends no `resource` – their audience is fixed by the client itself.
+  const managed = row.softwareId === MANAGED_CLIENT_SOFTWARE_ID && !row.resources?.length;
+  if (!managed && !resources.some((r) => row.resources?.includes(r))) return null;
   return { tokenId: `oauth:${row.id}`, userId: row.userId, workspaceId: row.workspaceId };
 }
 
@@ -71,4 +77,35 @@ export async function findOAuthClient(clientId: string): Promise<{ name: string;
     .where(and(eq(oauthClient.clientId, clientId), eq(oauthClient.disabled, false)))
     .limit(1);
   return row ? { name: row.name || "Unbenannte App", redirectUris: row.redirectUris } : null;
+}
+
+export type ManagedClient = { clientId: string; name: string; createdAt: string };
+
+/**
+ * After the provider created a client (with its secret hash): ties it to the workspace and marks it
+ * as managed, so the settings can list and remove it and /mcp accepts its tokens.
+ */
+export async function markManagedClient(clientId: string, workspaceId: string) {
+  await db.update(oauthClient).set({ referenceId: workspaceId, softwareId: MANAGED_CLIENT_SOFTWARE_ID }).where(eq(oauthClient.clientId, clientId));
+}
+
+/** Clients the admins of this workspace created (settings → API & KI). */
+export async function listManagedClients(workspaceId: string): Promise<ManagedClient[]> {
+  const rows = await db
+    .select({ clientId: oauthClient.clientId, name: oauthClient.name, createdAt: oauthClient.createdAt })
+    .from(oauthClient)
+    .where(and(eq(oauthClient.referenceId, workspaceId), eq(oauthClient.softwareId, MANAGED_CLIENT_SOFTWARE_ID)))
+    .orderBy(asc(oauthClient.createdAt));
+  return rows.map((r) => ({ clientId: r.clientId, name: r.name || "Unbenannte App", createdAt: (r.createdAt ?? new Date()).toISOString() }));
+}
+
+/** Deletes a managed client of this workspace; its tokens, consents and workspace choices go with it. */
+export async function deleteManagedClient(workspaceId: string, clientId: string) {
+  await db.transaction(async (tx) => {
+    const where = and(eq(oauthClient.clientId, clientId), eq(oauthClient.referenceId, workspaceId), eq(oauthClient.softwareId, MANAGED_CLIENT_SOFTWARE_ID));
+    const [row] = await tx.select({ clientId: oauthClient.clientId }).from(oauthClient).where(where);
+    if (!row) return;
+    await tx.delete(oauthWorkspace).where(eq(oauthWorkspace.clientId, clientId));
+    await tx.delete(oauthClient).where(where);
+  });
 }

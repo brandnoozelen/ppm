@@ -1,10 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { z } from "zod";
 import { createApiToken, MAX_TOKENS_PER_USER, revokeApiToken } from "@/db/queries/api-tokens";
-import { revokeOAuthConnection } from "@/db/queries/oauth";
-import { requireMember } from "@/lib/authz";
+import { deleteManagedClient, listManagedClients, markManagedClient, revokeOAuthConnection } from "@/db/queries/oauth";
+import { auth } from "@/lib/auth";
+import { requireMember, requireRole } from "@/lib/authz";
+import { MAX_MANAGED_CLIENTS_PER_WORKSPACE } from "@/lib/limits";
+import { GEMINI_ENTERPRISE_REDIRECT } from "@/lib/oauth-client-trust";
 import { getT } from "@/lib/i18n/server";
 import { resolveExpiry } from "@/lib/token-expiry";
 import { todayInBerlin } from "@/components/tickets/list-model";
@@ -43,5 +47,53 @@ export async function disconnectAppAction(formData: FormData) {
   if (!parsed.success) return;
   const ctx = await requireMember({ workspaceId: parsed.data.workspaceId });
   await revokeOAuthConnection(ctx.workspace.id, ctx.user.id, parsed.data.clientId);
+  revalidatePath(path(ctx.workspace.slug));
+}
+
+export type ManagedClientState = { error?: string; clientId?: string; clientSecret?: string };
+
+const workspaceOnly = z.object({ workspaceId: z.uuid() });
+
+/**
+ * Gemini Enterprise registers no client itself: an admin creates one here (confidential, fixed
+ * redirect to Google, no PKCE – Gemini sends none) and enters ID and secret there. The secret is
+ * shown once; the provider stores only its hash.
+ */
+export async function createGeminiClientAction(_: ManagedClientState, formData: FormData): Promise<ManagedClientState> {
+  const t = await getT();
+  const parsed = workspaceOnly.safeParse({ workspaceId: formData.get("workspaceId") });
+  if (!parsed.success) return { error: t.ai.gemini.failed };
+  const ctx = await requireRole({ workspaceId: parsed.data.workspaceId }, "admin");
+  if ((await listManagedClients(ctx.workspace.id)).length >= MAX_MANAGED_CLIENTS_PER_WORKSPACE) return { error: t.ai.gemini.limit(MAX_MANAGED_CLIENTS_PER_WORKSPACE) };
+  try {
+    const created = await auth.api.adminCreateOAuthClient({
+      headers: await headers(),
+      body: {
+        client_name: t.ai.gemini.clientName,
+        redirect_uris: [GEMINI_ENTERPRISE_REDIRECT],
+        token_endpoint_auth_method: "client_secret_post",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        scope: "openid profile email offline_access",
+        require_pkce: false,
+      },
+    });
+    if (!created.client_id || !created.client_secret) return { error: t.ai.gemini.failed };
+    await markManagedClient(created.client_id, ctx.workspace.id);
+    revalidatePath(path(ctx.workspace.slug));
+    return { clientId: created.client_id, clientSecret: created.client_secret };
+  } catch (e) {
+    console.error("gemini client failed", e instanceof Error ? e.message : e);
+    return { error: t.ai.gemini.failed };
+  }
+}
+
+const deleteClientSchema = z.object({ workspaceId: z.uuid(), clientId: z.string().min(1).max(200) });
+
+export async function deleteGeminiClientAction(formData: FormData) {
+  const parsed = deleteClientSchema.safeParse({ workspaceId: formData.get("workspaceId"), clientId: formData.get("clientId") });
+  if (!parsed.success) return;
+  const ctx = await requireRole({ workspaceId: parsed.data.workspaceId }, "admin");
+  await deleteManagedClient(ctx.workspace.id, parsed.data.clientId);
   revalidatePath(path(ctx.workspace.slug));
 }

@@ -4,8 +4,17 @@ import { consentRedirectUri, redirectTrust, sanitizeClientName } from "./oauth-c
 
 describe("redirectTrust", () => {
   it.each([
-    ["https://claude.ai/api/mcp/auth_callback", { host: "claude.ai", kind: "known" }],
-    ["https://claude.com/api/mcp/auth_callback", { host: "claude.com", kind: "known" }],
+    ["https://claude.ai/api/mcp/auth_callback", { host: "claude.ai", kind: "known", vendor: "Claude (Anthropic)" }],
+    ["https://claude.com/api/mcp/auth_callback", { host: "claude.com", kind: "known", vendor: "Claude (Anthropic)" }],
+    ["https://chatgpt.com/connector_platform_oauth_redirect", { host: "chatgpt.com", kind: "known", vendor: "ChatGPT (OpenAI)" }],
+    ["https://chatgpt.com/connector/oauth/abc123", { host: "chatgpt.com", kind: "known", vendor: "ChatGPT (OpenAI)" }],
+    ["https://vertexaisearch.cloud.google.com/oauth-redirect", { host: "vertexaisearch.cloud.google.com", kind: "known", vendor: "Gemini Enterprise (Google)" }],
+    // Other callbacks on those hosts (GPT actions anyone can build) are not the connector.
+    ["https://chatgpt.com/aip/g-123/oauth/callback", { host: "chatgpt.com", kind: "unknown" }],
+    ["https://chatgpt.com/connector/oauth/", { host: "chatgpt.com", kind: "unknown" }],
+    ["https://chatgpt.com/connector_platform_oauth_redirect/x", { host: "chatgpt.com", kind: "unknown" }],
+    ["https://vertexaisearch.cloud.google.com/other", { host: "vertexaisearch.cloud.google.com", kind: "unknown" }],
+    ["https://chat.openai.com/connector_platform_oauth_redirect", { host: "chat.openai.com", kind: "unknown" }],
     ["http://localhost:6274/oauth/callback", { host: "localhost:6274", kind: "loopback" }],
     ["http://127.0.0.1:33418/callback", { host: "127.0.0.1:33418", kind: "loopback" }],
     ["http://[::1]:8080/cb", { host: "[::1]:8080", kind: "loopback" }],

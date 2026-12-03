@@ -125,7 +125,7 @@ test("connector login: not signed in → magic link → consent; deny returns an
 
   await page.goto(authPath);
   await expect(page).toHaveURL(/\/login\?/);
-  await expect(page.getByText("Melde dich an, um Claude mit inhouseticket zu verbinden.")).toBeVisible();
+  await expect(page.getByText("Melde dich an, um deinen KI-Assistenten (Claude, ChatGPT, Gemini) mit inhouseticket zu verbinden.")).toBeVisible();
   const since = new Date(Date.now() - 1000);
   await page.getByRole("textbox", { name: "Firmen-E-Mail" }).fill(email);
   await page.getByRole("button", { name: "Ohne Passwort per Link anmelden" }).click();

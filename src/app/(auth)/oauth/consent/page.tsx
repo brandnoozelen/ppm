@@ -50,7 +50,7 @@ export default async function ConsentPage({ searchParams }: Props) {
       <div className="mb-4 rounded-[var(--radius-badge)] border border-border p-3">
         <p className="text-[13px] text-muted">{t.oauth.redirectLabel}</p>
         <p className="font-mono text-base font-semibold break-all">{trust.host}</p>
-        <p className="mt-1 text-[13px] text-muted">{trust.kind === "known" ? t.oauth.redirectKnown : trust.kind === "loopback" ? t.oauth.redirectLoopback : t.oauth.redirectUnknown}</p>
+        <p className="mt-1 text-[13px] text-muted">{trust.kind === "known" ? t.oauth.redirectKnown(trust.vendor ?? trust.host) : trust.kind === "loopback" ? t.oauth.redirectLoopback : t.oauth.redirectUnknown}</p>
       </div>
       <ConsentForm oauthQuery={oauthQuery} workspaces={workspaces} email={user.email} unverifiedHost={unverified ? trust.host : null} />
     </>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ExplorerData } from "@/components/explorer/explorer";
@@ -96,6 +97,7 @@ function PaletteBody({ explorer, onClose, onToggleSidebar, onShowHelp }: { explo
         : []),
       ...(canAdmin ? [{ id: "a-members", group: "actions" as const, label: t.shell.pages.members, run: () => go(`/${slug}/settings/members`) }] : []),
       { id: "a-claude", group: "actions", label: t.shell.pages.claude, run: () => go(`/${slug}/settings/claude`) },
+      { id: "a-help-page", group: "actions", label: t.help.page, run: () => go(`/${slug}/help`) },
       ...(canAdmin ? [{ id: "a-data", group: "actions" as const, label: t.shell.pages.data, run: () => go(`/${slug}/settings/data`) }] : []),
       ...(canAdmin ? [{ id: "a-import", group: "actions" as const, label: t.shell.pages.import, run: () => go(`/${slug}/settings/data/import`) }] : []),
       ...(canAdmin ? [{ id: "a-integrations", group: "actions" as const, label: t.shell.pages.integrations, run: () => go(`/${slug}/settings/integrations`) }] : []),
@@ -206,6 +208,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: keyof Messages["help"]["items"] 
 
 export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT(MESSAGES);
+  const { slug } = useShell();
   return (
     <Dialog open={open} onClose={onClose} title={t.help.title}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
@@ -220,6 +223,11 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
           </div>
         ))}
       </dl>
+      <p className="mt-4 border-t border-border pt-3 text-[13px]">
+        <Link href={`/${slug}/help`} onClick={onClose} className="text-accent-strong underline">
+          {t.help.page}
+        </Link>
+      </p>
     </Dialog>
   );
 }

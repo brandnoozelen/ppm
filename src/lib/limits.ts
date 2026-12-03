@@ -145,3 +145,9 @@ export const IMPORT_UPLOAD_TTL_MS = 24 * 60 * 60_000;
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
 export const WEBHOOK_EVENTS_PER_MINUTE = 600;
 export const MAX_QUEUED_WEBHOOK_EVENTS = 5_000;
+
+/**
+ * OAuth clients a workspace admin creates for AI platforms without dynamic registration (Gemini
+ * Enterprise; settings → API & KI). Set 2026-12-03.
+ */
+export const MAX_MANAGED_CLIENTS_PER_WORKSPACE = 5;

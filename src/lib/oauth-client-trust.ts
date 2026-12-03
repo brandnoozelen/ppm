@@ -4,16 +4,33 @@ import { MAX_OAUTH_CLIENT_NAME } from "@/lib/limits";
 // registrant typed – "Claude" included. What cannot be faked is where the authorization code goes:
 // the redirect URI. The consent page shows its host and warns about hosts we don't know (ADR 004).
 
-/** Redirect hosts of Anthropic's own connectors (claude.ai web, claude.com). Exact match, https only. */
-export const KNOWN_REDIRECT_HOSTS: readonly string[] = ["claude.ai", "claude.com"];
+/**
+ * Redirect targets of the AI platforms' own connectors. Exact host, https, no port; `paths` limits
+ * the target to the connector callback where the platform also hosts other OAuth callbacks (e.g.
+ * ChatGPT's GPT actions, which anyone can build). Prefix entries end with "/".
+ */
+export const KNOWN_REDIRECTS: ReadonlyArray<{ host: string; vendor: string; paths?: readonly string[] }> = [
+  { host: "claude.ai", vendor: "Claude (Anthropic)" },
+  { host: "claude.com", vendor: "Claude (Anthropic)" },
+  { host: "chatgpt.com", vendor: "ChatGPT (OpenAI)", paths: ["/connector_platform_oauth_redirect", "/connector/oauth/"] },
+  { host: "vertexaisearch.cloud.google.com", vendor: "Gemini Enterprise (Google)", paths: ["/oauth-redirect"] },
+];
+
+/** Redirect URI Gemini Enterprise uses for custom MCP connectors (client created in the settings). */
+export const GEMINI_ENTERPRISE_REDIRECT = "https://vertexaisearch.cloud.google.com/oauth-redirect";
+
+const pathMatches = (path: string, allowed: readonly string[] | undefined) =>
+  !allowed || allowed.some((p) => (p.endsWith("/") ? path.startsWith(p) && path.length > p.length : path === p));
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export type RedirectTrust = {
   /** What the person sees: host (with port for loopback), or scheme for app links. */
   host: string;
-  /** known: Anthropic host · loopback: a program on this device · unknown: anything else. */
+  /** known: an AI platform's connector · loopback: a program on this device · unknown: anything else. */
   kind: "known" | "loopback" | "unknown";
+  /** For known targets: whose connector it is, e.g. "ChatGPT (OpenAI)". */
+  vendor?: string;
 };
 
 /** Classifies a redirect URI; null if it is no valid absolute URL. */
@@ -28,7 +45,8 @@ export function redirectTrust(uri: string | null | undefined): RedirectTrust | n
   if (url.protocol === "https:" || url.protocol === "http:") {
     if (!url.hostname) return null;
     if (LOOPBACK_HOSTS.has(url.hostname)) return { host: url.host, kind: "loopback" };
-    if (url.protocol === "https:" && !url.port && KNOWN_REDIRECT_HOSTS.includes(url.hostname)) return { host: url.hostname, kind: "known" };
+    const known = url.protocol === "https:" && !url.port && !url.username && !url.password ? KNOWN_REDIRECTS.find((k) => k.host === url.hostname) : undefined;
+    if (known && pathMatches(url.pathname, known.paths)) return { host: url.hostname, kind: "known", vendor: known.vendor };
     return { host: url.host, kind: "unknown" };
   }
   // App links (cursor://, vscode://…): any app can claim a scheme, so never "known".

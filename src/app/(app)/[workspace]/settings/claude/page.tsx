@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { listApiTokens } from "@/db/queries/api-tokens";
-import { listOAuthConnections } from "@/db/queries/oauth";
-import { requireMember } from "@/lib/authz";
+import { listManagedClients, listOAuthConnections } from "@/db/queries/oauth";
+import { ConnectGuide, connectorName, connectUrls } from "@/components/ai/connect-guide";
+import { hasRole, requireMember } from "@/lib/authz";
 import { env } from "@/lib/env";
 import { intlLocale } from "@/lib/i18n/locale";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { disconnectAppAction, revokeTokenAction } from "./actions";
+import { deleteGeminiClientAction, disconnectAppAction, revokeTokenAction } from "./actions";
+import { DeleteGeminiClient, GeminiClientForm } from "./gemini-client-form";
 import { ClaudeSetup } from "./setup";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,8 +28,34 @@ export default async function ClaudePage({ params }: Props) {
   const { workspace: slug } = await params;
   const ctx = await requireMember({ slug });
   const wsId = ctx.workspace.id;
-  const [tokens, apps] = await Promise.all([listApiTokens(wsId, ctx.user.id), listOAuthConnections(wsId, ctx.user.id)]);
-  const mcpUrl = new URL("/mcp", env.APP_URL).toString();
+  const isAdmin = hasRole(ctx, "admin");
+  const [tokens, apps, clients] = await Promise.all([listApiTokens(wsId, ctx.user.id), listOAuthConnections(wsId, ctx.user.id), listManagedClients(wsId)]);
+  const urls = connectUrls(env.APP_URL);
+  const mcpUrl = urls.mcp;
+
+  const gemini = (
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      <h4 className="text-sm font-medium">{t.ai.gemini.clientsTitle}</h4>
+      {clients.length === 0 ? (
+        <p className="text-[13px] text-muted">{t.ai.gemini.clientsNone}</p>
+      ) : (
+        <ul className="rounded-[var(--radius-badge)] border border-border">
+          {clients.map((c) => (
+            <li key={c.clientId} className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 last:border-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{c.name}</p>
+                <p className="font-mono text-[12px] break-all text-muted">
+                  {t.ai.gemini.clientId}: {c.clientId} · {t.ai.gemini.createdOn(fmt(c.createdAt))}
+                </p>
+              </div>
+              {isAdmin ? <DeleteGeminiClient workspaceId={wsId} clientId={c.clientId} name={c.name} action={deleteGeminiClientAction} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {isAdmin ? <GeminiClientForm workspaceId={wsId} /> : <p className="text-[13px] text-muted">{t.ai.gemini.adminOnly}</p>}
+    </div>
+  );
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8 p-4 md:p-6">
@@ -34,17 +63,14 @@ export default async function ClaudePage({ params }: Props) {
         <h1 className="text-xl font-semibold">{t.claude.title}</h1>
         <p className="text-muted">{t.claude.intro}</p>
         <p className="text-[13px] text-prio-high-ink">{t.claude.security}</p>
+        <p className="text-[13px]">
+          <Link href={`/${slug}/help`} className="text-accent-strong underline">
+            {t.ai.helpLink}
+          </Link>
+        </p>
       </header>
 
-      <section aria-labelledby="connector-heading" className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
-        <h2 id="connector-heading" className="mb-1 font-semibold">
-          {t.oauth.connectorTitle}
-        </h2>
-        <p className="mb-2 text-[13px] text-muted">{t.oauth.connectorText}</p>
-        <pre tabIndex={0} aria-label={t.oauth.connectorTitle} className="overflow-x-auto rounded-[var(--radius-badge)] border border-border bg-bg p-3 font-mono text-[12px]">
-          <code>{mcpUrl}</code>
-        </pre>
-      </section>
+      <ConnectGuide urls={urls} name={connectorName(env.APP_URL, env.SELF_HOSTED)} gemini={gemini} />
 
       <section aria-labelledby="apps-heading">
         <h2 id="apps-heading" className="mb-2 font-semibold">
