@@ -18,7 +18,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { intlLocale } from "@/lib/i18n/locale";
 import { dayIn, groupByTask, INBOX_TABS, plainExcerpt, sectionOf, SECTIONS, shownAt, tabOf, type InboxGroup, type InboxTab } from "@/lib/inbox-model";
 import { NOTIFICATION_TYPES, type NotificationType } from "@/lib/notification-prefs";
-import { describeNotification, type NotificationMessages } from "@/lib/notification-text";
+import { describeNotification, dueWhen, type NotificationMessages } from "@/lib/notification-text";
 import { clearNotificationsAction, markNotificationsReadAction, markNotificationsUnreadAction, snoozeNotificationsAction } from "../actions";
 import deActivity from "@/lib/i18n/de/activity";
 import deCommon from "@/lib/i18n/de/common";
@@ -33,11 +33,11 @@ const TAB_ICON = { primary: TabPrimaryIcon, other: TabOtherIcon, later: TabLater
 const PRIORITY_TONE = ["", "text-prio-low-ink", "text-prio-medium-ink", "text-prio-high-ink", "text-prio-urgent-ink"] as const;
 
 /** The full sentence: link name for screen readers (and the e-mail wording). */
-const sentence = (n: InboxRow, t: NotificationMessages) =>
-  describeNotification({ type: n.type, actor: n.actorName, key: n.ticketKey, title: n.ticketTitle, payload: n.payload }, t);
+const sentence = (n: InboxRow, t: NotificationMessages, today: string) =>
+  describeNotification({ type: n.type, actor: n.actorName, key: n.ticketKey, title: n.ticketTitle, payload: n.payload, today }, t);
 
 /** What happened, without the task (the title stands left of it): the comment itself where there is one. */
-function what(n: InboxRow, t: T): string {
+function what(n: InboxRow, t: T, today: string): string {
   const who = n.actorName ?? t.activity.someone;
   if ((n.type === "mention" || n.type === "reply") && n.excerpt) return plainExcerpt(n.excerpt);
   switch (n.type) {
@@ -49,10 +49,12 @@ function what(n: InboxRow, t: T): string {
       return t.inboxTools.short.reply(who);
     case "status":
       return t.inboxTools.short.status(who, String(n.payload.to ?? ""));
-    case "due_tomorrow":
-      return t.inboxTools.short.dueTomorrow;
+    case "due_tomorrow": {
+      const d = dueWhen(n.payload, today);
+      return d?.when === "today" ? t.inboxTools.short.dueToday : d?.when === "past" ? t.inboxTools.short.duePast(d.due) : t.inboxTools.short.dueTomorrow;
+    }
     default:
-      return sentence(n, t);
+      return sentence(n, t, today);
   }
 }
 
@@ -236,7 +238,7 @@ export function InboxList({ workspaceId, slug, items: initial, now: nowIso, time
               <h2 id={`inbox-sec-${s}`} className="mb-2 px-1 text-[15px] font-semibold">{t.inboxTools.sections[s]}</h2>
               <ul className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface">
                 {rows.map((g) => (
-                  <Row key={g.key} g={g} t={t} slug={slug} tab={tab} when={when} remindLabel={(iso) => t.inboxTools.remindsAt(fmtWhen.format(new Date(iso)))} onOpen={markRead} onUnread={markUnread} onRemind={remind} onClear={clear} onRestore={restore} />
+                  <Row key={g.key} g={g} t={t} today={today} slug={slug} tab={tab} when={when} remindLabel={(iso) => t.inboxTools.remindsAt(fmtWhen.format(new Date(iso)))} onOpen={markRead} onUnread={markUnread} onRemind={remind} onClear={clear} onRestore={restore} />
                 ))}
               </ul>
             </section>
@@ -255,6 +257,8 @@ function groupCount(items: InboxRow[], ids: string[]): number {
 type RowProps = {
   g: InboxGroup<InboxRow>;
   t: T;
+  /** Today in the person's time zone, for "due today/tomorrow/on …". */
+  today: string;
   slug: string;
   tab: InboxTab;
   when: (iso: string) => string;
@@ -266,11 +270,11 @@ type RowProps = {
   onRestore: (ids: string[]) => void;
 };
 
-function Row({ g, t, slug, tab, when, remindLabel, onOpen, onUnread, onRemind, onClear, onRestore }: RowProps) {
+function Row({ g, t, today, slug, tab, when, remindLabel, onOpen, onUnread, onRemind, onClear, onRestore }: RowProps) {
   const n = g.latest;
   const ids = g.items.map((x) => x.id);
   const href = n.projectKey && n.ticketKey ? `/${slug}/p/${n.projectKey}?t=${n.ticketKey}` : `/${slug}`;
-  const full = sentence(n, t);
+  const full = sentence(n, t, today);
   const label = (n.type === "mention" || n.type === "reply") && n.excerpt ? `${full}: ${plainExcerpt(n.excerpt)}` : full;
   const iconBtn = "flex size-8 items-center justify-center rounded-[var(--radius-badge)] text-muted hover:bg-hover hover:text-text";
   const done = n.status?.category === "done";
@@ -299,7 +303,7 @@ function Row({ g, t, slug, tab, when, remindLabel, onOpen, onUnread, onRemind, o
           ) : (
             <Calendar size={16} className="shrink-0" />
           )}
-          <span className="min-w-0 truncate">{what(n, t)}</span>
+          <span className="min-w-0 truncate">{what(n, t, today)}</span>
           {g.items.length > 1 ? <span className="shrink-0 rounded-full bg-hover px-1.5 text-[11px]">{t.inboxTools.more(g.items.length - 1)}</span> : null}
         </span>
         <span className="hidden items-center gap-3 md:flex md:group-focus-within:opacity-0 md:group-hover:opacity-0">

@@ -697,6 +697,8 @@ export const en: Messages = {
       reply: (who: string) => `${who} replied to your comment`,
       status: (who: string, to: string) => `${who} set the status to “${to}”`,
       dueTomorrow: "The task is due tomorrow",
+      dueToday: "The task is due today",
+      duePast: (due: string) => `The task was due on ${due.slice(8, 10)}/${due.slice(5, 7)}`,
     },
   },
   notifications: {
@@ -706,6 +708,8 @@ export const en: Messages = {
     reply: (who: string, what: string) => `${who} replied to your comment in ${what}`,
     status: (who: string, what: string, to: string) => `${who} set ${what} to “${to}”`,
     dueTomorrow: (what: string) => `${what} is due tomorrow`,
+    dueToday: (what: string) => `${what} is due today`,
+    duePast: (what: string, due: string) => `${what} was due on ${due.slice(8, 10)}/${due.slice(5, 7)}`,
     unreadSr: "unread",
   },
   command: {
