@@ -7,7 +7,7 @@ export default {
   onlyUnread: "Nur ungelesene",
   typeLabel: "Art",
   allTypes: "Alle Arten",
-  types: { assigned: "Zuweisungen", mention: "Erwähnungen", reply: "Antworten", status: "Statuswechsel", due_tomorrow: "Fällig morgen" },
+  types: { assigned: "Zuweisungen", mention: "Erwähnungen", reply: "Antworten", status: "Statuswechsel", due_tomorrow: "Fällig morgen", start_today: "Start heute", overdue: "War fällig", due_changed: "Fälligkeit geändert", field: "Feldänderungen" },
   noMatch: "Keine Benachrichtigungen für diesen Filter.",
   markUnread: "Als ungelesen markieren",
   markRead: "Als gelesen markieren",
@@ -46,5 +46,9 @@ export default {
     dueTomorrow: "Die Aufgabe ist morgen fällig",
     dueToday: "Die Aufgabe ist heute fällig",
     duePast: (due: string) => `Die Aufgabe war am ${due.slice(8, 10)}.${due.slice(5, 7)}. fällig`,
+    startToday: "Die Aufgabe startet heute",
+    startOn: (start: string) => `Die Aufgabe startete am ${start.slice(8, 10)}.${start.slice(5, 7)}.`,
+    dueChanged: (who: string, due: string | null) => (due ? `${who} hat das Fälligkeitsdatum auf ${due.slice(8, 10)}.${due.slice(5, 7)}. festgelegt` : `${who} hat das Fälligkeitsdatum entfernt`),
+    field: (who: string, field: string, to: string | null) => (to ? `${who}: ${field} auf „${to}“ gesetzt` : `${who}: ${field} geleert`),
   },
 } as const;

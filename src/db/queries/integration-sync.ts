@@ -12,7 +12,7 @@ import { createAttachment, PartError } from "@/db/queries/ticket-parts";
 import { ConnectorError } from "@/lib/integrations/types";
 import { createField, FieldError, listFields, updateField } from "@/db/queries/custom-fields";
 import type { Tx } from "@/db/queries/workspaces";
-import { normalizeFieldValue, type FieldDef, type FieldValue } from "@/lib/custom-fields";
+import { fieldValueText, normalizeFieldValue, type FieldDef, type FieldValue } from "@/lib/custom-fields";
 import { fieldDefinition, planValue, readField, timingOf } from "@/lib/integrations/field-import";
 import { namesAnchor } from "@/lib/timing";
 import { keyBetween } from "@/lib/fractional";
@@ -626,7 +626,7 @@ export class SyncWriter {
       const unchanged = Boolean(ref.externalUpdatedAt && task.updatedAt && ref.externalUpdatedAt.getTime() >= task.updatedAt.getTime());
       if (unchanged && !this.options.refreshPeople) return "unchanged";
       const [cur] = await db
-        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, assigneeId: ticket.assigneeId, completedAt: ticket.completedAt, createdBy: ticket.createdBy, description: ticket.description, owner: project.ownerUserId })
+        .select({ id: ticket.id, projectId: ticket.projectId, statusId: ticket.statusId, assigneeId: ticket.assigneeId, dueAt: ticket.dueAt, completedAt: ticket.completedAt, createdBy: ticket.createdBy, description: ticket.description, owner: project.ownerUserId })
         .from(ticket)
         .innerJoin(project, eq(project.id, ticket.projectId))
         .where(and(eq(ticket.id, ref.localId), eq(ticket.workspaceId, this.ws)))
@@ -653,6 +653,7 @@ export class SyncWriter {
       // A private list (ADR 023) never gets groups or other people from the source.
       const shared = !cur.owner;
       const before = this.options.notify && shared ? await this.peopleOf(cur.id, cur.assigneeId) : null;
+      const fieldChanges = before ? await this.fieldChanges(cur.id, values) : [];
       await db.transaction(async (tx) => {
         await tx
           .update(ticket)
@@ -684,6 +685,9 @@ export class SyncWriter {
           const people = [assigneeId, ...extraAssigneeIds];
           await this.notifyPeople(tx, cur.id, people.filter((u) => u && !before.has(u ?? "")), "assigned", {});
           if (st.id !== cur.statusId) await this.notifyPeople(tx, cur.id, [...people, creator ?? cur.createdBy], "status", { to: st.name });
+          const due = dueDateToTimestamp(fields.dueDate);
+          if ((due?.getTime() ?? null) !== (cur.dueAt?.getTime() ?? null)) await this.notifyPeople(tx, cur.id, people, "due_changed", { due: fields.dueDate ?? null });
+          for (const c of fieldChanges) await this.notifyPeople(tx, cur.id, [...people, creator ?? cur.createdBy], "field", c);
         }
       });
       return "updated";
@@ -735,6 +739,23 @@ export class SyncWriter {
     return "created";
   }
 
+  /** Field values the sync is about to change, as name and new text (for the inbox, "Andere"). */
+  private async fieldChanges(ticketId: string, values: Map<string, FieldValue | null>): Promise<Array<{ field: string; to: string | null }>> {
+    if (values.size === 0) return [];
+    const current = await db
+      .select({ fieldId: ticketFieldValue.fieldId, value: ticketFieldValue.value })
+      .from(ticketFieldValue)
+      .where(and(eq(ticketFieldValue.ticketId, ticketId), eq(ticketFieldValue.workspaceId, this.ws), inArray(ticketFieldValue.fieldId, [...values.keys()])));
+    const defs = new Map([...(await this.fieldMap()).values()].map((f) => [f.id, f]));
+    const changed = [...values].filter(([id, v]) => JSON.stringify(current.find((c) => c.fieldId === id)?.value ?? null) !== JSON.stringify(v ?? null));
+    const people = changed.flatMap(([, v]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []));
+    const names = people.length ? new Map((await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people))).map((u) => [u.id, u.name])) : new Map<string, string>();
+    return changed.flatMap(([id, v]) => {
+      const def = defs.get(id);
+      return def ? [{ field: def.name, to: v === null ? null : fieldValueText(def, v, (u) => names.get(u) ?? "?") }] : [];
+    });
+  }
+
   /** Main and further assignees of a ticket before the sync changes them. */
   private async peopleOf(ticketId: string, assigneeId: string | null): Promise<Set<string>> {
     const rows = await db.select({ userId: ticketAssignee.userId }).from(ticketAssignee).where(and(eq(ticketAssignee.ticketId, ticketId), eq(ticketAssignee.workspaceId, this.ws)));
@@ -746,7 +767,7 @@ export class SyncWriter {
    * no actor; `source` names the tool instead ("ClickUp hat den Status … gesetzt"). Active members
    * only, never the stand-in for people without an account (ADR 021).
    */
-  private async notifyPeople(tx: Tx, ticketId: string, userIds: Array<string | null | undefined>, type: "assigned" | "status", payload: Record<string, unknown>) {
+  private async notifyPeople(tx: Tx, ticketId: string, userIds: Array<string | null | undefined>, type: "assigned" | "status" | "due_changed" | "field", payload: Record<string, unknown>) {
     const targets = [...new Set(userIds.filter((u): u is string => typeof u === "string" && u !== this.fallback && this.activeMembers.has(u)))];
     if (targets.length === 0) return;
     await tx.insert(notification).values(targets.map((userId) => ({ userId, workspaceId: this.ws, ticketId, actorId: null, type, payload: { ...payload, source: this.sourceName } })));

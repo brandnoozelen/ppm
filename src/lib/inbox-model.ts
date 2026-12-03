@@ -12,7 +12,8 @@ type Item = { id: string; type: string; ticketId: string | null; createdAt: stri
 export function tabOf(n: Item, now: Date): InboxTab {
   if (n.clearedAt) return "cleared";
   if (n.snoozedUntil && new Date(n.snoozedUntil) > now) return "later";
-  return n.type === "status" ? "other" : "primary";
+  // Status and field changes are "Andere", like ClickUp (feedback 2026-11-30, 2026-12-03).
+  return n.type === "status" || n.type === "field" ? "other" : "primary";
 }
 
 /** When a row counts: a reminder that has come back by its reminder time. */

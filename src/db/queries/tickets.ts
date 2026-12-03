@@ -845,6 +845,9 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
     if (patch.dueDate !== undefined && patch.dueDate !== timestampToDueDate(current.dueAt)) {
       set.dueAt = dueDateToTimestamp(patch.dueDate);
       await log(tx, actor, ticketId, "due", { from: timestampToDueDate(current.dueAt), to: patch.dueDate });
+      // Like ClickUp (feedback 2026-12-03): the people of the task hear of a new due date.
+      const people = patch.extraAssigneeIds ?? (await extraAssigneesOf(tx, ticketId));
+      await notify(tx, actor, ticketId, [patch.assigneeId !== undefined ? patch.assigneeId : current.assigneeId, ...people], "due_changed", { due: patch.dueDate });
     }
     // The time belongs to a due date: without a date there is no time.
     const nextTime = nextDue === null ? null : patch.dueTime !== undefined ? patch.dueTime : current.dueTime;
@@ -983,7 +986,14 @@ async function updateTicketTx(actor: Actor, ticketId: string, patchIn: TicketPat
       if (Object.keys(set).length === 0) await tx.update(ticket).set({ updatedAt: new Date() }).where(eq(ticket.id, ticketId));
     }
 
-    if (patch.fields !== undefined) await setTicketFieldValues(tx, actor, { id: ticketId, projectId: current.projectId }, patch.fields);
+    if (patch.fields !== undefined) {
+      const changed = await setTicketFieldValues(tx, actor, { id: ticketId, projectId: current.projectId }, patch.fields);
+      // Field changes go to "Andere" in the inbox, like ClickUp (feedback 2026-12-03).
+      if (changed.length) {
+        const people = [patch.assigneeId !== undefined ? patch.assigneeId : current.assigneeId, ...(patch.extraAssigneeIds ?? (await extraAssigneesOf(tx, ticketId))), current.createdBy];
+        for (const c of changed) await notify(tx, actor, ticketId, people, "field", { field: c.field, to: c.to });
+      }
+    }
 
     return (await loadTicket(tx, actor.workspaceId, ticketId))!;
   });

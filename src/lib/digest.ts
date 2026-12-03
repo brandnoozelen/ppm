@@ -95,6 +95,9 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
   const tomorrow = new Date(`${today}T00:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const yesterdayIso = yesterday.toISOString().slice(0, 10);
 
   // 1) "Due tomorrow" reminders for the main assignee and the further people – once per ticket,
   //    person and day.
@@ -114,6 +117,32 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
       and not exists (
         select 1 from notification n
         where n.ticket_id = t.id and n.user_id = who.user_id and n.type = 'due_tomorrow' and n.payload->>'due' = ${tomorrowIso}
+      )
+    returning id`);
+
+  // 1b) Like ClickUp (feedback 2026-12-03): "starts today" on the start date and "was due" the day
+  //     after an open task's due date – once per ticket, person and date.
+  const more = await db.execute(sql`
+    insert into notification (user_id, workspace_id, ticket_id, type, payload)
+    select who.user_id, t.workspace_id, t.id, r.type, jsonb_build_object(r.key, r.day::text)
+    from ticket t
+    cross join lateral (
+      select 'start_today'::text as type, 'start'::text as key, ${today}::date as day where (t.start_at at time zone 'UTC')::date = ${today}::date
+      union all
+      select 'overdue', 'due', ${yesterdayIso}::date where (t.due_at at time zone 'UTC')::date = ${yesterdayIso}::date
+    ) r
+    cross join lateral (
+      select t.assignee_id as user_id where t.assignee_id is not null
+      union
+      select ta.user_id from ticket_assignee ta where ta.ticket_id = t.id
+    ) who
+    join status s on s.id = t.status_id and s.category <> 'done'
+    join project p on p.id = t.project_id and p.archived_at is null
+    join membership m on m.workspace_id = t.workspace_id and m.user_id = who.user_id and m.status = 'active'
+    where ((t.start_at at time zone 'UTC')::date = ${today}::date or (t.due_at at time zone 'UTC')::date = ${yesterdayIso}::date)
+      and not exists (
+        select 1 from notification n
+        where n.ticket_id = t.id and n.user_id = who.user_id and n.type = r.type and n.payload->>r.key = r.day::text
       )
     returning id`);
 
@@ -147,7 +176,7 @@ export async function runDailyDigest(now = new Date(), opts: { force?: boolean }
     }
   }
 
-  return { sent, reminders: reminders.length };
+  return { sent, reminders: reminders.length + more.length };
 }
 
 type Candidate = { user_id: string; workspace_id: string; email: string; name: string; ws_name: string; ws_slug: string };

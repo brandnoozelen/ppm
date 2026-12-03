@@ -49,6 +49,16 @@ function what(n: InboxRow, t: T, today: string): string {
       return t.inboxTools.short.reply(who);
     case "status":
       return t.inboxTools.short.status(who, String(n.payload.to ?? ""));
+    case "start_today": {
+      const start = typeof n.payload.start === "string" ? n.payload.start : "";
+      return start === today ? t.inboxTools.short.startToday : t.inboxTools.short.startOn(start);
+    }
+    case "overdue":
+      return t.inboxTools.short.duePast(typeof n.payload.due === "string" ? n.payload.due : "");
+    case "due_changed":
+      return t.inboxTools.short.dueChanged(who, typeof n.payload.due === "string" ? n.payload.due : null);
+    case "field":
+      return t.inboxTools.short.field(who, String(n.payload.field ?? ""), typeof n.payload.to === "string" && n.payload.to ? n.payload.to : null);
     case "due_tomorrow": {
       const d = dueWhen(n.payload, today);
       return d?.when === "today" ? t.inboxTools.short.dueToday : d?.when === "past" ? t.inboxTools.short.duePast(d.due) : t.inboxTools.short.dueTomorrow;
