@@ -170,6 +170,21 @@ describe("comments", () => {
     await parts.deleteComment(a.actor, c.id, true);
     expect((await parts.listComments(a.actor.workspaceId, a.ticketId)).some((x) => x.id === c.id)).toBe(false);
   });
+
+  it("a comment may be only files; without text and without a file of one's own it is refused", async () => {
+    const file = await parts.createAttachment(a.actor, a.ticketId, { bytes: PNG, fileName: "nur-bild.png" });
+    const c = await parts.createComment(a.actor, a.ticketId, "", null, [file.id]);
+    expect(c.body).toBe("");
+    const linked = (await parts.listAttachments(a.actor.workspaceId, a.ticketId)).find((x) => x.id === file.id);
+    expect(linked?.commentId).toBe(c.id);
+    // Empty and nothing to link (no files, or a file already used / someone else's): nothing is saved.
+    const before = (await parts.listComments(a.actor.workspaceId, a.ticketId)).length;
+    await expect(parts.createComment(a.actor, a.ticketId, "   ")).rejects.toMatchObject({ code: "empty_comment" });
+    await expect(parts.createComment(a.actor, a.ticketId, "", null, [file.id])).rejects.toMatchObject({ code: "empty_comment" });
+    const kimFile = await parts.createAttachment({ userId: a.users[1]!, workspaceId: a.actor.workspaceId }, a.ticketId, { bytes: PNG, fileName: "kim.png" });
+    await expect(parts.createComment(a.actor, a.ticketId, "", null, [kimFile.id])).rejects.toMatchObject({ code: "empty_comment" });
+    expect((await parts.listComments(a.actor.workspaceId, a.ticketId)).length).toBe(before);
+  });
 });
 
 describe("replies and reactions (Sprint 11e)", () => {

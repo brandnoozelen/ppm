@@ -4,7 +4,7 @@ import { LIST_COLUMNS } from "@/components/tickets/list-columns";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { PANEL_MAX, PANEL_MIN, TICKET_VIEWS } from "@/lib/ticket-view";
+import { PANEL_MAX, PANEL_MIN, SIDE_MAX, SIDE_MIN, TICKET_VIEWS } from "@/lib/ticket-view";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "@/lib/sidebar-width";
 import { cleanListLayout, COLUMN_MAX, COLUMN_MIN, MAX_LAYOUT_COLUMNS, MAX_LAYOUT_SPACES } from "@/lib/list-layout";
 import { db } from "@/db/client";
@@ -195,6 +195,7 @@ const prefsInput = z.object({
   hiddenColumns: z.array(z.enum(LIST_COLUMNS)).max(LIST_COLUMNS.length).optional(),
   ticketView: z.enum(TICKET_VIEWS).optional(),
   ticketPanelWidth: z.number().int().min(PANEL_MIN).max(PANEL_MAX).optional(),
+  ticketSideWidth: z.number().int().min(SIDE_MIN).max(SIDE_MAX).optional(),
   sidebarWidth: z.number().int().min(SIDEBAR_MIN).max(SIDEBAR_MAX).optional(),
   listLayout: z
     .object({

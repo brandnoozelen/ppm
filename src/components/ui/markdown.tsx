@@ -33,6 +33,14 @@ function inline(nodes: Inline[]): ReactNode[] {
             {inline(n.c)}
           </a>
         );
+      case "img":
+        // Only files of this app (src/lib/markdown.ts); a click opens the full size in a new tab.
+        return (
+          <a key={i} href={n.src} target="_blank" rel="noopener noreferrer" className="my-1 inline-block max-w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element -- member-only API route, no optimizer */}
+            <img src={n.src} alt={n.alt} loading="lazy" className="max-h-96 max-w-full rounded-[var(--radius-badge)] border border-border-subtle" />
+          </a>
+        );
       case "mention":
         return (
           <span key={i} className="rounded bg-accent/10 px-1 font-medium text-accent">

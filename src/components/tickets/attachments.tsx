@@ -84,6 +84,7 @@ export function Attachments({ workspaceId, ticketId, attachments, manageAll, act
     <section
       aria-labelledby="attachments-heading"
       className={cn("flex flex-col gap-2 rounded-[var(--radius-badge)]", dragOver && "ring-2 ring-accent")}
+      data-drop-zone
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -93,6 +94,7 @@ export function Attachments({ workspaceId, ticketId, attachments, manageAll, act
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         setDragOver(false);
         void upload([...e.dataTransfer.files]);
       }}

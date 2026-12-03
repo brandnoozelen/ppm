@@ -17,6 +17,9 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { MAX_COMMENT, MAX_DESCRIPTION, MAX_SUBTASKS, MAX_TITLE } from "@/lib/limits";
 import { useProjectInfo } from "./context";
 import type { usePartActions } from "./use-parts";
+import { attachmentUrl, dragsFiles, filesOf, pastedFiles, useTicketUpload } from "./use-upload";
+import { attachmentMarkdown } from "@/lib/markdown";
+import { isPreviewable } from "@/lib/file-types";
 import { sectionHeading } from "./hierarchy-parts";
 import deCommon from "@/lib/i18n/de/common";
 import deDetail from "@/lib/i18n/de/detail";
@@ -32,20 +35,79 @@ type Actions = ReturnType<typeof usePartActions>;
 // Description: rendered Markdown, click to edit
 // ---------------------------------------------------------------------------
 
-export function DescriptionField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+export function DescriptionField({ ticketId, value, onSave }: { ticketId: string; value: string; onSave: (v: string) => void }) {
   const t = useT(MESSAGES);
+  const toast = useToast();
+  const { workspaceId } = useProjectInfo();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const area = useRef<HTMLTextAreaElement>(null);
+  // Images (and other files) dropped or pasted in: uploaded as files of the task, then referenced
+  // in the text – images show inline, other files as a download link (feedback 2026-12-03).
+  const uploader = useTicketUpload(ticketId);
+  const [dragOver, setDragOver] = useState(false);
   const commit = () => {
     setEditing(false);
     if (draft !== value) onSave(draft);
   };
+  async function insertFiles(list: File[]) {
+    if (list.length === 0) return;
+    // Where the files go: the caret while editing, otherwise the end of the text.
+    const caret = editing ? (area.current?.selectionStart ?? draft.length) : null;
+    const rows = await uploader.upload(list);
+    if (rows.length === 0) return;
+    const md = rows.map((r) => attachmentMarkdown({ fileName: r.fileName, url: attachmentUrl(workspaceId, r.key), image: isPreviewable(r.mime) })).join("\n");
+    const place = (text: string, at: number) => {
+      const before = text.slice(0, at);
+      const after = text.slice(at);
+      return `${before}${before && !before.endsWith("\n") ? "\n" : ""}${md}${after && !after.startsWith("\n") ? "\n" : ""}${after}`;
+    };
+    if (caret !== null) {
+      setDraft((d) => {
+        const next = place(d, Math.min(caret, d.length));
+        if (next.length > MAX_DESCRIPTION) {
+          toast({ message: t.detail.descriptionFull, tone: "error" });
+          return d;
+        }
+        return next;
+      });
+    } else {
+      const next = value ? `${value}\n\n${md}` : md;
+      if (next.length > MAX_DESCRIPTION) toast({ message: t.detail.descriptionFull, tone: "error" });
+      else onSave(next);
+    }
+  }
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className={cn("relative flex flex-col gap-1 rounded-[var(--radius-field)]", dragOver && "ring-2 ring-accent ring-offset-4 ring-offset-surface")}
+      data-drop-zone
+      onDragOver={(e) => {
+        if (!dragsFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        if (!dragsFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(false);
+        void insertFiles(filesOf(e.dataTransfer));
+      }}
+    >
+      {dragOver ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[var(--radius-field)] bg-accent-soft/90 text-sm font-medium text-accent-strong">
+          {t.detail.dropIntoDescription}
+        </div>
+      ) : null}
       <div className="flex items-center justify-between">
         <span id="desc-label" className={sectionHeading}>{t.detail.description}</span>
-        {editing ? <span className={cn("text-xs tabular-nums", draft.length > MAX_DESCRIPTION * 0.9 ? "text-prio-high-ink" : "text-muted")}>{draft.length}/{MAX_DESCRIPTION}</span> : null}
+        <span className="flex items-center gap-2">
+          {uploader.busy ? <span className="text-xs text-muted" aria-live="polite">{t.detail.uploadingShort}</span> : null}
+          {editing ? <span className={cn("text-xs tabular-nums", draft.length > MAX_DESCRIPTION * 0.9 ? "text-prio-high-ink" : "text-muted")}>{draft.length}/{MAX_DESCRIPTION}</span> : null}
+        </span>
       </div>
       {editing ? (
         // Saved when the focus leaves field and toolbar together (the toolbar keeps the field open).
@@ -64,6 +126,12 @@ export function DescriptionField({ value, onSave }: { value: string; onSave: (v:
             value={draft}
             maxLength={MAX_DESCRIPTION}
             onChange={(e) => setDraft(e.target.value)}
+            onPaste={(e) => {
+              const pasted = pastedFiles(e.clipboardData);
+              if (pasted.length === 0) return;
+              e.preventDefault();
+              void insertFiles(pasted);
+            }}
             onKeyDown={(e) => {
               if (handleFormatKey(e, draft, setDraft)) return;
               if (e.key === "Escape") {
@@ -77,17 +145,26 @@ export function DescriptionField({ value, onSave }: { value: string; onSave: (v:
           <p className="text-xs text-muted">{t.detail.markdownHint}</p>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => {
+        // A div, not a button: the description can hold links and images, which must stay clickable.
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) return;
+            setDraft(value);
+            setEditing(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+            e.preventDefault();
             setDraft(value);
             setEditing(true);
           }}
           aria-label={value ? t.detail.editDescription : t.detail.addDescription}
-          className="-mx-2 min-h-12 rounded-[var(--radius-field)] border border-transparent p-2 text-left text-sm hover:border-border"
+          className="-mx-2 min-h-12 cursor-text rounded-[var(--radius-field)] border border-transparent p-2 text-left text-sm hover:border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
         >
           {value ? <Markdown source={value} /> : <span className="text-sm text-muted">{t.detail.addDescription}</span>}
-        </button>
+        </div>
       )}
     </div>
   );
@@ -229,7 +306,10 @@ export function Comments({ ticketId, comments, attachments, actions }: { ticketI
             <CommentItem key={c.id} ticketId={ticketId} comment={c} mine={c.authorId === currentUserId} actions={actions} attachments={attachments} replies={comments.filter((r) => r.parentId === c.id)} />
           ))}
       </ol>
-      <CommentComposer ticketId={ticketId} onSubmit={(body, attachmentIds) => actions.addComment.mutate({ body, attachmentIds })} pending={actions.addComment.isPending} />
+      {/* Stays at the bottom of the scrolling column while the history scrolls under it (like ClickUp). */}
+      <div className="sticky bottom-0 z-10 bg-surface pt-1 pb-1">
+        <CommentComposer ticketId={ticketId} onSubmit={(body, attachmentIds) => actions.addComment.mutate({ body, attachmentIds })} pending={actions.addComment.isPending} />
+      </div>
     </div>
   );
 }
@@ -341,6 +421,15 @@ export function CommentComposer({
   const [decoded] = useState(() => decodeMentions(initial));
   // Files uploaded for this comment, linked to it on send (Sprint 11e).
   const [files, setFiles] = useState<AttachmentRow[]>([]);
+  // Button, drag & drop and paste (e.g. a screenshot) all upload the same way (feedback 2026-12-03).
+  const canAttach = Boolean(ticketId) && !initial;
+  const uploader = useTicketUpload(ticketId ?? "");
+  const [dragOver, setDragOver] = useState(false);
+  const addFiles = async (list: File[]) => {
+    if (!canAttach || list.length === 0) return;
+    const done = await uploader.upload(list);
+    if (done.length) setFiles((prev) => [...prev, ...done]);
+  };
   const [body, setBody] = useState(decoded.text);
   const mentions = useRef(decoded.mentions);
   const [query, setQuery] = useState<{ start: number; text: string } | null>(null);
@@ -408,7 +497,8 @@ export function CommentComposer({
 
   function submit() {
     const t = body.trim();
-    if (!t) return;
+    // Files alone are a comment too (feedback 2026-12-03); not while one is still uploading.
+    if ((!t && files.length === 0) || uploader.busy) return;
     onSubmit(encodeMentions(t, mentions.current), files.map((f) => f.id));
     if (!initial) {
       setBody("");
@@ -418,7 +508,30 @@ export function CommentComposer({
   }
 
   return (
-    <div className="relative flex flex-col gap-1 rounded-[var(--radius-field)] border border-border bg-content p-2 focus-within:border-accent">
+    <div
+      className={cn("relative flex flex-col gap-1 rounded-[var(--radius-field)] border border-border bg-content p-2 focus-within:border-accent", dragOver && "border-accent ring-2 ring-accent")}
+      data-drop-zone={canAttach ? "" : undefined}
+      onDragOver={(e) => {
+        if (!canAttach || !dragsFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        if (!canAttach || !dragsFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(false);
+        void addFiles(filesOf(e.dataTransfer));
+      }}
+    >
+      {dragOver ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[var(--radius-field)] bg-accent-soft/90 text-sm font-medium text-accent-strong">
+          {t.detail.dropFiles}
+        </div>
+      ) : null}
       <label htmlFor={`${listId}-input`} className="sr-only">{label ?? t.detail.commentLabel}</label>
       <FormatBar area={area} value={body} onChange={setBody} />
       <textarea
@@ -439,6 +552,12 @@ export function CommentComposer({
           detect(e.target.value, e.target.selectionStart);
         }}
         onKeyDown={onKeyDown}
+        onPaste={(e) => {
+          const pasted = pastedFiles(e.clipboardData);
+          if (!canAttach || pasted.length === 0) return;
+          e.preventDefault();
+          void addFiles(pasted);
+        }}
         onBlur={() => setTimeout(() => setQuery(null), 150)}
         className="field-sizing-content min-h-16 w-full resize-y rounded-[var(--radius-badge)] bg-transparent px-1 text-sm placeholder:text-muted"
       />
@@ -474,11 +593,11 @@ export function CommentComposer({
               el?.focus();
             }}
           />
-          {ticketId && !initial ? (
+          {canAttach ? (
             <CommentFilePicker
-              ticketId={ticketId}
               files={files}
-              onFiles={(added) => setFiles((prev) => [...prev, ...added])}
+              busy={uploader.busy}
+              onPick={(list) => void addFiles(list)}
               onRemove={(file) => {
                 setFiles((prev) => prev.filter((f) => f.id !== file.id));
                 void deleteAttachmentAction({ workspaceId, attachmentId: file.id });
@@ -489,7 +608,7 @@ export function CommentComposer({
         </span>
         <div className="flex gap-2">
           {onCancel ? <Button size="sm" variant="ghost" onClick={onCancel}>{t.common.cancel}</Button> : null}
-          <Button size="sm" variant="primary" disabled={pending || !body.trim()} onClick={submit}>
+          <Button size="sm" variant="primary" disabled={pending || uploader.busy || (!body.trim() && files.length === 0)} onClick={submit}>
             {submitLabel ?? t.detail.send}
           </Button>
         </div>

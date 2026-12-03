@@ -17,7 +17,7 @@ import { canSeeTicket, ticketOwner, ticketVisibleTo } from "@/db/queries/privacy
 
 export class PartError extends Error {
   constructor(
-    public readonly code: "not_found" | "max_subtasks" | "max_attachments" | "too_large" | "invalid_image" | "type_not_allowed" | "disk_full" | "forbidden",
+    public readonly code: "not_found" | "max_subtasks" | "max_attachments" | "too_large" | "invalid_image" | "type_not_allowed" | "disk_full" | "forbidden" | "empty_comment",
   ) {
     super(code);
   }
@@ -321,12 +321,16 @@ export async function createComment(actor: Actor, ticketId: string, body: string
     }
     const [row] = await tx.insert(comment).values({ workspaceId: actor.workspaceId, ticketId, authorId: actor.userId, body, parentId: parent?.id ?? null }).returning({ id: comment.id });
     // Files uploaded in the comment field (own uploads of this task, not yet part of a comment).
-    if (attachmentIds.length > 0) {
-      await tx
-        .update(attachment)
-        .set({ commentId: row!.id })
-        .where(and(inArray(attachment.id, attachmentIds), eq(attachment.ticketId, ticketId), eq(attachment.workspaceId, actor.workspaceId), eq(attachment.uploadedBy, actor.userId), isNull(attachment.commentId)));
-    }
+    const linked =
+      attachmentIds.length > 0
+        ? await tx
+            .update(attachment)
+            .set({ commentId: row!.id })
+            .where(and(inArray(attachment.id, attachmentIds), eq(attachment.ticketId, ticketId), eq(attachment.workspaceId, actor.workspaceId), eq(attachment.uploadedBy, actor.userId), isNull(attachment.commentId)))
+            .returning({ id: attachment.id })
+        : [];
+    // A comment without text is only a carrier for files (feedback 2026-12-03); without one it is refused.
+    if (!body.trim() && linked.length === 0) throw new PartError("empty_comment");
     // Mentions → in-app notifications; the author of the answered comment hears of the reply.
     // Nobody else hears of a task in a personal list (ADR 023).
     const personal = await ticketOwner(tx, actor.workspaceId, ticketId);

@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Close, Paperclip } from "@/components/ui/icons";
-import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { ACCEPTED_EXTENSIONS, isPreviewable } from "@/lib/file-types";
-import { MAX_FILE_BYTES } from "@/lib/limits";
 import { useT } from "@/lib/i18n/client";
 import { REACTIONS, TEXT_EMOJI } from "@/lib/reactions";
 import type { AttachmentRow, CommentRow } from "@/db/queries/ticket-parts";
@@ -112,36 +110,12 @@ const fileUrl = (workspaceId: string, a: AttachmentRow, download = false) => `/a
 
 /**
  * Files for a comment (Sprint 11e): uploaded right away as files of the task, sent along with the
- * comment (it links them). The chips can be removed before sending.
+ * comment (it links them). The chips can be removed before sending. The upload itself lives in the
+ * composer (button, drag & drop and paste share it, src/components/tickets/use-upload.ts).
  */
-export function CommentFilePicker({ ticketId, files, onFiles, onRemove }: { ticketId: string; files: AttachmentRow[]; onFiles: (files: AttachmentRow[]) => void; onRemove: (file: AttachmentRow) => void }) {
+export function CommentFilePicker({ files, busy, onPick, onRemove }: { files: AttachmentRow[]; busy: boolean; onPick: (files: File[]) => void; onRemove: (file: AttachmentRow) => void }) {
   const t = useT(MESSAGES);
-  const { workspaceId } = useProjectInfo();
-  const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  async function upload(list: File[]) {
-    setBusy(true);
-    const done: AttachmentRow[] = [];
-    for (const file of list) {
-      if (file.size > MAX_FILE_BYTES) {
-        toast({ message: t.detail.fileTooLarge(file.name, `${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB`), tone: "error" });
-        continue;
-      }
-      const res = await fetch(`/api/w/${workspaceId}/tickets/${ticketId}/attachments`, {
-        method: "POST",
-        body: file,
-        headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) },
-      }).catch(() => null);
-      if (res?.ok) done.push((await res.json()) as AttachmentRow);
-      else {
-        const err = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
-        toast({ message: `${file.name}: ${err?.error?.message ?? t.detail.actionFailed}`, tone: "error" });
-      }
-    }
-    setBusy(false);
-    if (done.length) onFiles(done);
-  }
   return (
     <>
       <button
@@ -162,7 +136,7 @@ export function CommentFilePicker({ ticketId, files, onFiles, onRemove }: { tick
         hidden
         accept={ACCEPTED_EXTENSIONS.join(",")}
         onChange={(e) => {
-          void upload([...(e.target.files ?? [])]);
+          onPick([...(e.target.files ?? [])]);
           e.target.value = "";
         }}
       />

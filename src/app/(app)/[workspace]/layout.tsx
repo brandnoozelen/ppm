@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PANEL_DEFAULT } from "@/lib/ticket-view";
+import { PANEL_DEFAULT, SIDE_DEFAULT } from "@/lib/ticket-view";
 import { SIDEBAR_DEFAULT } from "@/lib/sidebar-width";
 import { DEFAULT_COLORS, isThemeColors, sameColors, themeCss } from "@/lib/theme";
 import { redirect } from "next/navigation";
@@ -68,6 +68,7 @@ export default async function WorkspaceLayout({ children, params }: Props) {
       initialHiddenColumns={cleanHiddenColumns(prefs.hiddenColumns)}
       initialTicketView={prefs.ticketView}
       initialTicketPanelWidth={prefs.ticketPanelWidth ?? PANEL_DEFAULT}
+      initialTicketSideWidth={prefs.ticketSideWidth ?? SIDE_DEFAULT}
       initialSidebarWidth={prefs.sidebarWidth ?? SIDEBAR_DEFAULT}
       initialListLayout={prefs.listLayout}
       unread={unread}

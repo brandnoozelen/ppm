@@ -13,6 +13,22 @@ export const PANEL_DEFAULT = 560;
 /** Arrow keys on the resize handle move by this many px. */
 export const PANEL_STEP = 40;
 
+/**
+ * Right column (comments, activity, files) of the big task window, in px (user_pref.ticket_side_width,
+ * DB check uses the same numbers). Adjustable by dragging the line between the columns.
+ */
+export const SIDE_MIN = 300;
+export const SIDE_MAX = 900;
+export const SIDE_DEFAULT = 420;
+/** The task content on the left keeps at least this much room. */
+export const SIDE_LEFT_MIN = 420;
+
+/** Right column width within the limits, leaving SIDE_LEFT_MIN for the content of a window `total` px wide. */
+export function clampSideWidth(width: number, total = Number.POSITIVE_INFINITY): number {
+  const max = Math.min(SIDE_MAX, Math.max(SIDE_MIN, total - SIDE_LEFT_MIN));
+  return Math.round(Math.min(max, Math.max(SIDE_MIN, Number.isFinite(width) ? width : SIDE_DEFAULT)));
+}
+
 /** Width within the limits and leaving at least 320 px of the page visible. */
 export function clampPanelWidth(width: number, viewport = Number.POSITIVE_INFINITY): number {
   const max = Math.min(PANEL_MAX, Math.max(PANEL_MIN, viewport - 320));
