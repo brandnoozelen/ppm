@@ -1,5 +1,6 @@
 export default {
   title: "Tastenkürzel",
+  page: "Hilfe & KI-Assistenten anbinden",
   items: {
     palette: "Befehle und Suche",
     search: "Aufgaben suchen",

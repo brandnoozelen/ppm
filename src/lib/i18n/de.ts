@@ -50,6 +50,7 @@ import dePalette from "./de/palette";
 import deInvite from "./de/invite";
 import deAvatar from "./de/avatar";
 import deClaude from "./de/claude";
+import deAi from "./de/ai";
 import deAdmin from "./de/admin";
 import deOauth from "./de/oauth";
 import deData from "./de/data";
@@ -120,6 +121,7 @@ export const de = {
   invite: deInvite,
   avatar: deAvatar,
   claude: deClaude,
+  ai: deAi,
   admin: deAdmin,
   oauth: deOauth,
   data: deData,

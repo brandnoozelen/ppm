@@ -18,6 +18,7 @@ export function ClaudeSetup({ workspaceId, mcpUrl }: { workspaceId: string; mcpU
     null,
     2,
   );
+  const geminiCli = `gemini mcp add --transport http inhouseticket ${mcpUrl} --header "Authorization: Bearer ${value}"`;
 
   return (
     <>
@@ -34,6 +35,7 @@ export function ClaudeSetup({ workspaceId, mcpUrl }: { workspaceId: string; mcpU
         </h2>
         <Snippet title={t.claude.codeTitle} text={t.claude.codeText} code={code} />
         <Snippet title={t.claude.desktopTitle} text={t.claude.desktopText} code={desktop} />
+        <Snippet title={t.claude.geminiCliTitle} text={t.claude.geminiCliText} code={geminiCli} />
       </section>
     </>
   );

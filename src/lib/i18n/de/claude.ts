@@ -1,8 +1,8 @@
 export default {
-  title: "API & Claude",
-  navLabel: "API & Claude",
+  title: "API & KI",
+  navLabel: "API & KI",
   intro:
-    "Mit einem persönlichen API-Token können andere Programme in diesem Workspace Aufgaben lesen, anlegen und ändern – mit deinen Rechten: Portale wie das B2B Cockpit über die ClickUp-kompatible Schnittstelle (/api/clickup/v2) oder Claude (Claude Code, Claude Desktop). Änderungen erscheinen im Protokoll mit „über die Schnittstelle“ bzw. „via Claude“.",
+    "KI-Assistenten wie Claude, ChatGPT und Gemini verbinden sich über einen Connector – jede Person meldet sich dabei selbst an. Mit einem persönlichen API-Token arbeiten andere Programme in diesem Workspace mit deinen Rechten: Portale wie das B2B Cockpit über die ClickUp-kompatible Schnittstelle (/api/clickup/v2), Claude Code, Claude Desktop oder Gemini CLI. Änderungen erscheinen im Protokoll mit „über die Schnittstelle“ bzw. „via Claude“.",
   createTitle: "Neues Token",
   nameLabel: "Name des Tokens",
   namePlaceholder: "z. B. B2B Portal oder Claude Code Laptop",
@@ -34,6 +34,8 @@ export default {
   codeText: "Im Terminal ausführen:",
   desktopTitle: "Claude Desktop",
   desktopText: "In claude_desktop_config.json unter „mcpServers“ eintragen (benötigt Node.js):",
+  geminiCliTitle: "Gemini CLI",
+  geminiCliText: "Im Terminal ausführen:",
   tokenPlaceholder: "DEIN_TOKEN",
   examplesTitle: "Beispiele",
   examples: [
